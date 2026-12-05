@@ -2,7 +2,7 @@
 story: 014
 epic: 004
 status: todo
-issue:
+issue: 14
 ---
 
 # Story: View scan history for an image

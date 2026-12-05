@@ -2,7 +2,7 @@
 story: 016
 epic: 005
 status: todo
-issue:
+issue: 16
 ---
 
 # Story: Discover newer tags from public registries

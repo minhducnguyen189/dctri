@@ -2,7 +2,7 @@
 story: 012
 epic: 003
 status: todo
-issue:
+issue: 12
 ---
 
 # Story: View a scan result grouped by severity

@@ -1,7 +1,7 @@
 ---
 epic: 005
 status: draft
-issue:
+issue: 30
 ---
 
 # Epic: Upgrade advisor
@@ -21,6 +21,6 @@ For a vulnerable image, the administrator sees which newer tags exist on its pub
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-016-discover-candidate-tags](../stories/story-016-discover-candidate-tags.md) | story-001 | | todo |
-| [story-017-preview-cves-fixed-by-candidate](../stories/story-017-preview-cves-fixed-by-candidate.md) | story-010, story-015, story-016, story-020 | | todo |
-| [story-018-suggest-best-upgrade](../stories/story-018-suggest-best-upgrade.md) | story-016, story-017 | | todo |
+| [story-016-discover-candidate-tags](../stories/story-016-discover-candidate-tags.md) | story-001 | #16 | todo |
+| [story-017-preview-cves-fixed-by-candidate](../stories/story-017-preview-cves-fixed-by-candidate.md) | story-010, story-015, story-016, story-020 | #17 | todo |
+| [story-018-suggest-best-upgrade](../stories/story-018-suggest-best-upgrade.md) | story-016, story-017 | #18 | todo |

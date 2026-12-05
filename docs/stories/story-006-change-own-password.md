@@ -2,7 +2,7 @@
 story: 006
 epic: 001
 status: todo
-issue:
+issue: 6
 ---
 
 # Story: Change my own password

@@ -2,7 +2,7 @@
 story: 019
 epic: 006
 status: todo
-issue:
+issue: 19
 ---
 
 # Story: Start, stop, restart, and remove containers

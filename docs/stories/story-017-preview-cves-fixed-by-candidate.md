@@ -2,7 +2,7 @@
 story: 017
 epic: 005
 status: todo
-issue:
+issue: 17
 ---
 
 # Story: Preview which CVEs a candidate tag would fix

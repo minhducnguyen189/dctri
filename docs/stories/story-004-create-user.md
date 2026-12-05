@@ -2,7 +2,7 @@
 story: 004
 epic: 001
 status: todo
-issue:
+issue: 4
 ---
 
 # Story: Admin creates a user

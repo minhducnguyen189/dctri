@@ -2,7 +2,7 @@
 story: 010
 epic: 003
 status: todo
-issue:
+issue: 10
 ---
 
 # Story: Run Trivy scans as queued background jobs

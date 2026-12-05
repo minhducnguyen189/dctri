@@ -2,7 +2,7 @@
 story: 013
 epic: 003
 status: todo
-issue:
+issue: 13
 ---
 
 # Story: Show latest severity summary on the image list

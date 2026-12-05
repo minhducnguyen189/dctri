@@ -2,7 +2,7 @@
 story: 025
 epic: 008
 status: todo
-issue:
+issue: 25
 ---
 
 # Story: Restore a backup from the UI

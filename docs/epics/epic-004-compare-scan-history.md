@@ -1,7 +1,7 @@
 ---
 epic: 004
 status: draft
-issue:
+issue: 29
 ---
 
 # Epic: Scan history and comparison
@@ -19,5 +19,5 @@ The administrator can see how an image repository's vulnerabilities changed over
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-014-view-scan-history](../stories/story-014-view-scan-history.md) | story-010 | | todo |
-| [story-015-compare-two-scans](../stories/story-015-compare-two-scans.md) | story-012, story-014 | | todo |
+| [story-014-view-scan-history](../stories/story-014-view-scan-history.md) | story-010 | #14 | todo |
+| [story-015-compare-two-scans](../stories/story-015-compare-two-scans.md) | story-012, story-014 | #15 | todo |

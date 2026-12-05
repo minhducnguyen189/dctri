@@ -1,7 +1,7 @@
 ---
 epic: 008
 status: draft
-issue:
+issue: 33
 ---
 
 # Epic: Backup and restore
@@ -20,5 +20,5 @@ From the UI, the administrator can download a single backup file of all dctri da
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-024-download-backup](../stories/story-024-download-backup.md) | story-001, story-003 | | todo |
-| [story-025-restore-backup](../stories/story-025-restore-backup.md) | story-024, story-002 | | todo |
+| [story-024-download-backup](../stories/story-024-download-backup.md) | story-001, story-003 | #24 | todo |
+| [story-025-restore-backup](../stories/story-025-restore-backup.md) | story-024, story-002 | #25 | todo |

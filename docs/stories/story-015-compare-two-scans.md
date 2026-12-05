@@ -2,7 +2,7 @@
 story: 015
 epic: 004
 status: todo
-issue:
+issue: 15
 ---
 
 # Story: Compare two scans to see fixed and new CVEs

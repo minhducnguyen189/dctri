@@ -2,7 +2,7 @@
 story: 018
 epic: 005
 status: todo
-issue:
+issue: 18
 ---
 
 # Story: Auto-suggest the best upgrade candidate

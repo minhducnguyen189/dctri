@@ -2,7 +2,7 @@
 story: 001
 epic: 001
 status: todo
-issue:
+issue: 1
 ---
 
 # Story: Scaffold the Go + Angular single-container app

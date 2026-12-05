@@ -1,7 +1,7 @@
 ---
 epic: 002
 status: draft
-issue:
+issue: 27
 ---
 
 # Epic: Container runtime inventory
@@ -21,6 +21,6 @@ The administrator sees every image and container on the host, whether it runs Do
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-007-connect-to-container-runtime](../stories/story-007-connect-to-container-runtime.md) | story-001 | | todo |
-| [story-008-list-local-images](../stories/story-008-list-local-images.md) | story-007, story-003 | | todo |
-| [story-009-list-containers](../stories/story-009-list-containers.md) | story-007, story-003 | | todo |
+| [story-007-connect-to-container-runtime](../stories/story-007-connect-to-container-runtime.md) | story-001 | #7 | todo |
+| [story-008-list-local-images](../stories/story-008-list-local-images.md) | story-007, story-003 | #8 | todo |
+| [story-009-list-containers](../stories/story-009-list-containers.md) | story-007, story-003 | #9 | todo |

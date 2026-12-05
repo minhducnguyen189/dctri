@@ -1,7 +1,7 @@
 ---
 epic: 007
 status: draft
-issue:
+issue: 32
 ---
 
 # Epic: Scheduled scans
@@ -19,5 +19,5 @@ The administrator sets schedules (daily, weekly or custom cron) so that images a
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-022-manage-scan-schedules](../stories/story-022-manage-scan-schedules.md) | story-003 | | todo |
-| [story-023-run-scheduled-scans](../stories/story-023-run-scheduled-scans.md) | story-010, story-022 | | todo |
+| [story-022-manage-scan-schedules](../stories/story-022-manage-scan-schedules.md) | story-003 | #22 | todo |
+| [story-023-run-scheduled-scans](../stories/story-023-run-scheduled-scans.md) | story-010, story-022 | #23 | todo |

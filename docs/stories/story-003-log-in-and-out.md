@@ -2,7 +2,7 @@
 story: 003
 epic: 001
 status: todo
-issue:
+issue: 3
 ---
 
 # Story: Log in and log out

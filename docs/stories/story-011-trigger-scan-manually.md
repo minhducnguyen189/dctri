@@ -2,7 +2,7 @@
 story: 011
 epic: 003
 status: todo
-issue:
+issue: 11
 ---
 
 # Story: Trigger a scan manually from the UI

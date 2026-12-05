@@ -2,7 +2,7 @@
 story: 021
 epic: 006
 status: todo
-issue:
+issue: 21
 ---
 
 # Story: Upgrade a container by recreating it on a new image

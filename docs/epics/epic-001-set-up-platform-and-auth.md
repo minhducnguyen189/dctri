@@ -1,7 +1,7 @@
 ---
 epic: 001
 status: draft
-issue:
+issue: 26
 ---
 
 # Epic: Platform foundation and authentication
@@ -23,9 +23,9 @@ An administrator can deploy dctri on a Docker or Podman host with one `compose u
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-001-scaffold-single-container-app](../stories/story-001-scaffold-single-container-app.md) | none | | todo |
-| [story-002-set-up-first-admin](../stories/story-002-set-up-first-admin.md) | story-001 | | todo |
-| [story-003-log-in-and-out](../stories/story-003-log-in-and-out.md) | story-002 | | todo |
-| [story-004-create-user](../stories/story-004-create-user.md) | story-003 | | todo |
-| [story-005-delete-user](../stories/story-005-delete-user.md) | story-004 | | todo |
-| [story-006-change-own-password](../stories/story-006-change-own-password.md) | story-003 *(net-new)* | | todo |
+| [story-001-scaffold-single-container-app](../stories/story-001-scaffold-single-container-app.md) | none | #1 | todo |
+| [story-002-set-up-first-admin](../stories/story-002-set-up-first-admin.md) | story-001 | #2 | todo |
+| [story-003-log-in-and-out](../stories/story-003-log-in-and-out.md) | story-002 | #3 | todo |
+| [story-004-create-user](../stories/story-004-create-user.md) | story-003 | #4 | todo |
+| [story-005-delete-user](../stories/story-005-delete-user.md) | story-004 | #5 | todo |
+| [story-006-change-own-password](../stories/story-006-change-own-password.md) | story-003 *(net-new)* | #6 | todo |

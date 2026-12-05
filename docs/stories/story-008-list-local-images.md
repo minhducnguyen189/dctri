@@ -2,7 +2,7 @@
 story: 008
 epic: 002
 status: todo
-issue:
+issue: 8
 ---
 
 # Story: List all container images on the host

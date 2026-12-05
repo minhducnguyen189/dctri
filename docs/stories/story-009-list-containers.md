@@ -2,7 +2,7 @@
 story: 009
 epic: 002
 status: todo
-issue:
+issue: 9
 ---
 
 # Story: List containers and their status

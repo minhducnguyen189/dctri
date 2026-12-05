@@ -2,7 +2,7 @@
 story: 024
 epic: 008
 status: todo
-issue:
+issue: 24
 ---
 
 # Story: Download a backup from the UI

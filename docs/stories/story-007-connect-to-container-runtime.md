@@ -2,7 +2,7 @@
 story: 007
 epic: 002
 status: todo
-issue:
+issue: 7
 ---
 
 # Story: Connect to the Docker or Podman runtime

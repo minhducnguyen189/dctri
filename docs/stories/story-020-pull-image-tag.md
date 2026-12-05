@@ -2,7 +2,7 @@
 story: 020
 epic: 006
 status: todo
-issue:
+issue: 20
 ---
 
 # Story: Pull a newer image tag

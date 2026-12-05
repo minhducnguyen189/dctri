@@ -2,7 +2,7 @@
 story: 005
 epic: 001
 status: todo
-issue:
+issue: 5
 ---
 
 # Story: Admin deletes a user

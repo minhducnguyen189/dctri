@@ -2,7 +2,7 @@
 story: 022
 epic: 007
 status: todo
-issue:
+issue: 22
 ---
 
 # Story: Create, edit, and delete scan schedules

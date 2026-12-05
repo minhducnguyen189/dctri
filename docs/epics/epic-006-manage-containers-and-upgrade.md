@@ -1,7 +1,7 @@
 ---
 epic: 006
 status: draft
-issue:
+issue: 31
 ---
 
 # Epic: Container lifecycle and upgrade
@@ -22,6 +22,6 @@ The administrator can start, stop, restart and remove containers, pull a newer i
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-019-control-container-lifecycle](../stories/story-019-control-container-lifecycle.md) | story-007, story-009 | | todo |
-| [story-020-pull-image-tag](../stories/story-020-pull-image-tag.md) | story-007 | | todo |
-| [story-021-recreate-container-on-new-image](../stories/story-021-recreate-container-on-new-image.md) | story-009, story-019, story-020 | | todo |
+| [story-019-control-container-lifecycle](../stories/story-019-control-container-lifecycle.md) | story-007, story-009 | #19 | todo |
+| [story-020-pull-image-tag](../stories/story-020-pull-image-tag.md) | story-007 | #20 | todo |
+| [story-021-recreate-container-on-new-image](../stories/story-021-recreate-container-on-new-image.md) | story-009, story-019, story-020 | #21 | todo |

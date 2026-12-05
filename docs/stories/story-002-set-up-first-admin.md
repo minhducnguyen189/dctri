@@ -2,7 +2,7 @@
 story: 002
 epic: 001
 status: todo
-issue:
+issue: 2
 ---
 
 # Story: Set up the first admin account on first launch

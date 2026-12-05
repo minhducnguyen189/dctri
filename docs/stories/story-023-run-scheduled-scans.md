@@ -2,7 +2,7 @@
 story: 023
 epic: 007
 status: todo
-issue:
+issue: 23
 ---
 
 # Story: Execute scheduled scans

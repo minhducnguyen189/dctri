@@ -1,7 +1,7 @@
 ---
 epic: 003
 status: draft
-issue:
+issue: 28
 ---
 
 # Epic: CVE scanning with Trivy
@@ -23,7 +23,7 @@ The administrator, who doesn't scan at all today, can scan any local image with 
 ## Stories
 | Story doc | Depends on | Issue | Status |
 |---|---|---|---|
-| [story-010-run-trivy-scan-jobs](../stories/story-010-run-trivy-scan-jobs.md) | story-007 | | todo |
-| [story-011-trigger-scan-manually](../stories/story-011-trigger-scan-manually.md) | story-008, story-010 | | todo |
-| [story-012-view-scan-result-by-severity](../stories/story-012-view-scan-result-by-severity.md) | story-010 | | todo |
-| [story-013-show-severity-summary-on-images](../stories/story-013-show-severity-summary-on-images.md) | story-008, story-012 | | todo |
+| [story-010-run-trivy-scan-jobs](../stories/story-010-run-trivy-scan-jobs.md) | story-007 | #10 | todo |
+| [story-011-trigger-scan-manually](../stories/story-011-trigger-scan-manually.md) | story-008, story-010 | #11 | todo |
+| [story-012-view-scan-result-by-severity](../stories/story-012-view-scan-result-by-severity.md) | story-010 | #12 | todo |
+| [story-013-show-severity-summary-on-images](../stories/story-013-show-severity-summary-on-images.md) | story-008, story-012 | #13 | todo |
