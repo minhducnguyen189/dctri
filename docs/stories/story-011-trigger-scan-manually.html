@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="story">
+<meta name="doc:story" content="011">
+<meta name="doc:epic" content="003">
+<meta name="doc:status" content="todo">
+<meta name="doc:issue" content="11">
+<title>Story 011: Trigger a scan manually from the UI</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);--code:rgba(107,90,72,.14);--overlay:rgba(43,36,32,.55);
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    font-family:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--code:rgba(226,179,72,.14);--overlay:rgba(8,12,22,.72);--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:480px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--red)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1}
+  #mockups h3{margin:0 0 12px;font-size:24px;font-weight:800;letter-spacing:-.01em;border:0;padding:0;color:var(--ink)} #mockups h4{margin:14px 0 8px;font-size:15px;font-weight:800}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} #mockups .sp{justify-content:space-between} #mockups .mb{margin-bottom:12px}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:8px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .btn{display:inline-block;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;
+    outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.dng{background-color:var(--card);color:var(--red-t);outline:2px dashed var(--red)}
+  #mockups .btn.off{opacity:.45;box-shadow:none} #mockups .btn.sm{padding:4px 10px;font-size:12px;border-radius:9px;outline-offset:-3px}
+  #mockups .sev{display:inline-block;min-width:40px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;margin-right:3px;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .c{background:var(--red);color:#fff} #mockups .h{background:var(--orange);color:#fff} #mockups .m{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .l{background:var(--denim);color:#fff} #mockups .u{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .card,#mockups .tile,#mockups .dialog{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;
+    box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .card{padding:18px} #mockups .tiles{display:flex;gap:14px;margin-bottom:16px} #mockups .tile{flex:1;padding:14px 18px}
+  #mockups .tile b{display:block;font-size:26px;font-weight:800}
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:480px;padding:20px}
+  #mockups .auth{width:380px;padding:24px}
+  #mockups .field{margin-bottom:12px} #mockups .field label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  #mockups .input{border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--input);min-height:18px;color:var(--ink)}
+  #mockups .input.err{border:2px solid var(--red)} #mockups .errtext{color:var(--red-t);font-size:12.5px;font-weight:700;margin-top:4px}
+  #mockups .overlay{background:var(--overlay);display:flex;align-items:center;justify-content:center;min-height:480px;padding:20px}
+  #mockups .dialog{width:480px;padding:22px}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+  #mockups .banner{border-radius:12px;padding:10px 14px;margin-bottom:12px;background:var(--warn-bg);color:var(--ink);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)} #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .bar{height:10px;background:var(--gray);border-radius:5px;overflow:hidden;margin:8px 0} #mockups .bar i{display:block;height:100%;background:var(--green)}
+  #mockups .tabs{display:flex;gap:6px;margin-bottom:14px;padding-bottom:10px;border-bottom:2px dashed var(--line)} #mockups .tab{padding:6px 14px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  #mockups .cb{display:inline-block;width:14px;height:14px;border:1.5px dashed var(--muted);border-radius:4px;vertical-align:middle;background:var(--input)} #mockups .cb.on{background:var(--green);border:1.5px solid var(--green)}
+  #mockups .tog{display:inline-block;width:30px;height:16px;border-radius:8px;background:var(--gray);vertical-align:middle;outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px} #mockups .tog.on{background:var(--green);outline-color:rgba(255,255,255,.6)}
+  #mockups pre.log{background:#1F2C42;color:#F2EBDD;font-size:11px;padding:10px;border-radius:9px;margin:6px 0;white-space:pre-wrap;outline:1px dashed rgba(226,179,72,.6);outline-offset:-4px}
+  #mockups .card.rec{outline:2px dashed var(--green);outline-offset:-6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Story: Trigger a scan manually from the UI</h1>
+<h2>Story</h2>
+<p>As an administrator, I want to click "Scan" on one or more images, so that I can check their CVEs on demand.</p>
+<h2>Acceptance criteria</h2>
+<ul>
+  <li>☐ Given I am on Images, when I click Scan on a row, then a job is enqueued and the row shows "Queued", then "Scanning…", then the result, without a page reload.</li>
+  <li>☐ Given I select multiple images and click "Scan selected", then one job per image is enqueued.</li>
+  <li>☐ Given a "Scan all" button, when I click it and confirm, then every tagged image is enqueued.</li>
+  <li>☐ Given a scan fails, when I view the row, then it shows "Scan failed" with the error message on hover/click.</li>
+  <li>☐ Given I open Scan queue, when jobs exist, then I see queued/running/recent jobs with who triggered them (user or schedule).</li>
+</ul>
+<h2>Dependencies</h2>
+<p><strong>Depends on:</strong> story-008, story-010</p>
+<p><strong>Blocks:</strong> none</p>
+<h2>UI mockups</h2>
+<p>Rendered in <code>docs/stories/story-011-trigger-scan-manually.html</code> (open it in a browser). GitHub can't render them.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Acceptance criteria</th></tr></thead>
+  <tbody>
+    <tr><td>Images</td><td>scanning</td><td>mockup-images-scanning</td><td>AC 1, 2, 4</td></tr>
+    <tr><td>Scan all dialog</td><td>confirm</td><td>mockup-scan-all-confirm</td><td>AC 3</td></tr>
+    <tr><td>Scan queue</td><td>content</td><td>mockup-scan-queue-content</td><td>AC 5</td></tr>
+  </tbody>
+</table>
+<h2>Notes</h2>
+<p>Status updates via polling (every 2 s while jobs are active) or SSE — implementer's choice.</p>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-images-scanning" data-screen="images" data-state="scanning" data-viewport="desktop" data-fidelity="sketch">
+  <figcaption>Images — scanning</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content"><div class="row sp mb"><h3>Images</h3><div class="row"><span class="btn pri">Scan selected (2)</span><span class="btn ">Scan all</span></div></div><table><thead><tr><th></th><th>Repository</th><th>Tag</th><th>Image ID</th><th>Size</th><th>Created</th><th>Containers</th><th>Latest scan</th><th></th></tr></thead><tbody><tr><td><span class="cb on"></span></td><td>nginx</td><td>1.25.3</td><td><code>a8758716bb6a</code></td><td>187 MB</td><td>2024-02-14</td><td>2</td><td><span class="chip run">Scanning…</span></td><td><span class="btn sm off">Scan</span></td></tr><tr><td><span class="cb on"></span></td><td>postgres</td><td>16.1</td><td><code>d2c94e258dcb</code></td><td>412 MB</td><td>2024-01-09</td><td>1</td><td><span class="chip ">Queued</span></td><td><span class="btn sm off">Scan</span></td></tr><tr><td><span class="cb"></span></td><td>redis</td><td>7.2</td><td><code>76506809a39f</code></td><td>138 MB</td><td>2023-12-19</td><td>0</td><td><span class="chip bad">Scan failed</span> <span class="muted small">image not found</span></td><td><span class="btn sm">Retry</span></td></tr><tr><td><span class="cb"></span></td><td>alpine</td><td>3.19</td><td><code>05455a08881e</code></td><td>7 MB</td><td>2024-01-27</td><td>0</td><td><span class="sev c">C 0</span><span class="sev h">H 0</span><span class="sev m">M 1</span><span class="sev l">L 0</span></td><td><span class="btn sm">Scan</span></td></tr></tbody></table></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-scan-all-confirm" data-screen="scan-all" data-state="confirm" data-viewport="desktop" data-fidelity="sketch">
+  <figcaption>Scan all dialog — confirm</figcaption>
+  <div class="frame frame-desktop">
+<div class="overlay"><div class="dialog"><h3>Scan all images?</h3><p>This queues 14 tagged images. Scans run one at a time, roughly 1–2 minutes each.</p><div class="actions"><span class="btn ">Cancel</span><span class="btn pri">Scan all</span></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-scan-queue-content" data-screen="scan-queue" data-state="content" data-viewport="desktop" data-fidelity="sketch">
+  <figcaption>Scan queue — content</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content"><h3>Scan queue</h3><table><thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th>Duration</th></tr></thead><tbody><tr><td>nginx:1.25.3</td><td><span class="chip run">running</span></td><td>alice</td><td>10:14</td><td>0:42</td></tr><tr><td>postgres:16.1</td><td><span class="chip ">queued</span></td><td>alice</td><td>10:14</td><td>—</td></tr><tr><td>redis:7.2</td><td><span class="chip bad">failed</span></td><td>schedule: nightly</td><td>02:00</td><td>0:03</td></tr><tr><td>alpine:3.19</td><td><span class="chip ok">succeeded</span></td><td>admin</td><td>09:58</td><td>0:21</td></tr></tbody></table></div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

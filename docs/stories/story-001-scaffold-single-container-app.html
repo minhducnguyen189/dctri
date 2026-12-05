@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="story">
+<meta name="doc:story" content="001">
+<meta name="doc:epic" content="001">
+<meta name="doc:status" content="todo">
+<meta name="doc:issue" content="1">
+<title>Story 001: Scaffold the Go + Angular single-container app</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+</style>
+</head>
+<body>
+<main>
+<h1>Story: Scaffold the Go + Angular single-container app</h1>
+<h2>Story</h2>
+<p>As an administrator, I want to start the app with one <code>docker compose up -d</code> (or <code>podman compose up -d</code>), so that installing it takes no more than a minute.</p>
+<h2>Acceptance criteria</h2>
+<ul>
+  <li>☐ Given a host with Docker and the provided <code>compose.yaml</code>, when I run <code>docker compose up -d</code>, then the container becomes healthy and the UI loads at <code>http://&lt;host&gt;:8080</code>.</li>
+  <li>☐ Given a host with rootless or rootful Podman and the provided <code>compose.podman.yaml</code>, when I run <code>podman compose up -d</code>, then the container becomes healthy and the UI loads.</li>
+  <li>☐ Given the image is built, when I inspect it, then it contains the Go binary with the compiled Angular app embedded, and a pinned <code>trivy</code> binary.</li>
+  <li>☐ Given the container is recreated, when it starts again, then the SQLite database and Trivy cache persist via named volumes.</li>
+  <li>☐ Given the runtime socket is not mounted, when the app starts, then it still serves the UI and <code>/api/health</code> reports <code>runtime: unavailable</code>. It does not crash.</li>
+</ul>
+<h2>Dependencies</h2>
+<p><strong>Depends on:</strong> none</p>
+<p><strong>Blocks:</strong> every other story</p>
+<h2>Notes</h2>
+<ul>
+  <li>Backend: Go, SQLite (pure-Go driver such as <code>modernc.org/sqlite</code> to keep the image CGO-free), DB migrations on startup.</li>
+  <li>Frontend: Angular + Angular Material, built in a multi-stage Dockerfile and embedded via <code>embed.FS</code>.</li>
+  <li>Docker socket: <code>/var/run/docker.sock</code>. Podman rootful: <code>/run/podman/podman.sock</code>. Podman rootless: <code>$XDG_RUNTIME_DIR/podman/podman.sock</code> (requires <code>systemctl --user enable --now podman.socket</code>). Document all three in the README.</li>
+</ul>
+</main>
+</body>
+</html>

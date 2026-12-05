@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="story">
+<meta name="doc:story" content="009">
+<meta name="doc:epic" content="002">
+<meta name="doc:status" content="todo">
+<meta name="doc:issue" content="9">
+<title>Story 009: List containers and their status</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);--code:rgba(107,90,72,.14);--overlay:rgba(43,36,32,.55);
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    font-family:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--code:rgba(226,179,72,.14);--overlay:rgba(8,12,22,.72);--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:480px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--red)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1}
+  #mockups h3{margin:0 0 12px;font-size:24px;font-weight:800;letter-spacing:-.01em;border:0;padding:0;color:var(--ink)} #mockups h4{margin:14px 0 8px;font-size:15px;font-weight:800}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} #mockups .sp{justify-content:space-between} #mockups .mb{margin-bottom:12px}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:8px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .btn{display:inline-block;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;
+    outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.dng{background-color:var(--card);color:var(--red-t);outline:2px dashed var(--red)}
+  #mockups .btn.off{opacity:.45;box-shadow:none} #mockups .btn.sm{padding:4px 10px;font-size:12px;border-radius:9px;outline-offset:-3px}
+  #mockups .sev{display:inline-block;min-width:40px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;margin-right:3px;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .c{background:var(--red);color:#fff} #mockups .h{background:var(--orange);color:#fff} #mockups .m{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .l{background:var(--denim);color:#fff} #mockups .u{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .card,#mockups .tile,#mockups .dialog{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;
+    box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .card{padding:18px} #mockups .tiles{display:flex;gap:14px;margin-bottom:16px} #mockups .tile{flex:1;padding:14px 18px}
+  #mockups .tile b{display:block;font-size:26px;font-weight:800}
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:480px;padding:20px}
+  #mockups .auth{width:380px;padding:24px}
+  #mockups .field{margin-bottom:12px} #mockups .field label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  #mockups .input{border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--input);min-height:18px;color:var(--ink)}
+  #mockups .input.err{border:2px solid var(--red)} #mockups .errtext{color:var(--red-t);font-size:12.5px;font-weight:700;margin-top:4px}
+  #mockups .overlay{background:var(--overlay);display:flex;align-items:center;justify-content:center;min-height:480px;padding:20px}
+  #mockups .dialog{width:480px;padding:22px}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+  #mockups .banner{border-radius:12px;padding:10px 14px;margin-bottom:12px;background:var(--warn-bg);color:var(--ink);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)} #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .bar{height:10px;background:var(--gray);border-radius:5px;overflow:hidden;margin:8px 0} #mockups .bar i{display:block;height:100%;background:var(--green)}
+  #mockups .tabs{display:flex;gap:6px;margin-bottom:14px;padding-bottom:10px;border-bottom:2px dashed var(--line)} #mockups .tab{padding:6px 14px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  #mockups .cb{display:inline-block;width:14px;height:14px;border:1.5px dashed var(--muted);border-radius:4px;vertical-align:middle;background:var(--input)} #mockups .cb.on{background:var(--green);border:1.5px solid var(--green)}
+  #mockups .tog{display:inline-block;width:30px;height:16px;border-radius:8px;background:var(--gray);vertical-align:middle;outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px} #mockups .tog.on{background:var(--green);outline-color:rgba(255,255,255,.6)}
+  #mockups pre.log{background:#1F2C42;color:#F2EBDD;font-size:11px;padding:10px;border-radius:9px;margin:6px 0;white-space:pre-wrap;outline:1px dashed rgba(226,179,72,.6);outline-offset:-4px}
+  #mockups .card.rec{outline:2px dashed var(--green);outline-offset:-6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Story: List containers and their status</h1>
+<h2>Story</h2>
+<p>As an administrator, I want to see all containers with their image and state, so that I know which running workloads are affected by vulnerable images.</p>
+<h2>Acceptance criteria</h2>
+<ul>
+  <li>☐ Given containers exist, when I open Containers, then I see name, image (repo:tag), state (running/exited/paused/created), status text, ports, and created date.</li>
+  <li>☐ Given "Show stopped" is off (default on), when I view the list, then only running containers are shown.</li>
+  <li>☐ Given a container belongs to a compose project, when I view it, then the compose project name is shown (from the <code>com.docker.compose.project</code> label).</li>
+  <li>☐ Given I click a container's image, when the image exists locally, then I navigate to that image's detail page.</li>
+  <li>☐ Given no containers exist, when I open Containers, then I see an empty state.</li>
+</ul>
+<h2>Dependencies</h2>
+<p><strong>Depends on:</strong> story-007, story-003</p>
+<p><strong>Blocks:</strong> story-019, story-021</p>
+<h2>UI mockups</h2>
+<p>Rendered in <code>docs/stories/story-009-list-containers.html</code> (open it in a browser). GitHub can't render them.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Acceptance criteria</th></tr></thead>
+  <tbody>
+    <tr><td>Containers</td><td>content</td><td>mockup-containers-content</td><td>AC 1, 2, 3, 4</td></tr>
+    <tr><td>Containers</td><td>empty</td><td>mockup-containers-empty</td><td>AC 5</td></tr>
+  </tbody>
+</table>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-containers-content" data-screen="containers" data-state="content" data-viewport="desktop" data-fidelity="sketch">
+  <figcaption>Containers — content</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav on">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content"><div class="row sp mb"><h3>Containers</h3><span class="muted small"><span class="tog on"></span> Show stopped</span></div><table><thead><tr><th>Name</th><th>Image</th><th>State</th><th>Status</th><th>Ports</th><th>Compose project</th><th>Created</th></tr></thead><tbody><tr><td>web</td><td><u>nginx:1.25.3</u></td><td><span class="chip ok">running</span></td><td>Up 3 days</td><td>0.0.0.0:80→80</td><td>blog</td><td>2026-12-03</td></tr><tr><td>db</td><td><u>postgres:16.1</u></td><td><span class="chip ok">running</span></td><td>Up 3 days</td><td>—</td><td>blog</td><td>2026-12-03</td></tr><tr><td>homeassistant</td><td><u>ghcr.io/home-assistant/home-assistant:2024.1</u></td><td><span class="chip bad">exited</span></td><td>Exited (1) 2 h ago</td><td>—</td><td>—</td><td>2026-11-20</td></tr></tbody></table></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-containers-empty" data-screen="containers" data-state="empty" data-viewport="desktop" data-fidelity="sketch">
+  <figcaption>Containers — empty</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav on">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content"><h3>Containers</h3><div class="card center" style="min-height:200px"><span class="muted">No containers on this host.</span></div></div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="epic">
+<meta name="doc:epic" content="007">
+<meta name="doc:status" content="draft">
+<meta name="doc:issue" content="32">
+<title>Epic 007: Scheduled scans</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+</style>
+</head>
+<body>
+<main>
+<h1>Epic: Scheduled scans</h1>
+<h2>Goal</h2>
+<p>The administrator sets schedules (daily, weekly or custom cron) so that images are rescanned automatically and the exposure shown stays current without manual effort.</p>
+<h2>Success criteria</h2>
+<ul>
+  <li>A daily schedule for "all images" produces a new scan per image every day; scan history shows the trigger as the schedule.</li>
+</ul>
+<h2>Out of scope</h2>
+<ul>
+  <li>Notifications on new CRITICAL CVEs (strong candidate for a follow-up epic).</li>
+  <li>Replaying missed runs after downtime.</li>
+</ul>
+<h2>Stories</h2>
+<table>
+  <thead><tr><th>Story doc</th><th>Depends on</th><th>Sequencing note</th><th>Issue</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td><a href="../stories/story-022-manage-scan-schedules.html">story-022-manage-scan-schedules</a></td><td>story-003</td><td>—</td><td>#22</td><td>☐ todo</td></tr>
+    <tr><td><a href="../stories/story-023-run-scheduled-scans.html">story-023-run-scheduled-scans</a></td><td>story-010, story-022</td><td>—</td><td>#23</td><td>☐ todo</td></tr>
+  </tbody>
+</table>
+</main>
+</body>
+</html>

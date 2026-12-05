@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="epic">
+<meta name="doc:epic" content="001">
+<meta name="doc:status" content="draft">
+<meta name="doc:issue" content="26">
+<title>Epic 001: Platform foundation and authentication</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+</style>
+</head>
+<body>
+<main>
+<h1>Epic: Platform foundation and authentication</h1>
+<h2>Goal</h2>
+<p>An administrator can deploy dctri on a Docker or Podman host with one <code>compose up -d</code>, create the admin account on first visit, and let the admin add or remove other users. Every user except the admin has full access to the app; only user management is admin-only. Everything else is built on this.</p>
+<h2>Success criteria</h2>
+<ul>
+  <li>On a fresh host, <code>compose up -d</code> → <code>/setup</code> → logged in as admin in under 2 minutes.</li>
+  <li>No API endpoint except setup, login and health is reachable without a session.</li>
+  <li>The admin can create and delete users; deleted users lose access immediately.</li>
+</ul>
+<h2>Out of scope</h2>
+<ul>
+  <li>LDAP / OIDC / SSO, MFA.</li>
+  <li>Roles and permissions beyond "admin manages users".</li>
+  <li>Password reset via email (no email integration).</li>
+  <li>TLS termination (put a reverse proxy in front).</li>
+</ul>
+<h2>Stories</h2>
+<table>
+  <thead><tr><th>Story doc</th><th>Depends on</th><th>Sequencing note</th><th>Issue</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td><a href="../stories/story-001-scaffold-single-container-app.html">story-001-scaffold-single-container-app</a></td><td>none</td><td>—</td><td>#1</td><td>☐ todo</td></tr>
+    <tr><td><a href="../stories/story-002-set-up-first-admin.html">story-002-set-up-first-admin</a></td><td>story-001</td><td>—</td><td>#2</td><td>☐ todo</td></tr>
+    <tr><td><a href="../stories/story-003-log-in-and-out.html">story-003-log-in-and-out</a></td><td>story-002</td><td>—</td><td>#3</td><td>☐ todo</td></tr>
+    <tr><td><a href="../stories/story-004-create-user.html">story-004-create-user</a></td><td>story-003</td><td>—</td><td>#4</td><td>☐ todo</td></tr>
+    <tr><td><a href="../stories/story-005-delete-user.html">story-005-delete-user</a></td><td>story-004</td><td>—</td><td>#5</td><td>☐ todo</td></tr>
+    <tr><td><a href="../stories/story-006-change-own-password.html">story-006-change-own-password</a></td><td>story-003 <em>(net-new)</em></td><td>—</td><td>#6</td><td>☐ todo</td></tr>
+  </tbody>
+</table>
+
+<h2>Dependency graph</h2>
+<p>Solid arrows are hard dependencies. Renders as a diagram when this file is opened in a browser.</p>
+<pre class="mermaid">
+graph LR
+  S001[001 Scaffold app] --> S002[002 First admin setup]
+  S002 --> S003[003 Log in and out]
+  S003 --> S004[004 Create user]
+  S004 --> S005[005 Delete user]
+  S003 --> S006[006 Change own password]
+</pre>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });
+</script>
+</body>
+</html>
