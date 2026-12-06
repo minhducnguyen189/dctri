@@ -1,0 +1,20 @@
+# Go
+/bin/
+/.data/
+
+# Embedded Angular build (only the placeholder is tracked)
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep
+
+# Angular
+/web/node_modules/
+/web/dist/
+/web/.angular/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local env for compose
+.env

@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# End-to-end check of the dctri image with compose (story 001 acceptance criteria).
+#
+# Usage: scripts/smoke.sh <docker|podman> [--no-socket]
+#
+#   DCTRI_IMAGE  image to test (default: localhost/dctri:dev, build it with `make image VERSION=dev`)
+#   SMOKE_PORT   host port (default 18080)
+#
+# Default mode: compose up → healthy → UI + /api/health (runtime available) →
+#   recreate → installed_at unchanged, Trivy cache dir kept → trivy --version.
+# --no-socket: plain run without the socket mount → healthy, runtime unavailable.
+# Everything runs under the compose project "dctri-smoke" and is removed at the end.
+set -euo pipefail
+
+ENGINE=${1:?usage: smoke.sh <docker|podman> [--no-socket]}
+MODE=${2:-}
+export DCTRI_IMAGE=${DCTRI_IMAGE:-localhost/dctri:dev}
+export DCTRI_PORT=${SMOKE_PORT:-18080}
+PROJECT=dctri-smoke
+TRIVY_VERSION=0.77.0
+BASE="http://127.0.0.1:${DCTRI_PORT}"
+cd "$(dirname "$0")/.."
+
+case "$ENGINE" in
+  docker) COMPOSE_FILE=compose.yaml ;;
+  podman)
+    COMPOSE_FILE=compose.podman.yaml
+    if [[ $(id -u) -ne 0 && -z ${PODMAN_SOCKET:-} ]]; then
+      export PODMAN_SOCKET="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR unset}/podman/podman.sock"
+    fi
+    ;;
+  *) echo "engine must be docker or podman" >&2; exit 2 ;;
+esac
+
+compose() { "$ENGINE" compose -p "$PROJECT" -f "$COMPOSE_FILE" "$@"; }
+step() { printf '\n==> %s\n' "$*"; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+container_id() {
+  "$ENGINE" ps -q --filter "label=com.docker.compose.project=${PROJECT}" | head -n1
+}
+
+wait_healthy() { # <container id or name>
+  local status=""
+  for _ in $(seq 1 60); do
+    status=$("$ENGINE" inspect --format '{{.State.Health.Status}}' "$1" 2>/dev/null || true)
+    [[ $status == healthy ]] && return 0
+    # Podman without systemd timers never runs scheduled checks; trigger one.
+    [[ $ENGINE == podman ]] && podman healthcheck run "$1" >/dev/null 2>&1 || true
+    sleep 1
+  done
+  "$ENGINE" logs "$1" | tail -n 20 >&2
+  fail "container $1 not healthy after 60s (last status: ${status:-none})"
+}
+
+health_field() { # <field>
+  curl -fsS "$BASE/api/health" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"
+}
+
+installed_at() {
+  "$ENGINE" run --rm -v "${PROJECT}_dctri-data:/d:ro" docker.io/library/alpine:3 \
+    sh -c "apk add -q --no-cache sqlite >/dev/null && sqlite3 /d/dctri.db \"select value from app_meta where key='installed_at'\""
+}
+
+cleanup() {
+  step "cleanup"
+  "$ENGINE" rm -f "${PROJECT}-nosock" >/dev/null 2>&1 || true
+  compose down -v >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+if [[ $MODE == --no-socket ]]; then
+  step "start $DCTRI_IMAGE without a runtime socket"
+  # Docker runs a string --health-cmd through /bin/sh, which distroless lacks,
+  # so on Docker rely on the image's exec-form HEALTHCHECK. Podman accepts the
+  # JSON exec form and needs it when the image was built in OCI format.
+  health_args=(--health-interval 5s)
+  [[ $ENGINE == podman ]] && health_args+=(--health-cmd '["/usr/local/bin/dctri","healthcheck"]')
+  "$ENGINE" run -d --name "${PROJECT}-nosock" -p "${DCTRI_PORT}:8080" \
+    "${health_args[@]}" "$DCTRI_IMAGE" >/dev/null
+  wait_healthy "${PROJECT}-nosock"
+  curl -fsS "$BASE/" | grep -q '<app-root' || fail "UI not served"
+  [[ $(health_field runtime) == unavailable ]] || fail "runtime should be unavailable"
+  [[ $(health_field db) == ok ]] || fail "db should be ok"
+  echo "PASS: no socket → healthy, UI served, runtime: unavailable"
+  exit 0
+fi
+
+step "$ENGINE compose up ($COMPOSE_FILE, image $DCTRI_IMAGE)"
+compose up -d
+CID=$(container_id); [[ -n $CID ]] || fail "no container for project $PROJECT"
+wait_healthy "$CID"
+
+step "UI and health"
+curl -fsS "$BASE/" | grep -q '<app-root' || fail "UI not served at $BASE/"
+curl -fsS "$BASE/some/deep/link" | grep -q '<app-root' || fail "SPA fallback missing"
+[[ $(health_field db) == ok ]] || fail "db not ok"
+[[ $(health_field runtime) == available ]] || fail "runtime not available (is the socket mounted?)"
+echo "health: $(curl -fsS "$BASE/api/health")"
+
+step "Trivy binary"
+"$ENGINE" run --rm --entrypoint /usr/local/bin/trivy "$DCTRI_IMAGE" --version | grep -q "Version: ${TRIVY_VERSION}" \
+  || fail "trivy ${TRIVY_VERSION} not in image"
+
+step "persistence across recreate"
+BEFORE=$(installed_at); [[ -n $BEFORE ]] || fail "installed_at missing"
+compose exec -T dctri /usr/local/bin/trivy --cache-dir /cache/trivy --version >/dev/null
+compose up -d --force-recreate
+NEW_CID=$(container_id); [[ $NEW_CID != "$CID" ]] || fail "container was not recreated"
+wait_healthy "$NEW_CID"
+AFTER=$(installed_at)
+[[ $BEFORE == "$AFTER" ]] || fail "installed_at changed: $BEFORE -> $AFTER (database not persisted)"
+"$ENGINE" run --rm -v "${PROJECT}_dctri-trivy-cache:/c:ro" docker.io/library/alpine:3 test -d /c \
+  || fail "trivy cache volume missing"
+
+echo
+echo "PASS: $ENGINE compose → healthy, UI served, runtime available, trivy ${TRIVY_VERSION}, data persisted ($BEFORE)"

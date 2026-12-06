@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="001">
 <meta name="doc:epic" content="001">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="1">
 <title>Story 001: Scaffold the Go + Angular single-container app</title>
 <style>
@@ -25,11 +25,11 @@
 <p>As an administrator, I want to start the app with one <code>docker compose up -d</code> (or <code>podman compose up -d</code>), so that installing it takes no more than a minute.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given a host with Docker and the provided <code>compose.yaml</code>, when I run <code>docker compose up -d</code>, then the container becomes healthy and the UI loads at <code>http://&lt;host&gt;:8080</code>.</li>
-  <li>☐ Given a host with rootless or rootful Podman and the provided <code>compose.podman.yaml</code>, when I run <code>podman compose up -d</code>, then the container becomes healthy and the UI loads.</li>
-  <li>☐ Given the image is built, when I inspect it, then it contains the Go binary with the compiled Angular app embedded, and a pinned <code>trivy</code> binary.</li>
-  <li>☐ Given the container is recreated, when it starts again, then the SQLite database and Trivy cache persist via named volumes.</li>
-  <li>☐ Given the runtime socket is not mounted, when the app starts, then it still serves the UI and <code>/api/health</code> reports <code>runtime: unavailable</code>. It does not crash.</li>
+  <li>☑ Given a host with Docker and the provided <code>compose.yaml</code>, when I run <code>docker compose up -d</code>, then the container becomes healthy and the UI loads at <code>http://&lt;host&gt;:8080</code>.</li>
+  <li>☑ Given a host with rootless or rootful Podman and the provided <code>compose.podman.yaml</code>, when I run <code>podman compose up -d</code>, then the container becomes healthy and the UI loads.</li>
+  <li>☑ Given the image is built, when I inspect it, then it contains the Go binary with the compiled Angular app embedded, and a pinned <code>trivy</code> binary.</li>
+  <li>☑ Given the container is recreated, when it starts again, then the SQLite database and Trivy cache persist via named volumes.</li>
+  <li>☑ Given the runtime socket is not mounted, when the app starts, then it still serves the UI and <code>/api/health</code> reports <code>runtime: unavailable</code>. It does not crash.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> none</p>

@@ -1,0 +1,28 @@
+# dctri on Podman:  podman compose -f compose.podman.yaml up -d   →  http://<host>:8080
+#
+# Rootful Podman: works as is (socket /run/podman/podman.sock; enable it with
+#   sudo systemctl enable --now podman.socket).
+# Rootless Podman: run `systemctl --user enable --now podman.socket`, then set
+#   PODMAN_SOCKET=$XDG_RUNTIME_DIR/podman/podman.sock in .env (see .env.example).
+services:
+  dctri:
+    image: ${DCTRI_IMAGE:-ghcr.io/minhducnguyen189/dctri:latest}
+    restart: unless-stopped
+    ports:
+      - "${DCTRI_PORT:-8080}:8080"
+    volumes:
+      - dctri-data:/data
+      - dctri-trivy-cache:/cache/trivy
+      - ${PODMAN_SOCKET:-/run/podman/podman.sock}:/var/run/docker.sock
+    security_opt:
+      - label=disable   # lets the container use the socket on SELinux hosts
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/dctri", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  dctri-data:
+  dctri-trivy-cache:

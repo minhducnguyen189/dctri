@@ -1,1 +1,100 @@
 # dctri
+
+dctri scans the container images on a Docker or Podman host for CVEs with [Trivy](https://trivy.dev), shows what changed between scans, and helps you upgrade. It ships as a single container: a Go server with the web UI embedded, a pinned Trivy binary, and SQLite for storage.
+
+## Quick start
+
+### Docker
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/minhducnguyen189/dctri/main/compose.yaml
+docker compose up -d
+```
+
+Open `http://<host>:8080`. The status page should show **dctri is running** with all three checks green.
+
+### Podman
+
+Use `compose.podman.yaml` and point it at your Podman socket (see [Container runtime socket](#container-runtime-socket)):
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/minhducnguyen189/dctri/main/compose.podman.yaml
+podman compose -f compose.podman.yaml up -d
+```
+
+> Until the first release tag is published, `:latest` does not exist yet. Set `DCTRI_IMAGE=ghcr.io/minhducnguyen189/dctri:edge` in `.env` to run the latest build from `main`.
+
+## Container runtime socket
+
+dctri talks to the Docker-compatible API through a unix socket mounted at `/var/run/docker.sock` inside the container. Pick the setup that matches your host:
+
+| Host | Socket on the host | What to do |
+| --- | --- | --- |
+| Docker | `/var/run/docker.sock` | Nothing: `compose.yaml` mounts it. |
+| Podman, rootful | `/run/podman/podman.sock` | `sudo systemctl enable --now podman.socket`, then run `sudo podman compose -f compose.podman.yaml up -d`. |
+| Podman, rootless | `$XDG_RUNTIME_DIR/podman/podman.sock` | `systemctl --user enable --now podman.socket`, then put `PODMAN_SOCKET=/run/user/<uid>/podman/podman.sock` in `.env` next to the compose file (see `.env.example`). |
+
+The container runs as root so it can read the socket. With rootless Podman, container root is your own user, so it gets no more access than you have.
+
+Without a socket the app still starts: the UI loads, `/api/health` reports `"runtime":"unavailable"`, and the status page explains what to mount.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DCTRI_ADDR` | `:8080` | Listen address inside the container. |
+| `DCTRI_DATA_DIR` | `/data` | SQLite database directory (`dctri.db`). Volume `dctri-data`. |
+| `TRIVY_CACHE_DIR` | `/cache/trivy` | Trivy vulnerability DB and cache. Volume `dctri-trivy-cache`. |
+| `DCTRI_RUNTIME_SOCKET` | `/var/run/docker.sock` | Runtime API socket path inside the container. |
+| `DCTRI_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stdout. |
+
+Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
+
+Data lives in the named volumes `dctri-data` and `dctri-trivy-cache`, so `docker compose up -d --force-recreate` or pulling a new image keeps it. `docker compose down -v` deletes it.
+
+## Health
+
+`GET /api/health` is public and returns:
+
+```json
+{"status":"ok","version":"0.1.0","db":"ok","runtime":"available"}
+```
+
+It answers 200 while the database works (even if the runtime is unavailable) and 503 with `"db":"error"` otherwise. The container healthcheck runs `dctri healthcheck`, which calls this endpoint.
+
+## Troubleshooting
+
+- **Status page says "Container runtime not reachable"**: the socket is not mounted, or the path is wrong. Check the table above. On SELinux hosts (Fedora, RHEL) keep `security_opt: [label=disable]` from `compose.podman.yaml`; without it access is denied.
+- **"Database problem" or the container keeps restarting**: check `docker compose logs dctri` (or `podman compose -f compose.podman.yaml logs dctri`). The `dctri-data` volume must be writable and the disk not full.
+- **Port 8080 already in use**: set `DCTRI_PORT=8081` in `.env`.
+- **Page does not load at all**: `docker compose ps` should show the container as `healthy`.
+
+## Development
+
+Requirements: Go 1.27 (see `.tool-versions`), Node 24, and Docker or Podman for image work.
+
+```bash
+make test          # Go and Angular unit tests
+make lint          # gofmt, go vet, staticcheck (go tool)
+make build         # Angular build embedded into bin/dctri
+make run           # run the server locally with data under ./.data
+make image         # build the container image (VERSION=… to tag)
+make smoke         # compose end-to-end test against localhost/dctri:dev
+```
+
+For UI work, run `make run` and, in another shell, `cd web && npx ng serve`. The dev server proxies `/api` to `localhost:8080`.
+
+`scripts/smoke.sh <docker|podman> [--no-socket]` runs the end-to-end checks: healthy container, UI served, runtime detected, pinned Trivy present, and data kept across a recreate.
+
+### Layout
+
+```text
+cmd/dctri/            entrypoint: serve, healthcheck, version
+internal/config/      environment configuration
+internal/db/          SQLite open + migrations (internal/db/migrations/NNNN_*.sql)
+internal/engine/      container engine (Docker/Podman socket) probe
+internal/httpapi/     JSON API routes
+internal/web/         embedded Angular build + SPA handler
+web/                  Angular app (Angular Material, fabric theme in src/styles/)
+docs/                 epics, stories and designs
+```

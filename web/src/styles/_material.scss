@@ -1,0 +1,48 @@
+@use '@angular/material' as mat;
+
+// Angular Material M3 theme, with its system variables pointed at the
+// fabric tokens so Material components pick up the dctri look.
+html {
+  @include mat.theme((
+    color: (
+      theme-type: color-scheme,
+      primary: mat.$red-palette,
+    ),
+    typography: (
+      plain-family: var(--font-body),
+      brand-family: var(--font-body),
+      bold-weight: 800,
+      medium-weight: 700,
+    ),
+    density: 0,
+  ));
+
+  --mat-sys-primary: var(--red);
+  --mat-sys-on-primary: var(--on-dark);
+  --mat-sys-surface: var(--card);
+  --mat-sys-on-surface: var(--ink);
+  --mat-sys-on-surface-variant: var(--muted);
+  --mat-sys-background: var(--bg);
+  --mat-sys-on-background: var(--ink);
+  --mat-sys-outline: var(--line);
+  --mat-sys-error: var(--red-t);
+}
+
+// Fabric buttons: rounded rectangle with a stitched outline, 44px+ target.
+@include mat.button-overrides((
+  filled-container-shape: 12px,
+  filled-container-height: 44px,
+  filled-label-text-weight: 800,
+  filled-horizontal-padding: 18px,
+));
+
+.mat-mdc-unelevated-button {
+  outline: 1.5px dashed rgba(255, 255, 255, 0.7);
+  outline-offset: -4px;
+  box-shadow: 0 2px 0 rgba(43, 36, 32, 0.18), 0 3px 8px rgba(43, 36, 32, 0.12);
+
+  &.cdk-keyboard-focused {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+}

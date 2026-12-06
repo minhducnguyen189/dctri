@@ -1,0 +1,73 @@
+<app-centered-card-layout [busy]="state().kind === 'loading'" label="dctri status">
+  <h1 #heading tabindex="-1">{{ title() }}</h1>
+  <p class="muted">{{ subtitle() }}</p>
+
+  <ul class="rows" role="status" aria-atomic="true">
+    @if (rows(); as rows) {
+      @for (row of rows; track row.label) {
+        <li class="row">
+          <span>{{ row.label }}</span>
+          <app-status-chip [tone]="row.tone" [label]="row.value" />
+        </li>
+      }
+    } @else {
+      @for (label of ['Server', 'Database', 'Container runtime']; track label) {
+        <li class="row">
+          <span>{{ label }}</span>
+          <span class="skel" [class.shown]="showSkeleton()" aria-hidden="true"></span>
+        </li>
+      }
+      <li class="sr-only">Checking status…</li>
+    }
+  </ul>
+
+  @switch (state().kind) {
+    @case ('runtime-unavailable') {
+      <app-banner tone="warn">
+        <strong>Container runtime not reachable.</strong>
+        Mount the Docker or Podman socket into the dctri container, then check again.
+        <a [href]="docsUrl" target="_blank" rel="noopener">Setup docs</a>
+      </app-banner>
+    }
+    @case ('db-error') {
+      <app-banner tone="err">
+        <strong>The database isn’t responding.</strong>
+        Check the container logs with <code>docker compose logs dctri</code> and that the
+        <code>dctri-data</code> volume is writable.
+      </app-banner>
+    }
+    @case ('server-unreachable') {
+      <app-banner tone="err">
+        <strong>No response from <code>/api/health</code>.</strong>
+        Check that the container is running with <code>docker compose ps</code>.
+      </app-banner>
+    }
+  }
+
+  @switch (state().kind) {
+    @case ('runtime-unavailable') {
+      <div class="actions">
+        <span class="muted small">Version {{ version() }}</span>
+        <button matButton="filled" type="button" (click)="refresh()">Check again</button>
+      </div>
+    }
+    @case ('db-error') {
+      <div class="actions">
+        <span class="muted small">Version {{ version() }}</span>
+        <button matButton="filled" type="button" (click)="refresh()">Retry</button>
+      </div>
+    }
+    @case ('server-unreachable') {
+      <div class="actions">
+        <span class="muted small">Version {{ version() }}</span>
+        <button matButton="filled" type="button" (click)="refresh()">Retry</button>
+      </div>
+    }
+    @default {
+      <div class="foot">
+        <span>Version {{ version() }}</span>
+        <span>/api/health</span>
+      </div>
+    }
+  }
+</app-centered-card-layout>

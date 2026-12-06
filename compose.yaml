@@ -1,0 +1,22 @@
+# dctri on Docker:  docker compose up -d   →  http://<host>:8080
+# Podman users: use compose.podman.yaml instead.
+services:
+  dctri:
+    image: ${DCTRI_IMAGE:-ghcr.io/minhducnguyen189/dctri:latest}
+    restart: unless-stopped
+    ports:
+      - "${DCTRI_PORT:-8080}:8080"
+    volumes:
+      - dctri-data:/data                 # SQLite database
+      - dctri-trivy-cache:/cache/trivy   # Trivy vulnerability DB and cache
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/dctri", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  dctri-data:
+  dctri-trivy-cache:

@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="1">
+<meta name="doc:story" content="001">
+<meta name="doc:status" content="implemented">
+<title>Design: Scaffold the Go + Angular single-container app (issue #1)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names are the fabric tokens from the story sketches; this story moves them into web/src/styles/_tokens.scss. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--frame:#2B2420;--code:rgba(107,90,72,.14);
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    font-family:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--frame:#0E1524;--code:rgba(226,179,72,.14);--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 0 14px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .btn{display:inline-block;padding:10px 16px;min-height:24px;line-height:24px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;
+    outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;
+    box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:560px;padding:20px}
+  #mockups .status-card{width:440px;padding:26px 28px}
+  #mockups .srows{margin:16px 0 4px;padding:0;list-style:none}
+  #mockups .srow{display:flex;justify-content:space-between;align-items:center;padding:11px 2px;border-bottom:1.5px dashed var(--line);font-weight:700}
+  #mockups .srow:last-child{border-bottom:0}
+  #mockups .skel{display:inline-block;width:84px;height:20px;border-radius:999px;background:var(--gray);opacity:.6}
+  #mockups .banner{border-radius:12px;padding:12px 14px;margin:14px 0 0;background:var(--warn-bg);color:var(--ink);outline:1.5px dashed var(--warn-st);outline-offset:-5px;font-size:13.5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner a{color:var(--ink);font-weight:800;text-decoration:underline}
+  #mockups .actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px}
+  #mockups .foot{margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Scaffold the Go + Angular single-container app (issue #1)</h1>
+<p>Story: <a href="../stories/story-001-scaffold-single-container-app.html">story-001-scaffold-single-container-app</a> · Epic: <a href="../epics/epic-001-set-up-platform-and-auth.html">epic-001-set-up-platform-and-auth</a></p>
+
+<h2>Summary</h2>
+<p>This story creates the dctri repository skeleton: a CGO-free Go server (standard-library <code>net/http</code>, <code>modernc.org/sqlite</code>, an in-house migration runner) that embeds a compiled Angular 22 + Angular Material app. It ships as one distroless image, together with a pinned Trivy binary, two compose files (Docker, Podman) and a CI workflow that publishes a multi-arch image to GHCR. The only UI is a themed status page backed by <code>GET /api/health</code>. It also sets up the "fabric" theme tokens that every later story builds on.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given a host with Docker and the provided <code>compose.yaml</code>, when I run <code>docker compose up -d</code>, then the container becomes healthy and the UI loads at <code>http://&lt;host&gt;:8080</code>.</td><td><code>compose.yaml</code> pulls <code>ghcr.io/minhducnguyen189/dctri:latest</code> (published by CI) and publishes <code>8080:8080</code>. Its <code>healthcheck:</code> runs <code>dctri healthcheck</code>, which calls <code>/api/health</code> on localhost and exits 0 on HTTP 200. Every non-API path serves the embedded Angular <code>index.html</code>. Verified by <code>scripts/smoke.sh docker</code>.</td></tr>
+    <tr><td>Given a host with rootless or rootful Podman and the provided <code>compose.podman.yaml</code>, when I run <code>podman compose up -d</code>, then the container becomes healthy and the UI loads.</td><td><code>compose.podman.yaml</code> uses the same image and healthcheck. The socket source is <code>${PODMAN_SOCKET:-/run/podman/podman.sock}</code>, so rootless users set <code>PODMAN_SOCKET</code> in <code>.env</code>. It also sets <code>security_opt: [label=disable]</code> so SELinux hosts allow socket access. The container runs as root, which in rootless Podman maps to the invoking user, so the socket is readable without any GID setup. Verified by <code>scripts/smoke.sh podman</code> in both modes.</td></tr>
+    <tr><td>Given the image is built, when I inspect it, then it contains the Go binary with the compiled Angular app embedded, and a pinned <code>trivy</code> binary.</td><td>Multi-stage <code>Dockerfile</code>. The <code>node:24</code> stage runs <code>ng build</code>, and its output is copied into <code>internal/web/dist</code> before <code>go build</code>, then embedded with <code>//go:embed all:dist</code>. Trivy is copied with <code>COPY --from=aquasec/trivy:0.77.0@sha256:&lt;digest&gt;</code> to <code>/usr/local/bin/trivy</code>. The final image contains only <code>/usr/local/bin/dctri</code>, <code>/usr/local/bin/trivy</code>, CA certs and tzdata (distroless). Checked by: <code>docker run --rm --entrypoint /usr/local/bin/trivy &lt;img&gt; --version</code> prints 0.77.0, and <code>curl :8080/</code> returns the Angular index.</td></tr>
+    <tr><td>Given the container is recreated, when it starts again, then the SQLite database and Trivy cache persist via named volumes.</td><td>Named volumes <code>dctri-data:/data</code> (DB at <code>/data/dctri.db</code>) and <code>dctri-trivy-cache:/cache/trivy</code> (<code>TRIVY_CACHE_DIR</code>). Migration 0001 writes <code>app_meta(installed_at)</code> once. The smoke test reads it, runs <code>compose up -d --force-recreate</code>, and asserts the value is unchanged and the cache dir still exists.</td></tr>
+    <tr><td>Given the runtime socket is not mounted, when the app starts, then it still serves the UI and <code>/api/health</code> reports <code>runtime: unavailable</code>. It does not crash.</td><td>The runtime probe never blocks or fails startup. A missing socket, a non-socket path, permission denied, or a failed <code>GET /_ping</code> (2 s timeout) all produce <code>"runtime":"unavailable"</code>, plus one <code>WARN</code> log line with the reason. Health stays HTTP 200 as long as the DB is OK, so the container stays healthy. The status page shows the "runtime-unavailable" state. Unit tested, and covered by a smoke run of the container without the socket mount.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Routes:</strong> one Angular route <code>/</code> → <code>StatusPageComponent</code>, plus a wildcard <code>**</code> redirecting to <code>/</code>. Story 002 replaces <code>/</code> with the setup or login flow. The status page then stays reachable at <code>/status</code> (out of scope here).</li>
+  <li><strong>States:</strong> loading, ok, runtime-unavailable, db-error, server-unreachable. Each one is mocked up below.</li>
+  <li><strong>Behaviour:</strong> the page fetches <code>/api/health</code> once on load, and again on "Check again" or "Retry". It doesn't poll. The status list is a single <code>role="status"</code> <code>aria-atomic="true"</code> region, so a screen reader announces the result once. The card has <code>aria-busy="true"</code> while loading. The skeleton appears only after 300 ms, so a fast response doesn't flash it.</li>
+  <li><strong>Status chips:</strong> each chip pairs an icon and a text label with its color ("OK", "Connected", "Not reachable", "Error", "Unknown"), so status never depends on color alone.</li>
+  <li><strong>New components:</strong>
+    <ul>
+      <li><code>new:CenteredCardLayout</code>: the full-viewport centered card, reused by setup (002) and login (003).</li>
+      <li><code>new:StatusChip</code>: reused for scan and container status later.</li>
+      <li><code>new:Banner</code> (warn / err variants): reused by the runtime banner in story 007.</li>
+    </ul>
+    Buttons use Angular Material <code>MatButton</code> (<code>matButton="filled"</code> for primary), styled by the theme.</li>
+  <li><strong>Theme:</strong> no theme exists yet, so this story creates one. The fabric tokens used by the story sketches (<code>--bg</code>, <code>--ink</code>, <code>--muted</code>, <code>--card</code>, <code>--input</code>, <code>--stitch</code>, <code>--line</code>, <code>--red</code>, <code>--red-t</code>, <code>--green</code>, <code>--green-t</code>, <code>--yellow</code>, <code>--denim</code>, <code>--gray</code>, <code>--orange</code>, the <code>--warn/err/ok/info-bg|st</code> pairs, <code>--tex</code>, <code>--felt</code>, <code>--radius-md</code>, <code>--space-2</code>, <code>--space-4</code>) go into <code>web/src/styles/_tokens.scss</code> exactly as in the sketches, light and dark (<code>prefers-color-scheme</code>). <code>web/src/styles/_material.scss</code> maps them onto Angular Material's <code>--mat-sys-*</code> system variables: primary → <code>--red</code>, surface → <code>--card</code>, background → <code>--bg</code>, on-surface → <code>--ink</code>, outline → <code>--line</code>, error → <code>--red-t</code>. Font stack: <code>ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Segoe UI", system-ui, sans-serif</code>. No web fonts are downloaded.</li>
+  <li><strong>ui-ux-pro-max guidance applied:</strong> <code>ux</code> "loading state skeleton feedback" → a stable skeleton with <code>aria-busy</code> and no flicker. <code>ux</code> "status color not only indicator" → icon and text on every chip. <code>ux</code> "live region status announcement" → one atomic <code>role="status"</code> region. <code>--stack angular</code> → standalone components, <code>provideRouter</code> / <code>provideHttpClient</code> in <code>app.config.ts</code>, signals for component state. Buttons are at least 44 px tall. Body text in the card is 14 px with labels at 12.5 px, matching the sketches. The pre-delivery checklist was run against the mockups: contrast in light and dark mode, no emoji icons, visible focus, no horizontal scroll at 1280 px.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state. Desktop frame, 1280 px wide. The card is 440 px wide and stays centered down to 360 px viewports.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Status</td><td>loading</td><td><a href="#mockup-status-loading">mockup-status-loading</a></td><td>new:CenteredCardLayout, new:StatusChip (skeleton)</td></tr>
+    <tr><td>Status</td><td>ok</td><td><a href="#mockup-status-ok">mockup-status-ok</a></td><td>new:CenteredCardLayout, new:StatusChip</td></tr>
+    <tr><td>Status</td><td>runtime-unavailable</td><td><a href="#mockup-status-runtime-unavailable">mockup-status-runtime-unavailable</a></td><td>new:CenteredCardLayout, new:StatusChip, new:Banner (warn), MatButton</td></tr>
+    <tr><td>Status</td><td>db-error</td><td><a href="#mockup-status-db-error">mockup-status-db-error</a></td><td>new:CenteredCardLayout, new:StatusChip, new:Banner (err), MatButton</td></tr>
+    <tr><td>Status</td><td>server-unreachable</td><td><a href="#mockup-status-server-unreachable">mockup-status-server-unreachable</a></td><td>new:CenteredCardLayout, new:StatusChip, new:Banner (err), MatButton</td></tr>
+  </tbody>
+</table>
+<p>No story sketch existed for this screen. The style follows the story-002 and story-003 sketches (same centered card), so setup and login slot into the same layout.</p>
+
+<h2>Architecture</h2>
+<h3>Repository layout</h3>
+<pre><code>go.mod                         module github.com/minhducnguyen189/dctri (go 1.27)
+Makefile                       web, build, test, run, image, smoke
+cmd/dctri/main.go              subcommands: serve (default), healthcheck
+internal/config/config.go      Config struct, Load() from env
+internal/db/db.go              Open(path) (*sql.DB, error) — pragmas
+internal/db/migrate.go         Migrate(ctx, db, fs.FS) error
+internal/db/migrations/0001_init.sql
+internal/engine/probe.go       Status + SocketProber (container engine socket)
+internal/httpapi/server.go     NewServer(deps) http.Handler — routes
+internal/httpapi/health.go     GET /api/health
+internal/web/web.go            //go:embed all:dist; SPA handler
+internal/web/dist/.gitkeep     only committed file; without a frontend build the SPA answers 500 "UI not built"
+internal/version/version.go    var Version = "dev" (set by -ldflags)
+web/                           Angular 22 workspace (see below)
+Dockerfile, .dockerignore
+compose.yaml, compose.podman.yaml, .env.example
+scripts/smoke.sh
+.github/workflows/ci.yml
+README.md                      install guide (three socket setups)</code></pre>
+
+<h3>Go backend</h3>
+<ul>
+  <li><strong>Dependencies:</strong> the standard library plus <code>modernc.org/sqlite</code> (v1.64.x). No router or migration library. The Go 1.22+ <code>ServeMux</code> patterns (<code>"GET /api/health"</code>) are enough. Logging uses <code>log/slog</code> JSON to stdout.</li>
+  <li><strong><code>config.Load()</code></strong> reads these env vars (and defaults):
+    <ul>
+      <li><code>DCTRI_ADDR</code> (<code>:8080</code>)</li>
+      <li><code>DCTRI_DATA_DIR</code> (<code>/data</code>, DB at <code>&lt;dir&gt;/dctri.db</code>)</li>
+      <li><code>TRIVY_CACHE_DIR</code> (<code>/cache/trivy</code>, unused until story 010, but created on startup with <code>os.MkdirAll</code>)</li>
+      <li><code>DCTRI_RUNTIME_SOCKET</code> (<code>/var/run/docker.sock</code>). Story 007 renames or extends this to <code>RUNTIME_SOCKET</code> with auto-detection; here it is the fixed in-container path that both compose files mount to.</li>
+      <li><code>DCTRI_LOG_LEVEL</code> (<code>info</code>)</li>
+    </ul>
+  </li>
+  <li><strong><code>serve</code>:</strong> load config → <code>db.Open</code> → <code>db.Migrate</code> → build prober → <code>httpapi.NewServer</code> → <code>http.Server</code> with <code>ReadHeaderTimeout: 5s</code>. On <code>SIGTERM</code> / <code>SIGINT</code> it calls <code>Shutdown</code> with a 10 s deadline, then closes the DB. A DB open or migration failure exits with code 1 (that is a real fault). A missing runtime never causes an exit.</li>
+  <li><strong><code>healthcheck</code>:</strong> sends <code>GET http://127.0.0.1&lt;port from DCTRI_ADDR&gt;/api/health</code> with a 3 s timeout. It exits 0 on 200 and 1 otherwise, and prints nothing on success.</li>
+  <li><strong><code>db.Open</code>:</strong> DSN <code>file:/data/dctri.db?_pragma=journal_mode(WAL)&amp;_pragma=foreign_keys(1)&amp;_pragma=busy_timeout(5000)</code>, with <code>SetMaxOpenConns(1)</code> for writes to avoid SQLITE_BUSY. Story 010 may add a separate read pool if needed.</li>
+  <li><strong><code>db.Migrate</code>:</strong>
+    <ul>
+      <li>Creates <code>schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)</code> if missing.</li>
+      <li>Lists <code>migrations/*.sql</code> from <code>embed.FS</code> and sorts them by the numeric prefix.</li>
+      <li>Applies each unapplied file in its own transaction and inserts the version row in the same transaction.</li>
+      <li>Returns <code>fmt.Errorf("migration %04d %s: %w", …)</code> on failure.</li>
+      <li>Exposes <code>CurrentVersion(db) (int, error)</code> for story 024/025 manifests.</li>
+    </ul>
+  </li>
+  <li><strong><code>engine</code> package and <code>httpapi.EngineProber</code>:</strong> the package is named <code>engine</code>, not <code>runtime</code>, so it doesn't shadow the standard library. The interface is declared where it is used (Go convention), in <code>httpapi</code>:
+<pre><code>// internal/engine
+type Status string
+const (Available Status = "available"; Unavailable Status = "unavailable")
+
+// internal/httpapi
+type EngineProber interface {
+    Probe(ctx context.Context) (engine.Status, error) // error explains Unavailable; never panics
+}</code></pre>
+    <code>SocketProber{Path}</code> first runs <code>os.Stat</code> and requires <code>ModeSocket</code>. It then sends <code>GET http://unix/_ping</code> over an <code>http.Client</code> with a unix-socket <code>DialContext</code> and a 2 s timeout. Only a 200 response counts as <code>Available</code>. The health handler calls <code>Probe</code> on every request, so mounting the socket later and recreating the container shows up immediately. Story 007 swaps the implementation for the Docker SDK client and adds <code>docker</code> / <code>podman</code> plus the version.</li>
+  <li><strong><code>GET /api/health</code></strong> response (<code>Content-Type: application/json</code>, <code>Cache-Control: no-store</code>):
+<pre><code>type Health struct {
+    Status  string `json:"status"`  // "ok" | "error"
+    Version string `json:"version"` // version.Version
+    DB      string `json:"db"`      // "ok" | "error"
+    Runtime string `json:"runtime"` // "available" | "unavailable"
+}</code></pre>
+    The DB check is <code>PingContext</code> plus <code>SELECT 1</code> with a 1 s timeout. If the DB is OK the response is 200 with <code>status:"ok"</code>, whatever the runtime state. If the DB fails it is 503 with <code>status:"error"</code>, <code>db:"error"</code>. Health is unauthenticated, as the epic requires.</li>
+  <li><strong>Routing order in <code>NewServer</code>:</strong> <code>GET /api/health</code> → <code>/api/</code> catch-all returns 404 <code>{"error":"not found"}</code> (so API typos never get <code>index.html</code>) → <code>/</code> goes to the SPA handler.</li>
+  <li><strong>SPA handler (<code>internal/web</code>):</strong>
+    <ul>
+      <li>If the path matches a file in <code>dist</code>, it serves that file. Hashed assets (<code>*-[hash].js|css</code>) get <code>Cache-Control: public, max-age=31536000, immutable</code>.</li>
+      <li>Otherwise it serves <code>index.html</code> with <code>Cache-Control: no-cache</code>.</li>
+      <li>It sets <code>X-Content-Type-Options: nosniff</code> on all responses.</li>
+    </ul>
+  </li>
+</ul>
+
+<h3>Angular frontend (<code>web/</code>)</h3>
+<ul>
+  <li>Angular 22.3 and Angular Material 22.3: standalone components, zoneless change detection (<code>provideZonelessChangeDetection()</code>), SCSS, strict TypeScript. The build output (<code>dist/web/browser</code>) is copied to <code>internal/web/dist</code> by <code>make web</code> and by the Dockerfile.</li>
+  <li><code>proxy.conf.json</code> sends <code>/api</code> to <code>http://localhost:8080</code> for <code>ng serve</code>.</li>
+  <li>Files:
+<pre><code>web/src/app/app.config.ts              provideRouter(routes), provideHttpClient(withFetch()), zoneless
+web/src/app/app.routes.ts              '' → StatusPageComponent, '**' → ''
+web/src/app/core/health/health.service.ts   get(): Observable&lt;Health&gt;
+web/src/app/core/health/health.model.ts
+web/src/app/shared/centered-card-layout/centered-card-layout.ts   new:CenteredCardLayout (content projection)
+web/src/app/shared/status-chip/status-chip.ts   new:StatusChip  inputs: tone 'ok'|'warn'|'bad'|'neutral', label
+web/src/app/shared/banner/banner.ts             new:Banner      input: tone 'warn'|'err'
+web/src/app/status/status-page.ts (+ .html, .scss)   StatusPage
+web/src/styles/_tokens.scss, _material.scss, styles.scss</code></pre></li>
+  <li>Status page state (a signal):
+<pre><code>type StatusState =
+  | { kind: 'loading' }
+  | { kind: 'ok'; health: Health }                    // db ok, runtime available
+  | { kind: 'runtime-unavailable'; health: Health }   // db ok, runtime unavailable
+  | { kind: 'db-error'; health: Health }              // HTTP 503 with body
+  | { kind: 'server-unreachable' };                   // network error, non-JSON, or other status</code></pre>
+    Actions: <code>refresh()</code> (bound to "Check again" / "Retry") sets <code>loading</code> and refetches. The service maps a 503 response that has a JSON body to <code>db-error</code>, not to <code>server-unreachable</code>.</li>
+</ul>
+
+<h3>Image and deployment</h3>
+<pre><code># Dockerfile (shape; digests pinned at implementation time)
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS web
+WORKDIR /src/web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npx ng build --configuration production
+
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS go
+ARG TARGETOS TARGETARCH VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=web /src/web/dist/web/browser/ internal/web/dist/
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X github.com/minhducnguyen189/dctri/internal/version.Version=$VERSION" \
+    -o /out/dctri ./cmd/dctri
+
+FROM aquasec/trivy:0.77.0@sha256:&lt;index digest&gt; AS trivy
+
+FROM gcr.io/distroless/static-debian12@sha256:&lt;digest&gt;
+COPY --from=go /out/dctri /usr/local/bin/dctri
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+ENV DCTRI_DATA_DIR=/data TRIVY_CACHE_DIR=/cache/trivy
+VOLUME ["/data", "/cache/trivy"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/usr/local/bin/dctri","healthcheck"]
+ENTRYPOINT ["/usr/local/bin/dctri"]
+CMD ["serve"]</code></pre>
+<p>The image runs as root (distroless default) so that socket access works on all three hosts (decision recorded in the brainstorm). The healthcheck is repeated in both compose files, because Podman ignores <code>HEALTHCHECK</code> in OCI-format images.</p>
+
+<pre><code># compose.yaml (Docker)
+services:
+  dctri:
+    image: ghcr.io/minhducnguyen189/dctri:latest
+    container_name: dctri
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    volumes:
+      - dctri-data:/data
+      - dctri-trivy-cache:/cache/trivy
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/dctri", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+volumes:
+  dctri-data:
+  dctri-trivy-cache:</code></pre>
+
+<pre><code># compose.podman.yaml (differences only)
+    volumes:
+      - dctri-data:/data
+      - dctri-trivy-cache:/cache/trivy
+      - ${PODMAN_SOCKET:-/run/podman/podman.sock}:/var/run/docker.sock
+    security_opt:
+      - label=disable
+
+# .env.example
+# Rootless Podman: run `systemctl --user enable --now podman.socket`, then:
+# PODMAN_SOCKET=/run/user/1000/podman/podman.sock   (i.e. $XDG_RUNTIME_DIR/podman/podman.sock)</code></pre>
+
+<h3>CI (<code>.github/workflows/ci.yml</code>)</h3>
+<ul>
+  <li><strong>On <code>pull_request</code> and push to <code>main</code>:</strong> job <code>test</code> runs <code>make lint</code> (gofmt, <code>go vet</code>, staticcheck), <code>go test ./...</code>, <code>npm ci</code>, <code>ng test --watch=false</code> (headless) and <code>ng build</code>.</li>
+  <li><strong>On push to <code>main</code> and tags <code>v*</code> (after <code>test</code>):</strong> job <code>image</code> runs <code>docker/setup-qemu-action</code> and <code>docker/setup-buildx-action</code>, logs in to GHCR with <code>GITHUB_TOKEN</code> (<code>packages: write</code>), and builds and pushes <code>linux/amd64,linux/arm64</code>. Tags: <code>main</code> → <code>:edge</code>; <code>vX.Y.Z</code> → <code>:X.Y.Z</code>, <code>:X.Y</code> and <code>:latest</code> (via <code>docker/metadata-action</code>). <code>VERSION</code> build arg = the tag or <code>edge-&lt;short sha&gt;</code>.</li>
+  <li><strong>Smoke test in CI:</strong> after the image build on <code>main</code>, a <code>smoke</code> job runs <code>scripts/smoke.sh docker</code> against the just-built image (Podman smoke stays a manual release step, see Testing plan).</li>
+</ul>
+<p>Until the first <code>v*</code> tag exists, <code>:latest</code> doesn't exist. The README tells early users to use <code>:edge</code>, or to tag <code>v0.1.0</code> when this story merges.</p>
+
+<h3>Changes made during implementation</h3>
+<ul>
+  <li><strong>Angular file names</strong> follow the Angular 22 CLI style (<code>status-page.ts</code>, class <code>StatusPage</code>), not <code>*.component.ts</code>.</li>
+  <li><strong>Embed placeholder:</strong> only <code>internal/web/dist/.gitkeep</code> is committed, so <code>make web</code> never rewrites a tracked file. A binary built without the UI answers 500 "UI not built".</li>
+  <li><strong>Compose:</strong> no <code>container_name</code>, so the smoke-test project (<code>dctri-smoke</code>) can't clash with a real install. <code>docker compose logs dctri</code> still works by service name. Both files also read <code>DCTRI_IMAGE</code> and <code>DCTRI_PORT</code> (used by the smoke test, documented in the README and <code>.env.example</code>).</li>
+  <li><strong>Go idioms (after review):</strong> the probe package is <code>internal/engine</code> (a package named <code>runtime</code> would shadow the standard library's), and its interface <code>EngineProber</code> lives in <code>httpapi</code>, the package that uses it. <code>make lint</code> runs staticcheck, pinned through the <code>tool</code> directive in <code>go.mod</code> and run with <code>go tool staticcheck</code>; it is clean even with <code>-checks all</code>.</li>
+  <li><strong>Runtime logging:</strong> one WARN at startup, then the health handler logs only when the reason changes (WARN) or the runtime comes back (INFO), instead of on every request.</li>
+  <li><strong><code>healthcheck</code></strong> uses a 4 s client timeout (DB check 1 s + probe 2 s, under compose's 5 s). There is also a <code>dctri version</code> subcommand.</li>
+  <li><strong>Status page focus:</strong> after Retry or Check again, keyboard focus moves to the card heading, because the button disappears while loading.</li>
+  <li><strong>Smoke <code>--no-socket</code></strong> uses a plain <code>run</code> with a healthcheck instead of a compose override, since compose overrides can't remove a volume portably (podman-compose).</li>
+  <li><strong>CI order:</strong> a <code>smoke</code> job builds the amd64 image locally and runs <code>scripts/smoke.sh docker</code> (with and without the socket) on every PR and push. The multi-arch publish job runs only after it passes, so Docker (AC 1) is verified before anything is published. New GHCR packages start private: make the package public after the first push so the README's install works without login.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li>The SQLite file is <code>/data/dctri.db</code> (WAL, so <code>-wal</code> and <code>-shm</code> sit beside it on the same volume).</li>
+  <li><code>migrations/0001_init.sql</code>:
+<pre><code>CREATE TABLE app_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+INSERT INTO app_meta (key, value) VALUES ('installed_at', strftime('%Y-%m-%dT%H:%M:%fZ','now'));</code></pre>
+    <code>schema_migrations</code> is created by the runner itself, not by a migration file. Users, sessions and the rest arrive in later stories as <code>0002_…</code> onwards.</li>
+  <li>API: only <code>GET /api/health</code> (shape above). There is no other endpoint in this story.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>Backend behaviour</th><th>What the user sees</th></tr></thead>
+  <tbody>
+    <tr><td>Socket not mounted (path missing)</td><td><code>runtime:"unavailable"</code>, WARN once at startup: <code>runtime socket not found at /var/run/docker.sock</code>. Health 200.</td><td>Status page: runtime-unavailable state. Container is healthy.</td></tr>
+    <tr><td>Socket mounted but permission denied (e.g. SELinux without <code>label=disable</code>)</td><td>Same as above, with reason <code>permission denied</code> in the log.</td><td>runtime-unavailable state. The README troubleshooting section covers SELinux.</td></tr>
+    <tr><td>Path exists but isn't a socket (e.g. Docker auto-created a directory because the host socket was missing)</td><td>Unavailable, reason <code>not a socket</code>.</td><td>runtime-unavailable state.</td></tr>
+    <tr><td>Socket present, daemon hung</td><td><code>/_ping</code> times out after 2 s → unavailable. Health still answers in under 3 s, so the healthcheck doesn't time out.</td><td>runtime-unavailable state.</td></tr>
+    <tr><td><code>/data</code> not writable or disk full at startup</td><td><code>db.Open</code> or <code>Migrate</code> fails → ERROR log <code>open database /data/dctri.db: …</code>, exit 1. Compose restarts it and the container is reported unhealthy.</td><td>Browser: connection refused (no page). Documented in README troubleshooting with <code>docker compose logs dctri</code>.</td></tr>
+    <tr><td>Migration fails partway</td><td>That file's transaction is rolled back and its version isn't recorded. Exit 1 with the file name in the error.</td><td>Same as above.</td></tr>
+    <tr><td>DB error after startup (file deleted, I/O error)</td><td>Health returns 503, <code>db:"error"</code>. After 3 failed checks the container is marked unhealthy.</td><td>Status page: db-error state.</td></tr>
+    <tr><td>Server unreachable from the browser (container stopped mid-session)</td><td>n/a</td><td>Already-loaded page: on Retry, the server-unreachable state.</td></tr>
+    <tr><td>Port 8080 in use on the host</td><td>Compose fails to start the container (host-level error).</td><td>README: change the left side of <code>ports</code>.</td></tr>
+    <tr><td>Unknown <code>/api/*</code> path</td><td>404 JSON <code>{"error":"not found"}</code>.</td><td>n/a</td></tr>
+    <tr><td>Deep link such as <code>/setup</code> before story 002</td><td>Serves <code>index.html</code>.</td><td>The Angular wildcard redirects to <code>/</code> (status page).</td></tr>
+    <tr><td>SIGTERM during a request</td><td>Graceful shutdown with up to 10 s to drain, then the DB closes cleanly (WAL checkpoint).</td><td>n/a</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong><code>internal/db</code></strong> (<code>t.TempDir()</code> DB):
+    <ul>
+      <li><code>TestMigrate_FreshDBAppliesAll</code></li>
+      <li><code>TestMigrate_IsIdempotentOnReopen</code></li>
+      <li><code>TestMigrate_FailingMigrationRollsBackAndReturnsError</code> (uses a test <code>fstest.MapFS</code> with a bad file)</li>
+      <li><code>TestMigrate_AppliesInNumericOrder</code></li>
+      <li><code>TestOpen_SetsWALAndForeignKeys</code></li>
+      <li><code>TestCurrentVersion</code></li>
+    </ul>
+  </li>
+  <li><strong><code>internal/engine</code></strong>:
+    <ul>
+      <li><code>TestSocketProber_MissingPathIsUnavailable</code></li>
+      <li><code>TestSocketProber_NonSocketIsUnavailable</code></li>
+      <li><code>TestSocketProber_PingOKIsAvailable</code> (a test <code>httptest</code> server on a unix listener in <code>t.TempDir()</code>)</li>
+      <li><code>TestSocketProber_PingNon200IsUnavailable</code></li>
+      <li><code>TestSocketProber_TimeoutIsUnavailable</code></li>
+    </ul>
+  </li>
+  <li><strong><code>internal/httpapi</code></strong>:
+    <ul>
+      <li><code>TestHealth_RuntimeUnavailableStill200</code></li>
+      <li><code>TestHealth_RuntimeAvailable</code></li>
+      <li><code>TestHealth_DBErrorReturns503</code> (closed DB)</li>
+      <li><code>TestHealth_NoStoreHeader</code></li>
+      <li><code>TestAPI_UnknownPathIs404JSON</code></li>
+    </ul>
+  </li>
+  <li><strong><code>internal/web</code></strong>:
+    <ul>
+      <li><code>TestSPA_ServesExistingAsset</code></li>
+      <li><code>TestSPA_UnknownPathServesIndex</code></li>
+      <li><code>TestSPA_HashedAssetIsImmutable</code></li>
+      <li><code>TestSPA_IndexIsNoCache</code></li>
+    </ul>
+  </li>
+  <li><strong><code>cmd/dctri</code></strong>: <code>TestHealthcheck_ExitCodes</code> (200 → 0, 503 → 1, connection refused → 1) against an <code>httptest</code> server.</li>
+  <li><strong>Angular</strong> (<code>status-page.component.spec.ts</code>, <code>HttpTestingController</code>):
+    <ul>
+      <li><code>shows skeleton while loading</code></li>
+      <li><code>shows ok state when db ok and runtime available</code></li>
+      <li><code>shows runtime-unavailable banner and Check again</code></li>
+      <li><code>maps 503 with body to db-error</code></li>
+      <li><code>maps network error to server-unreachable</code></li>
+      <li><code>Retry refetches health</code></li>
+    </ul>
+    Plus <code>status-chip.component.spec.ts</code>: <code>renders label text, not color only</code>.</li>
+  <li><strong><code>scripts/smoke.sh &lt;docker|podman&gt; [--no-socket]</code></strong>:
+    <ol>
+      <li><code>compose -f &lt;file&gt; up -d</code></li>
+      <li>Wait up to 60 s for <code>healthy</code></li>
+      <li><code>curl -fsS :8080/</code> contains <code>&lt;app-root</code></li>
+      <li><code>curl :8080/api/health</code> has <code>db:"ok"</code>, and <code>runtime:"available"</code> (or <code>"unavailable"</code> with <code>--no-socket</code>, via a compose override without the socket mount)</li>
+      <li>Read <code>installed_at</code> from the volume. Distroless has no sqlite CLI, so the script uses a throwaway helper container: <code>&lt;engine&gt; run --rm -v dctri-data:/d alpine sh -c "apk add -q sqlite &amp;&amp; sqlite3 /d/dctri.db 'select value from app_meta where key=\"installed_at\"'"</code>.</li>
+      <li><code>up -d --force-recreate</code>, wait healthy, re-read and assert the value is equal.</li>
+      <li>Assert <code>/cache/trivy</code> exists in the volume.</li>
+      <li><code>trivy --version</code> via <code>--entrypoint</code> prints 0.77.0.</li>
+      <li><code>down</code> (keeping volumes), then <code>down -v</code> at the end.</li>
+    </ol>
+  </li>
+  <li><strong>Manual, before tagging v0.1.0:</strong> run <code>scripts/smoke.sh podman</code> on a rootful Podman host and on a rootless one (with <code>PODMAN_SOCKET</code> set). Open the UI in a browser, in light and dark mode, and compare it against the mockups.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Authentication, sessions, <code>/setup</code> and <code>/login</code> (stories 002, 003). The status page is public in this story and moves to <code>/status</code> in 002.</li>
+  <li>Runtime type and version detection, the <code>RUNTIME_SOCKET</code> override and the in-app runtime banner (story 007). This story has only the available/unavailable probe.</li>
+  <li>Running Trivy or downloading its DB (story 010). This story only ships the binary and the cache volume.</li>
+  <li>The app shell (sidebar, top bar). It arrives with the first logged-in page.</li>
+  <li>TLS, reverse-proxy config, non-root container user, and image signing / SBOM attestation.</li>
+  <li>Automated Podman runs in CI.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☑ Go module, <code>internal/version</code>, <code>internal/config</code> (with tests), <code>cmd/dctri</code> <code>serve</code> skeleton with graceful shutdown, <code>Makefile</code>, <code>.gitignore</code>.</li>
+  <li>☑ <code>internal/db</code>: <code>Open</code> with pragmas, migration runner, <code>0001_init.sql</code>, tests. Wire into <code>serve</code>.</li>
+  <li>☑ <code>internal/engine</code>: <code>SocketProber</code> with unix-socket tests. <code>EngineProber</code> interface in <code>httpapi</code>.</li>
+  <li>☑ <code>internal/httpapi</code>: router, <code>GET /api/health</code>, <code>/api/</code> 404, tests. <code>healthcheck</code> subcommand with exit-code test.</li>
+  <li>☑ <code>internal/web</code>: embed + SPA handler (<code>dist/.gitkeep</code> keeps the embed compiling without a frontend build), tests. Wire into the router.</li>
+  <li>☑ Angular 22 workspace in <code>web/</code> (standalone, zoneless, Material, proxy). Fabric <code>_tokens.scss</code> + <code>_material.scss</code> theme. <code>make web</code> copies the build into <code>internal/web/dist</code>.</li>
+  <li>☑ Shared components <code>CenteredCardLayout</code>, <code>StatusChip</code>, <code>Banner</code> with specs.</li>
+  <li>☑ <code>HealthService</code> + <code>StatusPageComponent</code> (all five states per the mockups) with specs.</li>
+  <li>☑ Multi-stage <code>Dockerfile</code> (pinned Node, Go, Trivy and distroless digests), <code>.dockerignore</code>. Verify locally with <code>make image</code>.</li>
+  <li>☑ <code>compose.yaml</code>, <code>compose.podman.yaml</code>, <code>.env.example</code>, <code>scripts/smoke.sh</code>. Run the smoke test with Docker and Podman.</li>
+  <li>☑ <code>README.md</code>: quick start, the three socket setups (Docker, Podman rootful, Podman rootless with <code>systemctl --user enable --now podman.socket</code>), the env var table, troubleshooting (SELinux, port in use, logs).</li>
+  <li>☑ <code>.github/workflows/ci.yml</code>: test job, multi-arch GHCR image job, smoke job.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-status-loading" data-screen="status" data-state="loading" data-viewport="desktop">
+  <figcaption>Status — loading</figcaption>
+  <div class="frame frame-desktop">
+<div class="center" data-component="new:CenteredCardLayout"><div class="card status-card" aria-busy="true">
+  <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+  <h3>Checking status…</h3>
+  <p class="muted">Asking the server how it's doing.</p>
+  <ul class="srows" role="status" aria-atomic="true">
+    <li class="srow"><span>Server</span><span class="skel" data-component="new:StatusChip"></span></li>
+    <li class="srow"><span>Database</span><span class="skel" data-component="new:StatusChip"></span></li>
+    <li class="srow"><span>Container runtime</span><span class="skel" data-component="new:StatusChip"></span></li>
+  </ul>
+  <div class="foot"><span>Version —</span><span>/api/health</span></div>
+</div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-status-ok" data-screen="status" data-state="ok" data-viewport="desktop">
+  <figcaption>Status — ok</figcaption>
+  <div class="frame frame-desktop">
+<div class="center" data-component="new:CenteredCardLayout"><div class="card status-card">
+  <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+  <h3>dctri is running</h3>
+  <p class="muted">Everything is connected.</p>
+  <ul class="srows" role="status" aria-atomic="true">
+    <li class="srow"><span>Server</span><span class="chip ok" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>OK</span></li>
+    <li class="srow"><span>Database</span><span class="chip ok" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>OK</span></li>
+    <li class="srow"><span>Container runtime</span><span class="chip ok" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Connected</span></li>
+  </ul>
+  <div class="foot"><span>Version 0.1.0</span><span>/api/health</span></div>
+</div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-status-runtime-unavailable" data-screen="status" data-state="runtime-unavailable" data-viewport="desktop">
+  <figcaption>Status — runtime-unavailable</figcaption>
+  <div class="frame frame-desktop">
+<div class="center" data-component="new:CenteredCardLayout"><div class="card status-card">
+  <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+  <h3>dctri is running</h3>
+  <p class="muted">The container runtime isn't connected yet.</p>
+  <ul class="srows" role="status" aria-atomic="true">
+    <li class="srow"><span>Server</span><span class="chip ok" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>OK</span></li>
+    <li class="srow"><span>Database</span><span class="chip ok" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>OK</span></li>
+    <li class="srow"><span>Container runtime</span><span class="chip warn" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>Not reachable</span></li>
+  </ul>
+  <div class="banner" data-component="new:Banner"><strong>Container runtime not reachable.</strong> Mount the Docker or Podman socket into the dctri container, then check again. <a href="#">Setup docs</a></div>
+  <div class="actions"><span class="muted small">Version 0.1.0</span><span class="btn pri" data-component="MatButton">Check again</span></div>
+</div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-status-db-error" data-screen="status" data-state="db-error" data-viewport="desktop">
+  <figcaption>Status — db-error</figcaption>
+  <div class="frame frame-desktop">
+<div class="center" data-component="new:CenteredCardLayout"><div class="card status-card">
+  <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+  <h3>Database problem</h3>
+  <p class="muted">The server is up but can't use its database.</p>
+  <ul class="srows" role="status" aria-atomic="true">
+    <li class="srow"><span>Server</span><span class="chip ok" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>OK</span></li>
+    <li class="srow"><span>Database</span><span class="chip bad" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Error</span></li>
+    <li class="srow"><span>Container runtime</span><span class="chip ok" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Connected</span></li>
+  </ul>
+  <div class="banner err" data-component="new:Banner"><strong>The database isn't responding.</strong> Check the container logs with <code>docker compose logs dctri</code> and that the <code>dctri-data</code> volume is writable.</div>
+  <div class="actions"><span class="muted small">Version 0.1.0</span><span class="btn pri" data-component="MatButton">Retry</span></div>
+</div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-status-server-unreachable" data-screen="status" data-state="server-unreachable" data-viewport="desktop">
+  <figcaption>Status — server-unreachable</figcaption>
+  <div class="frame frame-desktop">
+<div class="center" data-component="new:CenteredCardLayout"><div class="card status-card">
+  <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+  <h3>Can't reach the dctri server</h3>
+  <p class="muted">The page loaded, but the server stopped answering.</p>
+  <ul class="srows" role="status" aria-atomic="true">
+    <li class="srow"><span>Server</span><span class="chip bad" data-component="new:StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Unreachable</span></li>
+    <li class="srow"><span>Database</span><span class="chip" data-component="new:StatusChip">Unknown</span></li>
+    <li class="srow"><span>Container runtime</span><span class="chip" data-component="new:StatusChip">Unknown</span></li>
+  </ul>
+  <div class="banner err" data-component="new:Banner"><strong>No response from <code>/api/health</code>.</strong> Check that the container is running with <code>docker compose ps</code>.</div>
+  <div class="actions"><span class="muted small">Version —</span><span class="btn pri" data-component="MatButton">Retry</span></div>
+</div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>
