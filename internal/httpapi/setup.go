@@ -21,8 +21,10 @@ type UserStore interface {
 	Create(ctx context.Context, username, passwordHash string) (auth.User, error)
 	// PasswordHash returns auth.ErrNoUser for an unknown id.
 	PasswordHash(ctx context.Context, userID string) (string, error)
-	// ChangePassword stores the hash and clears the must-change flag.
-	ChangePassword(ctx context.Context, userID string, newHash string) error
+	// ChangePassword stores the hash, clears the must-change flag and ends
+	// every session of the user except keepTokenHash, in one transaction.
+	// It returns how many sessions it ended.
+	ChangePassword(ctx context.Context, userID, newHash string, keepTokenHash []byte) (int64, error)
 	// Delete removes a non-admin account and its sessions, returning the
 	// username; auth.ErrNoUser for an unknown id or the admin.
 	Delete(ctx context.Context, id string) (string, error)

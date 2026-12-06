@@ -15,7 +15,7 @@ type passwordHandler struct{ deps Deps }
 // change answers POST /api/me/password for the signed-in user. A wrong current
 // password counts as a failed login for that username, so a stolen session
 // can't be used to guess the password, and the lockout covers both forms.
-// The current session stays signed in.
+// Every other session of the user is ended; this one stays signed in.
 func (h *passwordHandler) change(w http.ResponseWriter, r *http.Request) {
 	var in auth.ChangePasswordInput
 	if !decodeJSON(w, r, maxPasswordBody, &in) {
@@ -73,7 +73,9 @@ func (h *passwordHandler) change(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, "change password: hash", err)
 		return
 	}
-	if err := h.deps.Users.ChangePassword(ctx, user.ID, hash); err != nil {
+	token, _ := sessionToken(ctx) // always set behind requireSession
+	ended, err := h.deps.Users.ChangePassword(ctx, user.ID, hash, auth.HashToken(token))
+	if err != nil {
 		h.internal(w, "change password: store", err)
 		return
 	}
@@ -81,7 +83,7 @@ func (h *passwordHandler) change(w http.ResponseWriter, r *http.Request) {
 		// The password is already changed; a stale failure count is harmless.
 		h.deps.Logger.Error("change password: reset failures", "err", err)
 	}
-	h.deps.Logger.Info("password changed", "username", user.Username)
+	h.deps.Logger.Info("password changed", "username", user.Username, "other_sessions_ended", ended)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -37,12 +37,18 @@ export const passwordChangedGuard: CanActivateFn & CanActivateChildFn = (_route,
     );
 };
 
-/** For /change-password (story 004): only users who must change it. Story 006 opens it to everyone. */
+/** Where a signed-in user changes their own password. */
+export const SETTINGS_PASSWORD_URL = '/settings/password';
+
+/**
+ * For /change-password (story 004): only users who must change it. Everyone
+ * else changes their password in Settings → Password (story 006).
+ */
 export const mustChangePasswordGuard: CanActivateFn = () => {
   const router = inject(Router);
   return inject(AuthService)
     .loadSession()
-    .pipe(map((user) => (user?.mustChangePassword ? true : router.parseUrl(DEFAULT_AFTER_LOGIN))));
+    .pipe(map((user) => (user?.mustChangePassword ? true : router.parseUrl(SETTINGS_PASSWORD_URL))));
 };
 
 /** For user management: everyone but the admin goes to the default page. */

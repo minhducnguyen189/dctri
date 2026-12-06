@@ -1,0 +1,72 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { of } from 'rxjs';
+
+import { routes } from './app.routes';
+import { User } from './core/auth/auth.model';
+import { AuthService } from './core/auth/auth.service';
+import { SetupService } from './core/setup/setup.service';
+
+/** The real route table, with the session and setup status stubbed (story 006). */
+describe('app routes: settings', () => {
+  async function harness(user: User | null) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SetupService, useValue: { load: () => of(false) } },
+        {
+          provide: AuthService,
+          useValue: {
+            user: signal(user),
+            loadSession: () => of(user),
+            logout: () => of({ kind: 'ok' }),
+          },
+        },
+      ],
+    });
+    return RouterTestingHarness.create();
+  }
+
+  const alice: User = {
+    id: '0190a000-0000-7000-8000-000000000002',
+    username: 'alice',
+    isAdmin: false,
+    mustChangePassword: false,
+  };
+  const bob: User = {
+    id: '0190a000-0000-7000-8000-000000000003',
+    username: 'bob',
+    isAdmin: false,
+    mustChangePassword: true,
+  };
+
+  it('/settings opens Settings → Password for any signed-in user', async () => {
+    const h = await harness(alice);
+    await h.navigateByUrl('/settings');
+    expect(TestBed.inject(Router).url).toBe('/settings/password');
+    const el = h.routeNativeElement!;
+    expect(el.querySelector('h1')?.textContent).toBe('Settings');
+    expect(el.querySelector('app-password-settings-page app-change-password-form')).toBeTruthy();
+    expect(el.querySelector('.tab.on')?.getAttribute('aria-current')).toBe('page');
+    expect(el.querySelector('nav a[href="/settings"]')?.getAttribute('aria-current')).toBe('page');
+    expect(document.title).toBe('Password · Settings · dctri');
+  });
+
+  it('a flagged user opening /settings goes to /change-password first', async () => {
+    const h = await harness(bob);
+    await h.navigateByUrl('/settings');
+    expect(TestBed.inject(Router).url).toBe('/change-password?returnUrl=%2Fsettings%2Fpassword');
+  });
+
+  it('signed out: /settings/password goes to /login', async () => {
+    const h = await harness(null);
+    await h.navigateByUrl('/settings/password');
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fsettings%2Fpassword');
+  });
+});

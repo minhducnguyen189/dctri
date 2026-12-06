@@ -100,7 +100,7 @@ func TestUserStore_ChangePassword_ClearsFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ChangePassword(context.Background(), u.ID, "new"); err != nil {
+	if _, err := s.ChangePassword(context.Background(), u.ID, "new", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, hash, err := s.ByUsername(context.Background(), "bob")
@@ -117,11 +117,78 @@ func TestUserStore_ChangePassword_ClearsFlag(t *testing.T) {
 
 func TestUserStore_ChangePassword_UnknownUser(t *testing.T) {
 	s := &UserStore{DB: openDB(t)}
-	if err := s.ChangePassword(context.Background(), unknownID, "x"); !errors.Is(err, ErrNoUser) {
+	if _, err := s.ChangePassword(context.Background(), unknownID, "x", nil); !errors.Is(err, ErrNoUser) {
 		t.Fatalf("err = %v, want ErrNoUser", err)
 	}
 	if _, err := s.PasswordHash(context.Background(), unknownID); !errors.Is(err, ErrNoUser) {
 		t.Fatalf("PasswordHash err = %v, want ErrNoUser", err)
+	}
+}
+
+func TestUserStore_ChangePassword_EndsOtherSessionsKeepsCurrent(t *testing.T) {
+	ctx := context.Background()
+	conn := openDB(t)
+	users := &UserStore{DB: conn}
+	sessions := &SessionStore{DB: conn}
+	alice, err := users.Create(ctx, "alice", "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, err := users.Create(ctx, "bob", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var aliceTokens []string
+	for range 3 {
+		tok, _, err := sessions.Create(ctx, alice.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		aliceTokens = append(aliceTokens, tok)
+	}
+	bobToken, _, err := sessions.Create(ctx, bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ended, err := users.ChangePassword(ctx, alice.ID, "new", HashToken(aliceTokens[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ended != 2 {
+		t.Fatalf("ended = %d, want 2", ended)
+	}
+	if _, _, _, err := sessions.Lookup(ctx, aliceTokens[0]); err != nil {
+		t.Fatalf("current session: %v, want kept", err)
+	}
+	for _, tok := range aliceTokens[1:] {
+		if _, _, _, err := sessions.Lookup(ctx, tok); !errors.Is(err, ErrNoSession) {
+			t.Fatalf("other session: err = %v, want ErrNoSession", err)
+		}
+	}
+	if _, _, _, err := sessions.Lookup(ctx, bobToken); err != nil {
+		t.Fatalf("another user's session: %v, want untouched", err)
+	}
+}
+
+func TestUserStore_ChangePassword_UnknownUserKeepsSessions(t *testing.T) {
+	ctx := context.Background()
+	conn := openDB(t)
+	users := &UserStore{DB: conn}
+	sessions := &SessionStore{DB: conn}
+	u, err := users.Create(ctx, "bob", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := sessions.Create(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := users.ChangePassword(ctx, unknownID, "x", nil); !errors.Is(err, ErrNoUser) {
+		t.Fatalf("err = %v, want ErrNoUser", err)
+	}
+	if _, _, _, err := sessions.Lookup(ctx, tok); err != nil {
+		t.Fatalf("unrelated session: %v, want kept", err)
 	}
 }
 
@@ -144,7 +211,7 @@ func TestSessionStore_Lookup_ReturnsMustChangePassword(t *testing.T) {
 	if !got.MustChangePassword {
 		t.Fatal("Lookup lost MustChangePassword")
 	}
-	if err := users.ChangePassword(context.Background(), u.ID, "h2"); err != nil {
+	if _, err := users.ChangePassword(context.Background(), u.ID, "h2", HashToken(token)); err != nil {
 		t.Fatal(err)
 	}
 	if _, got, _, _ = sessions.Lookup(context.Background(), token); got.MustChangePassword {
