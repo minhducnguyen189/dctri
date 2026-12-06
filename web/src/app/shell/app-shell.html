@@ -1,0 +1,90 @@
+<div class="app">
+  <nav class="side" aria-label="Main">
+    <div class="brand">
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+      </svg>
+      dctri
+    </div>
+    <a class="nav" routerLink="/images" routerLinkActive="on" ariaCurrentWhenActive="page">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path d="M21 8l-9-5-9 5 9 5 9-5z" />
+        <path d="M3 8v8l9 5 9-5V8" />
+      </svg>
+      Images
+    </a>
+  </nav>
+
+  <div class="main">
+    <header class="top">
+      <span class="who">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+        </svg>
+        <span class="sr-only">Signed in as</span>
+        {{ user()?.username }}
+      </span>
+      <button
+        matButton
+        type="button"
+        class="logout"
+        [class.busy]="logoutState() === 'busy'"
+        [attr.aria-disabled]="logoutState() === 'busy' ? 'true' : null"
+        (click)="logout()"
+      >
+        @if (logoutState() === 'busy') {
+          <span class="spin" aria-hidden="true"></span>
+          Signing out…
+        } @else {
+          Log out
+        }
+      </button>
+    </header>
+
+    <main class="content">
+      @switch (logoutState()) {
+        @case ('failed-unreachable') {
+          <app-banner tone="err" role="alert" class="logout-error">
+            <strong>Couldn’t sign out.</strong>
+            The server didn’t respond, so you’re still signed in. Check that the dctri container is
+            running with
+            <code>docker compose ps</code>, then try again.
+          </app-banner>
+        }
+        @case ('failed-server') {
+          <app-banner tone="err" role="alert" class="logout-error">
+            <strong>Couldn’t sign out.</strong>
+            Something went wrong on the server, so you’re still signed in. Check the logs with
+            <code>docker compose logs dctri</code>, then try again.
+          </app-banner>
+        }
+      }
+      <router-outlet (activate)="onActivate()" />
+    </main>
+  </div>
+</div>

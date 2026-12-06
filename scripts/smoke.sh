@@ -7,7 +7,8 @@
 #   SMOKE_PORT   host port (default 18080)
 #
 # Default mode: compose up → healthy → UI + /api/health (runtime available) →
-#   first-run setup (201 + cookie, then 409) → recreate → installed_at unchanged, Trivy cache dir kept → trivy --version.
+#   first-run setup (201 + cookie, then 409) → session, logout, login (401 then 200) →
+#   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable.
 # Everything runs under the compose project "dctri-smoke" and is removed at the end.
 set -euo pipefail
@@ -62,8 +63,10 @@ installed_at() {
     sh -c "apk add -q --no-cache sqlite >/dev/null && sqlite3 /d/dctri.db \"select value from app_meta where key='installed_at'\""
 }
 
+JAR=$(mktemp)
 cleanup() {
   step "cleanup"
+  rm -f "$JAR"
   "$ENGINE" rm -f "${PROJECT}-nosock" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
 }
@@ -102,13 +105,30 @@ step "first-run setup"
 setup_status() { curl -fsS "$BASE/api/setup"; }
 [[ $(setup_status) == *'"required":true'* ]] || fail "fresh install should require setup: $(setup_status)"
 SETUP_BODY='{"username":"smoke-admin","password":"smoke test password","passwordConfirm":"smoke test password"}'
-HEADERS=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d "$SETUP_BODY" "$BASE/api/setup")
+HEADERS=$(curl -sS -o /dev/null -D - -c "$JAR" -H 'Content-Type: application/json' -d "$SETUP_BODY" "$BASE/api/setup")
 grep -q '^HTTP/[0-9.]* 201' <<<"$HEADERS" || fail "POST /api/setup did not return 201: $(head -n1 <<<"$HEADERS")"
 grep -qi '^set-cookie: dctri_session=.*HttpOnly' <<<"$HEADERS" || fail "no HttpOnly dctri_session cookie"
 [[ $(setup_status) == *'"required":false'* ]] || fail "setup still required after POST"
 CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$SETUP_BODY" "$BASE/api/setup")
 [[ $CODE == 409 ]] || fail "second POST /api/setup returned $CODE, want 409"
 echo "setup: 201 + session cookie, then required:false and 409"
+
+step "login and logout"
+api_code() { # <method> <path> [json body]; uses and updates the cookie jar
+  local args=(-sS -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X "$1")
+  [[ -n ${3:-} ]] && args+=(-H 'Content-Type: application/json' -d "$3")
+  curl "${args[@]}" "$BASE$2"
+}
+LOGIN_OK='{"username":"smoke-admin","password":"smoke test password"}'
+LOGIN_BAD='{"username":"smoke-admin","password":"wrong password"}'
+[[ $(api_code GET /api/session) == 200 ]] || fail "setup cookie does not give a session"
+[[ $(api_code POST /api/logout) == 204 ]] || fail "POST /api/logout did not return 204"
+[[ $(api_code GET /api/session) == 401 ]] || fail "session still valid after logout"
+[[ $(api_code GET /api/nope) == 401 ]] || fail "unknown API path reachable without a session"
+[[ $(api_code POST /api/login "$LOGIN_BAD") == 401 ]] || fail "wrong password did not return 401"
+[[ $(api_code POST /api/login "$LOGIN_OK") == 200 ]] || fail "login did not return 200"
+[[ $(api_code GET /api/session) == 200 ]] || fail "no session after login"
+echo "auth: session 200 → logout 204 → 401 → bad login 401 → login 200 → session 200"
 
 step "Trivy binary"
 "$ENGINE" run --rm --entrypoint /usr/local/bin/trivy "$DCTRI_IMAGE" --version | grep -q "Version: ${TRIVY_VERSION}" \
@@ -123,8 +143,9 @@ wait_healthy "$NEW_CID"
 AFTER=$(installed_at)
 [[ $BEFORE == "$AFTER" ]] || fail "installed_at changed: $BEFORE -> $AFTER (database not persisted)"
 [[ $(setup_status) == *'"required":false'* ]] || fail "admin account lost across recreate"
+[[ $(api_code GET /api/session) == 200 ]] || fail "session lost across recreate"
 "$ENGINE" run --rm -v "${PROJECT}_dctri-trivy-cache:/c:ro" docker.io/library/alpine:3 test -d /c \
   || fail "trivy cache volume missing"
 
 echo
-echo "PASS: $ENGINE compose → healthy, UI served, runtime available, setup 201/409, trivy ${TRIVY_VERSION}, data persisted ($BEFORE)"
+echo "PASS: $ENGINE compose → healthy, UI served, runtime available, setup 201/409, login/logout, trivy ${TRIVY_VERSION}, data persisted ($BEFORE)"

@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="003">
 <meta name="doc:epic" content="001">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="3">
 <title>Story 003: Log in and log out</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As a user, I want to log in with my username and password and log out, so that only people with accounts can manage my containers.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given valid credentials, when I log in, then I land on the images page and a secure, HttpOnly, SameSite session cookie is set.</li>
-  <li>☐ Given invalid credentials, when I log in, then I see "Invalid username or password" (no hint which one was wrong).</li>
-  <li>☐ Given I am not logged in, when I call any <code>/api/*</code> endpoint except setup, login and health, then I get 401 and the UI redirects to <code>/login</code>.</li>
-  <li>☐ Given I am logged in, when I click Log out, then my session is invalidated server-side and I return to <code>/login</code>.</li>
-  <li>☐ Given 10 failed logins for one username within 15 minutes, when another attempt is made, then it is rejected for 15 minutes.</li>
+  <li>☑ Given valid credentials, when I log in, then I land on the images page and a secure, HttpOnly, SameSite session cookie is set.</li>
+  <li>☑ Given invalid credentials, when I log in, then I see "Invalid username or password" (no hint which one was wrong).</li>
+  <li>☑ Given I am not logged in, when I call any <code>/api/*</code> endpoint except setup, login and health, then I get 401 and the UI redirects to <code>/login</code>.</li>
+  <li>☑ Given I am logged in, when I click Log out, then my session is invalidated server-side and I return to <code>/login</code>.</li>
+  <li>☑ Given 10 failed logins for one username within 15 minutes, when another attempt is made, then it is rejected for 15 minutes.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-002</p>

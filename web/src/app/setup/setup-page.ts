@@ -3,6 +3,7 @@ import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, Validator
 import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 
+import { AuthService } from '../core/auth/auth.service';
 import { FieldErrors, SetupRequest } from '../core/setup/setup.model';
 import { SetupService } from '../core/setup/setup.service';
 import { Banner } from '../shared/banner/banner';
@@ -40,6 +41,7 @@ export type SetupPageState = { kind: 'idle' } | { kind: 'submitting' } | { kind:
 })
 export class SetupPage {
   private readonly setup = inject(SetupService);
+  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -81,6 +83,7 @@ export class SetupPage {
       switch (result.kind) {
         case 'created':
           this.setup.markDone();
+          this.auth.reset(); // the setup response set a session cookie
           void this.router.navigateByUrl('/', { replaceUrl: true });
           return;
         case 'already-set-up':

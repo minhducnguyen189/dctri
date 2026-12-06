@@ -33,8 +33,9 @@ func newSetupServer(t *testing.T) (http.Handler, *sql.DB) {
 	}
 	h := NewServer(Deps{
 		DB: conn, Engine: fakeProber{status: engine.Available}, Version: "test",
-		Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn}, CookieSecure: auth.SecureAuto,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn}, Limiter: &auth.LoginLimiter{DB: conn},
+		CookieSecure: auth.SecureAuto,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	return h, conn
 }

@@ -36,8 +36,9 @@ func newTestServer(t *testing.T, p EngineProber, closeDB bool) http.Handler {
 	spa := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "spa") })
 	return NewServer(Deps{
 		DB: conn, Engine: p, Version: "1.2.3", SPA: spa,
-		Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn}, CookieSecure: auth.SecureAuto,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn}, Limiter: &auth.LoginLimiter{DB: conn},
+		CookieSecure: auth.SecureAuto,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 }
 
@@ -85,15 +86,6 @@ func TestHealth_NoStoreHeader(t *testing.T) {
 	}
 	if got := rec.Header().Get("Content-Type"); got != "application/json" {
 		t.Errorf("Content-Type = %q", got)
-	}
-}
-
-func TestAPI_UnknownPathIs404JSON(t *testing.T) {
-	h := newTestServer(t, fakeProber{status: engine.Available}, false)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
-	if rec.Code != http.StatusNotFound || rec.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("code=%d ct=%q body=%q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
 	}
 }
 

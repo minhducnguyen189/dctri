@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -66,4 +67,24 @@ func VerifyPassword(encoded, password string) (bool, error) {
 	}
 	got := argon2.IDKey([]byte(password), salt, time, memory, threads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
+}
+
+var (
+	dummyOnce sync.Once
+	dummyHash string
+)
+
+// VerifyDummy spends the same work as VerifyPassword against a throwaway
+// hash and always returns false. Login calls it for unknown usernames so the
+// response time doesn't reveal whether an account exists.
+func VerifyDummy(password string) bool {
+	dummyOnce.Do(func() {
+		h, err := HashPassword("dctri dummy password for timing")
+		if err != nil {
+			panic(err) // crypto/rand failed; nothing else would work either
+		}
+		dummyHash = h
+	})
+	_, _ = VerifyPassword(dummyHash, password)
+	return false
 }

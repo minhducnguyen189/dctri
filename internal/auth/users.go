@@ -14,6 +14,9 @@ import (
 // ErrAlreadySetUp means a user already exists, so first-run setup is closed.
 var ErrAlreadySetUp = errors.New("already set up")
 
+// ErrNoUser means no account has the requested username.
+var ErrNoUser = errors.New("no such user")
+
 // timeLayout matches strftime('%Y-%m-%dT%H:%M:%fZ') used in SQL defaults.
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
@@ -45,6 +48,29 @@ func (s *UserStore) Any(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("check users: %w", err)
 	}
 	return exists, nil
+}
+
+// ByUsername returns the account with this username (compared
+// case-insensitively) and its password hash, or ErrNoUser.
+func (s *UserStore) ByUsername(ctx context.Context, username string) (User, string, error) {
+	var (
+		u       User
+		hash    string
+		created string
+	)
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT id, username, is_admin, created_at, password_hash FROM users WHERE username = ?`,
+		username).Scan(&u.ID, &u.Username, &u.IsAdmin, &created, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, "", ErrNoUser
+	}
+	if err != nil {
+		return User{}, "", fmt.Errorf("find user: %w", err)
+	}
+	if u.CreatedAt, err = time.Parse(timeLayout, created); err != nil {
+		return User{}, "", fmt.Errorf("find user: %w", err)
+	}
+	return u, hash, nil
 }
 
 // CreateFirstAdmin inserts the admin account only if no user exists yet. The

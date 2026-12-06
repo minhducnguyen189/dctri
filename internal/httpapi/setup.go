@@ -14,11 +14,16 @@ import (
 type UserStore interface {
 	Any(ctx context.Context) (bool, error)
 	CreateFirstAdmin(ctx context.Context, username, passwordHash string) (auth.User, error)
+	// ByUsername returns auth.ErrNoUser when no account has this username.
+	ByUsername(ctx context.Context, username string) (u auth.User, passwordHash string, err error)
 }
 
 // SessionStore is the session persistence the handlers need. *auth.SessionStore implements it.
 type SessionStore interface {
 	Create(ctx context.Context, userID int64) (token string, s auth.Session, err error)
+	// Lookup returns auth.ErrNoSession for an unknown or expired token.
+	Lookup(ctx context.Context, token string) (s auth.Session, u auth.User, refreshed bool, err error)
+	Delete(ctx context.Context, token string) error
 }
 
 const maxSetupBody = 4 << 10 // 4 KiB
@@ -106,9 +111,7 @@ func (h *setupHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auth.SetSessionCookie(w, r, token, sess.ExpiresAt, h.deps.CookieSecure)
-	writeJSON(w, http.StatusCreated, map[string]UserJSON{
-		"user": {ID: user.ID, Username: user.Username, IsAdmin: user.IsAdmin},
-	})
+	writeJSON(w, http.StatusCreated, map[string]UserJSON{"user": userJSON(user)})
 }
 
 func (h *setupHandler) internal(w http.ResponseWriter, msg string, err error) {
