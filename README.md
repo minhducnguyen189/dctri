@@ -79,12 +79,18 @@ Data lives in the named volumes `dctri-data` and `dctri-trivy-cache`, so `docker
 
 It answers 200 while the database works (even if the runtime is unavailable) and 503 with `"db":"error"` otherwise. The container healthcheck runs `dctri healthcheck`, which calls this endpoint.
 
+## Users
+
+The admin manages accounts under **Users** in the sidebar (other users don't see it). **Create user** takes a username (3–32 letters, numbers, dots, dashes or underscores, unique ignoring case) and an initial password of at least 12 characters. Share that password with the person: the first time they sign in, they have to choose their own before they can use anything else. Until then their row shows **Must change password**.
+
+Every account except the admin has full access to the rest of the app. Only user management is admin-only; the API answers `403` to anyone else.
+
 ## Troubleshooting
 
 - **Status page says "Container runtime not reachable"**: the socket is not mounted, or the path is wrong. Check the table above. On SELinux hosts (Fedora, RHEL) keep `security_opt: [label=disable]` from `compose.podman.yaml`; without it access is denied.
 - **"Database problem" or the container keeps restarting**: check `docker compose logs dctri` (or `podman compose -f compose.podman.yaml logs dctri`). The `dctri-data` volume must be writable and the disk not full.
 - **Signed out right after setup or sign-in, behind a reverse proxy**: with `DCTRI_COOKIE_SECURE=true` over plain HTTP the browser drops the cookie. Use `auto` (the default) and have the proxy send `X-Forwarded-Proto: https`.
-- **"Too many failed attempts"**: wait the minutes shown; the lock is per username and lifts by itself. Restarting the container does not lift it.
+- **"Too many failed attempts"**: wait the minutes shown; the lock is per username and lifts by itself. Restarting the container does not lift it. Wrong current passwords on **Choose a new password** count towards the same lock.
 - **`403 {"error":"cross_origin"}` behind a reverse proxy**: the proxy rewrites `Host`. Pass the original `Host` through (see [Signing in](#signing-in)).
 - **Port 8080 already in use**: set `DCTRI_PORT=8081` in `.env`.
 - **Page does not load at all**: `docker compose ps` should show the container as `healthy`.

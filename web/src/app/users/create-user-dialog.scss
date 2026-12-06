@@ -1,0 +1,49 @@
+@use '../shared/form-field/form-controls';
+
+:host {
+  display: block;
+  padding: 24px 26px;
+  color: var(--ink);
+}
+
+h2 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.muted {
+  margin: 6px 0;
+  color: var(--muted);
+}
+
+form {
+  margin-top: 14px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+
+  .submit {
+    width: auto;
+    margin-top: 0;
+  }
+
+  [aria-disabled='true'].stitched {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--code);
+}

@@ -104,7 +104,7 @@ describe('LoginPage', () => {
     await submit();
     const req = http.expectOne(LOGIN_URL);
     expect(req.request.body).toEqual({ username: 'alice', password: 'secret password' });
-    req.flush({ user: { id: 2, username: 'alice', isAdmin: false } });
+    req.flush({ user: { id: 2, username: 'alice', isAdmin: false, mustChangePassword: false } });
     await settle();
   });
 
@@ -117,21 +117,33 @@ describe('LoginPage', () => {
   it('ok → navigates to /images by default (AC 1)', async () => {
     await create();
     await signIn();
-    await respond(200, { user: { id: 2, username: 'alice', isAdmin: false } });
+    await respond(200, { user: { id: 2, username: 'alice', isAdmin: false, mustChangePassword: false } });
     expect(navigate).toHaveBeenCalledWith('/images', { replaceUrl: true });
+  });
+
+  it('ok with mustChangePassword → /change-password, keeping the safe returnUrl (story 004)', async () => {
+    await create({ returnUrl: '/images?q=nginx' });
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await signIn('bob', 'initial password');
+    await respond(200, { user: { id: 3, username: 'bob', isAdmin: false, mustChangePassword: true } });
+    expect(nav).toHaveBeenCalledWith(['/change-password'], {
+      queryParams: { returnUrl: '/images?q=nginx' },
+      replaceUrl: true,
+    });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('ok → navigates to a safe returnUrl, ignores an unsafe one', async () => {
     await create({ returnUrl: '/images?q=nginx' });
     await signIn();
-    await respond(200, { user: { id: 2, username: 'alice', isAdmin: false } });
+    await respond(200, { user: { id: 2, username: 'alice', isAdmin: false, mustChangePassword: false } });
     expect(navigate).toHaveBeenCalledWith('/images?q=nginx', { replaceUrl: true });
 
     TestBed.resetTestingModule();
     el.remove();
     await create({ returnUrl: '//evil.example' });
     await signIn();
-    await respond(200, { user: { id: 2, username: 'alice', isAdmin: false } });
+    await respond(200, { user: { id: 2, username: 'alice', isAdmin: false, mustChangePassword: false } });
     expect(navigate).toHaveBeenCalledWith('/images', { replaceUrl: true });
   });
 

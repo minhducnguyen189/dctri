@@ -9,18 +9,11 @@ import { SetupService } from '../core/setup/setup.service';
 import { Banner } from '../shared/banner/banner';
 import { CenteredCardLayout } from '../shared/centered-card-layout/centered-card-layout';
 import { FieldControl, FormField } from '../shared/form-field/form-field';
-import { codePointLength, passwordsMatch, usernameValidator } from './setup-validators';
+import { ACCOUNT_MESSAGES } from '../shared/form-field/account-messages';
+import { codePointLength, passwordsMatch, usernameValidator } from '../shared/form-field/account-validators';
 
 /** Messages shared with the server (internal/auth/validate.go). */
-export const MESSAGES = {
-  usernameRequired: 'Enter a username',
-  usernameInvalid: 'Use 3–32 letters, numbers, dots, dashes or underscores',
-  passwordRequired: 'Enter a password',
-  passwordTooShort: 'Password must be at least 12 characters',
-  passwordTooLong: 'Password must be at most 256 characters',
-  confirmRequired: 'Confirm the password',
-  confirmMismatch: 'Passwords do not match',
-} as const;
+export const MESSAGES = ACCOUNT_MESSAGES;
 
 type Field = 'username' | 'password' | 'confirm';
 const FIELD_ORDER: Field[] = ['username', 'password', 'confirm'];

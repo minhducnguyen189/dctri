@@ -31,7 +31,7 @@ describe('AppShell', () => {
         provideHttpClientTesting(),
       ],
     });
-    TestBed.inject(AuthService).user.set({ id: 1, username: 'admin', isAdmin: true });
+    TestBed.inject(AuthService).user.set({ id: 1, username: 'admin', isAdmin: true, mustChangePassword: false });
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create('/images');
     navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -87,5 +87,17 @@ describe('AppShell', () => {
     expect(text('.logout-error')).toContain(
       'Something went wrong on the server, so you’re still signed in.',
     );
+  });
+  it('shows the Users nav item to the admin (story 004 AC 1)', () => {
+    const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
+    expect(links).toEqual(['Images', 'Users']);
+    expect(el().querySelector('nav a[href="/users"]')).not.toBeNull();
+  });
+
+  it('hides the Users nav item from everyone else (story 004 AC 4)', () => {
+    TestBed.inject(AuthService).user.set({ id: 2, username: 'alice', isAdmin: false, mustChangePassword: false });
+    harness.detectChanges();
+    const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
+    expect(links).toEqual(['Images']);
   });
 });

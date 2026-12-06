@@ -9,6 +9,6 @@ export function safeReturnUrl(raw: string | null | undefined): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\'))
     return DEFAULT_AFTER_LOGIN;
   const path = raw.split(/[?#]/, 1)[0];
-  if (path === '/login' || path === '/setup') return DEFAULT_AFTER_LOGIN;
+  if (path === '/login' || path === '/setup' || path === '/change-password') return DEFAULT_AFTER_LOGIN;
   return raw;
 }

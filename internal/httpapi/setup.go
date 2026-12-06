@@ -2,9 +2,7 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"mime"
 	"net/http"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
@@ -16,6 +14,15 @@ type UserStore interface {
 	CreateFirstAdmin(ctx context.Context, username, passwordHash string) (auth.User, error)
 	// ByUsername returns auth.ErrNoUser when no account has this username.
 	ByUsername(ctx context.Context, username string) (u auth.User, passwordHash string, err error)
+	// List returns every account, oldest first.
+	List(ctx context.Context) ([]auth.User, error)
+	// Create adds a non-admin account flagged to change its password;
+	// auth.ErrUsernameTaken when the name exists (ignoring case).
+	Create(ctx context.Context, username, passwordHash string) (auth.User, error)
+	// PasswordHash returns auth.ErrNoUser for an unknown id.
+	PasswordHash(ctx context.Context, userID int64) (string, error)
+	// ChangePassword stores the hash and clears the must-change flag.
+	ChangePassword(ctx context.Context, userID int64, newHash string) error
 }
 
 // SessionStore is the session persistence the handlers need. *auth.SessionStore implements it.
@@ -38,6 +45,9 @@ type UserJSON struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
 	IsAdmin  bool   `json:"isAdmin"`
+	// MustChangePassword: the user has to choose their own password before
+	// anything but session, logout and POST /api/me/password works.
+	MustChangePassword bool `json:"mustChangePassword"`
 }
 
 type setupHandler struct{ deps Deps }
@@ -52,23 +62,8 @@ func (h *setupHandler) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *setupHandler) create(w http.ResponseWriter, r *http.Request) {
-	// Requiring JSON also blocks cross-site form posts: forms can't send this
-	// content type, and a cross-origin fetch with it needs a CORS preflight.
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-		writeJSON(w, http.StatusUnsupportedMediaType, errorBody("unsupported_media_type"))
-		return
-	}
-
 	var in auth.SetupInput
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSetupBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("too_large"))
-			return
-		}
-		writeJSON(w, http.StatusBadRequest, errorBody("bad_request"))
+	if !decodeJSON(w, r, maxSetupBody, &in) {
 		return
 	}
 

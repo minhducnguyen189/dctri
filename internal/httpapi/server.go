@@ -36,7 +36,9 @@ type Deps struct {
 
 // NewServer returns the root handler. Only health, setup and login are
 // reachable without a session; every other /api route sits behind
-// requireSession. All API writes must be same-origin.
+// requireSession, and a user who still has their initial password is limited
+// to session, logout and password change. User management is admin-only.
+// All API writes must be same-origin.
 func NewServer(d Deps) http.Handler {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
@@ -55,12 +57,17 @@ func NewServer(d Deps) http.Handler {
 	protected := http.NewServeMux()
 	protected.HandleFunc("GET /api/session", login.session)
 	protected.HandleFunc("POST /api/logout", login.logout)
+	users := &usersHandler{deps: d}
+	protected.Handle("GET /api/users", requireAdmin(http.HandlerFunc(users.list)))
+	protected.Handle("POST /api/users", requireAdmin(http.HandlerFunc(users.create)))
+	pw := &passwordHandler{deps: d}
+	protected.HandleFunc("POST /api/me/password", pw.change)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	})
-	mux.Handle("/api/", requireSession(d, protected))
+	mux.Handle("/api/", requireSession(d, requirePasswordChanged(protected)))
 
 	if d.SPA != nil {
 		mux.Handle("/", d.SPA)

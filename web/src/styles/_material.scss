@@ -46,3 +46,42 @@ html {
     outline-offset: 2px;
   }
 }
+
+// Fabric text buttons ("Log out", "Cancel", "Try again"): a card-coloured
+// stitched pill, 44px target. Use with matButton: <button matButton class="stitched">.
+.mat-mdc-button.stitched {
+  --mat-button-text-label-text-color: var(--ink);
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--card);
+  font-weight: 800;
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -4px;
+  box-shadow: 0 2px 0 rgba(43, 36, 32, 0.12);
+
+  &.cdk-keyboard-focused {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+// Dialogs (MatDialog) use the fabric card: felt texture, stitched outline.
+@include mat.dialog-overrides((
+  container-shape: var(--radius-md),
+  container-color: var(--card),
+  subhead-color: var(--ink),
+  supporting-text-color: var(--ink),
+));
+
+.mat-mdc-dialog-surface {
+  background-image: var(--felt);
+  background-size: 3px 3px;
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -7px;
+  box-shadow: 0 2px 0 rgba(43, 36, 32, 0.18), 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.cdk-overlay-dark-backdrop {
+  background: rgba(43, 36, 32, 0.55);
+}

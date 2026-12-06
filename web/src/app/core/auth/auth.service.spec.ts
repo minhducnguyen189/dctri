@@ -8,7 +8,7 @@ import { AuthService, LOGIN_URL, LOGOUT_URL, SESSION_URL } from './auth.service'
 describe('AuthService', () => {
   let service: AuthService;
   let http: HttpTestingController;
-  const user = { id: 1, username: 'admin', isAdmin: true };
+  const user = { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false };
   const creds = { username: 'admin', password: 'secret' };
 
   beforeEach(() => {
@@ -135,5 +135,15 @@ describe('AuthService', () => {
     const p = firstValueFrom(service.loadSession());
     http.expectOne(SESSION_URL).flush({ user });
     expect(await p).toEqual(user);
+  });
+  it('passwordChanged() and markMustChangePassword() flip the flag on the cached user', () => {
+    service.user.set({ ...user, mustChangePassword: true });
+    service.passwordChanged();
+    expect(service.user()?.mustChangePassword).toBe(false);
+    service.markMustChangePassword();
+    expect(service.user()?.mustChangePassword).toBe(true);
+    service.user.set(null);
+    service.passwordChanged();
+    expect(service.user()).toBeNull();
   });
 });

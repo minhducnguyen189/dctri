@@ -79,11 +79,11 @@ func (s *SessionStore) Lookup(ctx context.Context, token string) (Session, User,
 	)
 	err := s.DB.QueryRowContext(ctx, `
 		SELECT s.user_id, s.created_at, s.last_seen_at, s.expires_at,
-		       u.id, u.username, u.is_admin, u.created_at
+		       u.id, u.username, u.is_admin, u.must_change_password, u.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > ?`,
 		hash, now.Format(timeLayout)).Scan(&sess.UserID, &created, &lastSeen, &expires,
-		&u.ID, &u.Username, &u.IsAdmin, &userCreated)
+		&u.ID, &u.Username, &u.IsAdmin, &u.MustChangePassword, &userCreated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, User{}, false, ErrNoSession
 	}

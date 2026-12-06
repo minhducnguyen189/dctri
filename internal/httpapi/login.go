@@ -2,10 +2,8 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"math"
-	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -36,20 +34,8 @@ type loginHandler struct{ deps Deps }
 // login answers POST /api/login. Unknown usernames and wrong passwords get the
 // same 401, and failures count towards a per-username lockout (429).
 func (h *loginHandler) login(w http.ResponseWriter, r *http.Request) {
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-		writeJSON(w, http.StatusUnsupportedMediaType, errorBody("unsupported_media_type"))
-		return
-	}
 	var in LoginInput
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("too_large"))
-			return
-		}
-		writeJSON(w, http.StatusBadRequest, errorBody("bad_request"))
+	if !decodeJSON(w, r, maxLoginBody, &in) {
 		return
 	}
 
@@ -73,12 +59,7 @@ func (h *loginHandler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if locked {
-		secs := int(math.Ceil(until.Sub(h.deps.Now()).Seconds()))
-		if secs < 1 {
-			secs = 1
-		}
-		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "locked", "retryAfter": secs})
+		writeLocked(w, until, h.deps.Now())
 		return
 	}
 
@@ -167,6 +148,17 @@ func (h *loginHandler) internal(w http.ResponseWriter, msg string, err error) {
 	writeJSON(w, http.StatusInternalServerError, errorBody("internal"))
 }
 
+// writeLocked answers 429 for a username in lockout, with the seconds left in
+// both Retry-After and the body.
+func writeLocked(w http.ResponseWriter, until, now time.Time) {
+	secs := int(math.Ceil(until.Sub(now).Seconds()))
+	if secs < 1 {
+		secs = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "locked", "retryAfter": secs})
+}
+
 func userJSON(u auth.User) UserJSON {
-	return UserJSON{ID: u.ID, Username: u.Username, IsAdmin: u.IsAdmin}
+	return UserJSON{ID: u.ID, Username: u.Username, IsAdmin: u.IsAdmin, MustChangePassword: u.MustChangePassword}
 }

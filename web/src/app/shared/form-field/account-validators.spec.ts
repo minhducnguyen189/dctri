@@ -1,8 +1,8 @@
 import { FormControl, FormGroup } from '@angular/forms';
 
-import { codePointLength, passwordsMatch, usernameValidator } from './setup-validators';
+import { codePointLength, passwordsMatch, usernameValidator } from './account-validators';
 
-describe('setup validators', () => {
+describe('account validators', () => {
   it('usernameValidator mirrors the server rule', () => {
     const v = (s: string) => usernameValidator(new FormControl(s));
     expect(v('admin')).toBeNull();
