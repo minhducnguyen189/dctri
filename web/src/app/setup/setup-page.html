@@ -1,0 +1,92 @@
+<app-centered-card-layout label="Create the admin account">
+  <h1>Create the admin account</h1>
+  <p class="muted">No users exist yet. This account manages other users.</p>
+
+  @if (state(); as s) {
+    @if (s.kind === 'error') {
+      <app-banner tone="err" role="alert">
+        @if (s.reason === 'unreachable') {
+          <strong>Couldn’t reach the server.</strong>
+          Check that the dctri container is running with <code>docker compose ps</code>, then try again.
+        } @else {
+          <strong>Something went wrong on the server.</strong>
+          Check the logs with <code>docker compose logs dctri</code>, then try again.
+        }
+      </app-banner>
+    }
+  }
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <app-form-field
+      label="Username"
+      fieldId="setup-username"
+      hint="3–32 characters: letters, numbers, dots, dashes or underscores"
+      [error]="errorFor('username')"
+    >
+      <input
+        appFieldControl
+        formControlName="username"
+        type="text"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        [readOnly]="state().kind === 'submitting'"
+      />
+    </app-form-field>
+
+    <app-form-field label="Password" fieldId="setup-password" hint="At least 12 characters" [error]="errorFor('password')">
+      <input
+        appFieldControl
+        formControlName="password"
+        [type]="reveal().password ? 'text' : 'password'"
+        autocomplete="new-password"
+        [readOnly]="state().kind === 'submitting'"
+      />
+      <button
+        type="button"
+        class="reveal"
+        aria-controls="setup-password"
+        [attr.aria-pressed]="reveal().password"
+        [attr.aria-label]="reveal().password ? 'Hide password' : 'Show password'"
+        (click)="toggleReveal('password')"
+      >
+        {{ reveal().password ? 'Hide' : 'Show' }}
+      </button>
+    </app-form-field>
+
+    <app-form-field label="Confirm password" fieldId="setup-confirm" [error]="errorFor('confirm')">
+      <input
+        appFieldControl
+        formControlName="confirm"
+        [type]="reveal().confirm ? 'text' : 'password'"
+        autocomplete="new-password"
+        [readOnly]="state().kind === 'submitting'"
+      />
+      <button
+        type="button"
+        class="reveal"
+        aria-controls="setup-confirm"
+        [attr.aria-pressed]="reveal().confirm"
+        [attr.aria-label]="reveal().confirm ? 'Hide confirm password' : 'Show confirm password'"
+        (click)="toggleReveal('confirm')"
+      >
+        {{ reveal().confirm ? 'Hide' : 'Show' }}
+      </button>
+    </app-form-field>
+
+    <button
+      matButton="filled"
+      type="submit"
+      class="submit"
+      [class.busy]="state().kind === 'submitting'"
+      [attr.aria-disabled]="state().kind === 'submitting' ? 'true' : null"
+    >
+      @if (state().kind === 'submitting') {
+        <span class="spin" aria-hidden="true"></span>
+        Creating account…
+      } @else {
+        Create admin and sign in
+      }
+    </button>
+  </form>
+</app-centered-card-layout>

@@ -7,7 +7,7 @@
 #   SMOKE_PORT   host port (default 18080)
 #
 # Default mode: compose up → healthy → UI + /api/health (runtime available) →
-#   recreate → installed_at unchanged, Trivy cache dir kept → trivy --version.
+#   first-run setup (201 + cookie, then 409) → recreate → installed_at unchanged, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable.
 # Everything runs under the compose project "dctri-smoke" and is removed at the end.
 set -euo pipefail
@@ -98,6 +98,18 @@ curl -fsS "$BASE/some/deep/link" | grep -q '<app-root' || fail "SPA fallback mis
 [[ $(health_field runtime) == available ]] || fail "runtime not available (is the socket mounted?)"
 echo "health: $(curl -fsS "$BASE/api/health")"
 
+step "first-run setup"
+setup_status() { curl -fsS "$BASE/api/setup"; }
+[[ $(setup_status) == *'"required":true'* ]] || fail "fresh install should require setup: $(setup_status)"
+SETUP_BODY='{"username":"smoke-admin","password":"smoke test password","passwordConfirm":"smoke test password"}'
+HEADERS=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d "$SETUP_BODY" "$BASE/api/setup")
+grep -q '^HTTP/[0-9.]* 201' <<<"$HEADERS" || fail "POST /api/setup did not return 201: $(head -n1 <<<"$HEADERS")"
+grep -qi '^set-cookie: dctri_session=.*HttpOnly' <<<"$HEADERS" || fail "no HttpOnly dctri_session cookie"
+[[ $(setup_status) == *'"required":false'* ]] || fail "setup still required after POST"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$SETUP_BODY" "$BASE/api/setup")
+[[ $CODE == 409 ]] || fail "second POST /api/setup returned $CODE, want 409"
+echo "setup: 201 + session cookie, then required:false and 409"
+
 step "Trivy binary"
 "$ENGINE" run --rm --entrypoint /usr/local/bin/trivy "$DCTRI_IMAGE" --version | grep -q "Version: ${TRIVY_VERSION}" \
   || fail "trivy ${TRIVY_VERSION} not in image"
@@ -110,8 +122,9 @@ NEW_CID=$(container_id); [[ $NEW_CID != "$CID" ]] || fail "container was not rec
 wait_healthy "$NEW_CID"
 AFTER=$(installed_at)
 [[ $BEFORE == "$AFTER" ]] || fail "installed_at changed: $BEFORE -> $AFTER (database not persisted)"
+[[ $(setup_status) == *'"required":false'* ]] || fail "admin account lost across recreate"
 "$ENGINE" run --rm -v "${PROJECT}_dctri-trivy-cache:/c:ro" docker.io/library/alpine:3 test -d /c \
   || fail "trivy cache volume missing"
 
 echo
-echo "PASS: $ENGINE compose → healthy, UI served, runtime available, trivy ${TRIVY_VERSION}, data persisted ($BEFORE)"
+echo "PASS: $ENGINE compose → healthy, UI served, runtime available, setup 201/409, trivy ${TRIVY_VERSION}, data persisted ($BEFORE)"

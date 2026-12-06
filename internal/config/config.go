@@ -8,15 +8,18 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/minhducnguyen189/dctri/internal/auth"
 )
 
 // Config holds every setting the server needs at startup.
 type Config struct {
-	Addr          string     // DCTRI_ADDR, listen address
-	DataDir       string     // DCTRI_DATA_DIR, holds the SQLite database
-	TrivyCacheDir string     // TRIVY_CACHE_DIR, Trivy DB and cache
-	RuntimeSocket string     // DCTRI_RUNTIME_SOCKET, Docker-compatible API socket
-	LogLevel      slog.Level // DCTRI_LOG_LEVEL: debug | info | warn | error
+	Addr          string                // DCTRI_ADDR, listen address
+	DataDir       string                // DCTRI_DATA_DIR, holds the SQLite database
+	TrivyCacheDir string                // TRIVY_CACHE_DIR, Trivy DB and cache
+	RuntimeSocket string                // DCTRI_RUNTIME_SOCKET, Docker-compatible API socket
+	LogLevel      slog.Level            // DCTRI_LOG_LEVEL: debug | info | warn | error
+	CookieSecure  auth.CookieSecureMode // DCTRI_COOKIE_SECURE: auto | true | false
 }
 
 // Defaults used when an environment variable is unset or empty.
@@ -53,6 +56,11 @@ func load(getenv func(string) string) (Config, error) {
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("DCTRI_LOG_LEVEL", "info"))); err != nil {
 		return Config{}, fmt.Errorf("DCTRI_LOG_LEVEL: %w", err)
 	}
+	mode, err := auth.ParseCookieSecureMode(get("DCTRI_COOKIE_SECURE", string(auth.SecureAuto)))
+	if err != nil {
+		return Config{}, fmt.Errorf("DCTRI_COOKIE_SECURE: %w", err)
+	}
+	cfg.CookieSecure = mode
 	return cfg, nil
 }
 
