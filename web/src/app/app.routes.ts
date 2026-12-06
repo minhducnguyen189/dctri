@@ -3,7 +3,7 @@ import { Routes } from '@angular/router';
 import { ChangePasswordPage } from './change-password/change-password-page';
 import { adminGuard, authGuard, guestGuard, mustChangePasswordGuard, passwordChangedGuard } from './core/auth/auth.guards';
 import { setupDoneGuard, setupPendingGuard } from './core/setup/setup.guards';
-import { ImagesPlaceholderPage } from './images/images-placeholder-page';
+import { ImagesPage } from './images/images-page';
 import { LoginPage } from './login/login-page';
 import { SetupPage } from './setup/setup-page';
 import { AppShell } from './shell/app-shell';
@@ -37,7 +37,7 @@ export const routes: Routes = [
           { path: '', pathMatch: 'full', redirectTo: 'images' },
           {
             path: 'images',
-            component: ImagesPlaceholderPage,
+            component: ImagesPage,
             title: 'Images · dctri',
             data: { runtime: true }, // shows the runtime banner while the runtime is down
           },

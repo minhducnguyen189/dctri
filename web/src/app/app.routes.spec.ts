@@ -10,6 +10,7 @@ import { routes } from './app.routes';
 import { User } from './core/auth/auth.model';
 import { AuthService } from './core/auth/auth.service';
 import { SetupService } from './core/setup/setup.service';
+import { ImagesPage } from './images/images-page';
 
 /** The real route table, with the session and setup status stubbed (story 006). */
 describe('app routes: settings', () => {
@@ -80,6 +81,14 @@ describe('app routes: runtime pages (story 007)', () => {
 
   it('flags Images as a runtime page', () => {
     expect(dataOf('images')).toEqual({ runtime: true });
+  });
+
+  it('shows the image list on Images (story 008)', () => {
+    const images = routes
+      .flatMap((r) => r.children ?? [])
+      .flatMap((r) => (r.children ? r.children : [r]))
+      .find((r) => r.path === 'images');
+    expect(images?.component).toBe(ImagesPage);
   });
 
   it('does not flag Users or Settings', () => {

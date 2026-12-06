@@ -79,6 +79,22 @@ Data lives in the named volumes `dctri-data` and `dctri-trivy-cache`, so `docker
 
 `runtime` is `docker`, `podman` or `unavailable`. `runtimeVersion` is the engine version (the Podman release on Podman), or empty when unavailable. It answers 200 while the database works (even if the runtime is unavailable) and 503 with `"db":"error"` otherwise. The container healthcheck runs `dctri healthcheck`, which calls this endpoint.
 
+## Images
+
+**Images** (the landing page) lists every image on the host, read live from the runtime each time you open the page or select **Refresh**. Nothing is stored. Each `repository:tag` is its own row, so an image with two tags shows up twice with the same image ID. Columns: repository, tag, short image ID (hover for the full digest), size (decimal units, like `docker images`), created date and the number of containers (running or stopped) using that image.
+
+- **Untagged** images (`<none>:<none>`, for example left behind by rebuilding a tag) are hidden until you turn on **Show untagged**.
+- The **search** box filters as you type, matching any part of `repository:tag`, case-insensitively (`nginx`, `latest` and `nginx:1.25` all work).
+- Names are shown exactly as the runtime reports them. On Podman that's usually the full name, like `docker.io/library/nginx`.
+
+The page calls `GET /api/images` (signed in). It returns one entry per image with all its tags:
+
+```json
+{"images":[{"id":"sha256:a8758716bb6a…","tags":[{"repository":"nginx","tag":"1.25.3"},{"repository":"nginx","tag":"latest"}],"size":187000000,"created":"2024-02-14T10:21:07Z","containers":2}]}
+```
+
+`tags` is `[]` for an untagged image, and `created` is `null` when the runtime doesn't know it. When the runtime can't be reached it answers `503 {"error":"runtime_unavailable"}`, and the page shows the runtime banner, then reloads on its own once the runtime is back.
+
 ## Users
 
 The admin manages accounts under **Users** in the sidebar (other users don't see it). **Create user** takes a username (3–32 letters, numbers, dots, dashes or underscores, unique ignoring case) and an initial password of at least 12 characters. Share that password with the person: the first time they sign in, they have to choose their own before they can use anything else. Until then their row shows **Must change password**.
