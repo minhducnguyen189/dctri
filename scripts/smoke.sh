@@ -7,12 +7,13 @@
 #   SMOKE_PORT   host port (default 18080)
 #
 # Default mode: compose up → healthy → UI + /api/health (runtime matches the engine) →
-#   first-run setup (201 + cookie, then 409) → /api/runtime (200, engine + version) → session, logout, login (401 then 200) →
+#   first-run setup (201 + cookie, then 409) → /api/runtime (200, engine + version) →
+#   /api/images (lists the dctri image itself) → session, logout, login (401 then 200) →
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
 #   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable,
-#   /api/runtime 503 runtime_unavailable once signed in.
+#   /api/runtime and /api/images 503 runtime_unavailable once signed in.
 # Everything runs under the compose project "dctri-smoke" and is removed at the end.
 set -euo pipefail
 
@@ -93,7 +94,9 @@ if [[ $MODE == --no-socket ]]; then
   curl -fsS -o /dev/null -c "$JAR" -H 'Content-Type: application/json' -d "$NOSOCK_BODY" "$BASE/api/setup" || fail "setup failed"
   RT=$(curl -sS -b "$JAR" -w ' %{http_code}' "$BASE/api/runtime")
   [[ $RT == *'"error":"runtime_unavailable"'*' 503' ]] || fail "/api/runtime should be 503 runtime_unavailable: $RT"
-  echo "PASS: no socket → healthy, UI served, runtime: unavailable, /api/runtime 503"
+  IMGS=$(curl -sS -b "$JAR" -w ' %{http_code}' "$BASE/api/images")
+  [[ $IMGS == *'"error":"runtime_unavailable"'*' 503' ]] || fail "/api/images should be 503 runtime_unavailable: $IMGS"
+  echo "PASS: no socket → healthy, UI served, runtime: unavailable, /api/runtime and /api/images 503"
   exit 0
 fi
 
@@ -126,6 +129,15 @@ step "runtime info"
 RT=$(curl -fsS -b "$JAR" "$BASE/api/runtime") || fail "GET /api/runtime failed"
 [[ $RT == *"\"runtime\":\"$ENGINE\""* ]] || fail "/api/runtime = $RT, want runtime $ENGINE"
 echo "runtime: $RT"
+
+step "image list"
+IMGS=$(curl -fsS -b "$JAR" "$BASE/api/images") || fail "GET /api/images failed"
+[[ $IMGS == '{"images":['* ]] || fail "/api/images body: ${IMGS:0:200}"
+# The dctri image itself is on the host, so it must be listed with its tag.
+IMG_REPO=${DCTRI_IMAGE%:*} IMG_TAG=${DCTRI_IMAGE##*:}
+[[ $IMGS == *"\"repository\":\"$IMG_REPO\",\"tag\":\"$IMG_TAG\""* ]] ||
+  fail "/api/images does not list $DCTRI_IMAGE: ${IMGS:0:300}"
+echo "images: $DCTRI_IMAGE listed"
 
 step "login and logout"
 api_code() { # <method> <path> [json body]; uses and updates the cookie jar

@@ -1,0 +1,222 @@
+<div class="head">
+  <h1 #heading tabindex="-1">Images</h1>
+  @if (state().kind !== 'runtime-down') {
+    <button
+      matButton
+      type="button"
+      class="stitched refresh"
+      [class.busy]="refreshing() || loading()"
+      [attr.aria-disabled]="refreshing() || loading() ? 'true' : null"
+      (click)="refresh()"
+    >
+      @if (refreshing()) {
+        <span class="spin" aria-hidden="true"></span>
+        Refreshing…
+      } @else {
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          aria-hidden="true"
+        >
+          <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+          <path d="M20 4v7h-7" />
+        </svg>
+        Refresh
+      }
+    </button>
+  }
+</div>
+<p class="muted">Images on this host. Each tag is its own row.</p>
+
+@let s = state();
+<!-- One toolbar for every state, so the search box keeps focus while the results change. -->
+@if (s.kind === 'loading' || (s.kind === 'ok' && view() !== 'empty')) {
+  <div class="toolbar">
+    <div class="search">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M16 16l4.5 4.5" />
+      </svg>
+      <input
+        #search
+        type="search"
+        placeholder="Search repository or tag"
+        aria-label="Search repository or tag"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="query()"
+        [disabled]="loading()"
+        (input)="onSearch($any($event.target).value)"
+        (keydown.escape)="clearSearch()"
+      />
+      @if (query()) {
+        <button type="button" class="x" aria-label="Clear search" (click)="clearSearch()">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      }
+    </div>
+    <label class="switch">
+      <input
+        type="checkbox"
+        role="switch"
+        [checked]="showUntagged()"
+        [disabled]="loading()"
+        (change)="showUntagged.set($any($event.target).checked)"
+      />
+      <span class="tog" aria-hidden="true"></span>
+      Show untagged
+    </label>
+    <span class="count" aria-live="polite" aria-atomic="true">{{
+      loading() ? '' : countText()
+    }}</span>
+  </div>
+}
+
+@switch (s.kind) {
+  @case ('runtime-down') {
+    <p class="card unavailable">Image list unavailable until the runtime is reachable.</p>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load images.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('loading') {
+    <div class="card tablewrap" aria-busy="true">
+      <span class="sr-only">Loading images…</span>
+      <table aria-hidden="true">
+        <thead>
+          <tr>
+            <th>Repository</th>
+            <th>Tag</th>
+            <th>Image ID</th>
+            <th class="num">Size</th>
+            <th>Created</th>
+            <th class="num">Containers</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (w of [220, 90, 140, 110]; track $index) {
+            <tr>
+              <td><span class="skel" [style.width.px]="w"></span></td>
+              <td><span class="skel" style="width: 50px"></span></td>
+              <td><span class="skel" style="width: 96px"></span></td>
+              <td class="num"><span class="skel" style="width: 52px"></span></td>
+              <td><span class="skel" style="width: 80px"></span></td>
+              <td class="num"><span class="skel" style="width: 18px"></span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @case ('ok') {
+    @switch (view()) {
+      @case ('empty') {
+        <div class="card empty">
+          <h2>No images found on this host.</h2>
+          <p class="muted">
+            Pull one with <code>docker pull</code> or <code>podman pull</code>, then select Refresh.
+          </p>
+        </div>
+      }
+      @case ('only-untagged') {
+        <div class="card empty">
+          <h2>No tagged images.</h2>
+          <p class="muted">
+            This host has {{ untaggedCount() }} untagged
+            {{ untaggedCount() === 1 ? 'image' : 'images' }}. Turn on Show untagged to see
+            {{ untaggedCount() === 1 ? 'it' : 'them' }}.
+          </p>
+        </div>
+      }
+      @case ('no-match') {
+        <div class="card empty">
+          <h2>No images match “{{ query().trim() }}”.</h2>
+          <p class="muted">Check the spelling, or search for part of the name.</p>
+          <button matButton type="button" class="stitched clear" (click)="clearSearch()">
+            Clear search
+          </button>
+        </div>
+      }
+      @case ('table') {
+        <div class="card tablewrap">
+          <table>
+            <caption class="sr-only">
+              Images on this host
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Repository</th>
+                <th scope="col">Tag</th>
+                <th scope="col">Image ID</th>
+                <th scope="col" class="num">Size</th>
+                <th scope="col">Created</th>
+                <th scope="col" class="num">Containers</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of visibleRows(); track r.key) {
+                <tr [class.untagged]="r.untagged">
+                  @if (r.untagged) {
+                    <td class="repo"><span class="none">&lt;none&gt;</span></td>
+                    <td><span class="none">&lt;none&gt;</span></td>
+                  } @else {
+                    <td class="repo" [title]="r.repository">{{ r.repository }}</td>
+                    <td class="tag" [title]="r.tag">{{ r.tag }}</td>
+                  }
+                  <td>
+                    <code [title]="r.id">{{ r.shortId }}</code>
+                  </td>
+                  <td class="num">{{ formatSize(r.size) }}</td>
+                  <td class="date">
+                    @if (r.created) {
+                      <time [attr.datetime]="r.created" [title]="r.created | date: 'medium'">{{
+                        r.created | date: 'yyyy-MM-dd'
+                      }}</time>
+                    } @else {
+                      <span aria-label="Unknown">—</span>
+                    }
+                  </td>
+                  <td class="num">{{ r.containers }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+}

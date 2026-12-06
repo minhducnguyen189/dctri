@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="008">
 <meta name="doc:epic" content="002">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="8">
 <title>Story 008: List all container images on the host</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want to see every image on my host, so that I know what I have before I scan it.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given the runtime has images, when I open Images, then I see each image with repository, tag, image ID (short), size, created date, and number of containers using it.</li>
-  <li>☐ Given an image has multiple tags, when I view the list, then each repo:tag is a row sharing the same image ID.</li>
-  <li>☐ Given dangling images (<code>&lt;none&gt;:&lt;none&gt;</code>), when I view the list, then they are hidden by default and shown when "Show untagged" is toggled.</li>
-  <li>☐ Given I type in the search box, when the text matches repository or tag, then the list filters immediately.</li>
-  <li>☐ Given the runtime has no images, when I open Images, then I see an empty state "No images found on this host."</li>
+  <li>☑ Given the runtime has images, when I open Images, then I see each image with repository, tag, image ID (short), size, created date, and number of containers using it.</li>
+  <li>☑ Given an image has multiple tags, when I view the list, then each repo:tag is a row sharing the same image ID.</li>
+  <li>☑ Given dangling images (<code>&lt;none&gt;:&lt;none&gt;</code>), when I view the list, then they are hidden by default and shown when "Show untagged" is toggled.</li>
+  <li>☑ Given I type in the search box, when the text matches repository or tag, then the list filters immediately.</li>
+  <li>☑ Given the runtime has no images, when I open Images, then I see an empty state "No images found on this host."</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-007, story-003</p>

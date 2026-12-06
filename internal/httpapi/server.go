@@ -58,6 +58,8 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("POST /api/me/password", pw.change)
 	rt := &runtimeHandler{deps: d}
 	protected.HandleFunc("GET /api/runtime", rt.get)
+	img := &imagesHandler{deps: d}
+	protected.HandleFunc("GET /api/images", img.list)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

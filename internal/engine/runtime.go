@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -38,9 +39,10 @@ type Info struct {
 var ErrUnavailable = errors.New("container runtime unavailable")
 
 // Runtime is the engine API the rest of the app uses. Later stories add
-// methods (list images and containers, pull, …) here.
+// methods (list containers, pull, …) here.
 type Runtime interface {
 	Info(ctx context.Context) (Info, error)
+	ListImages(ctx context.Context) ([]Image, error)
 }
 
 // DefaultCandidates are tried in order when no socket is configured.
@@ -54,6 +56,8 @@ type Client struct {
 	sockets  []string // the configured socket, or DefaultCandidates
 	explicit bool     // a socket was configured: never fall back
 	timeout  time.Duration
+	// listTimeout overrides ListTimeout (tests); 0 means ListTimeout.
+	listTimeout time.Duration
 
 	mu     sync.Mutex
 	api    *client.Client // nil until connected, and reset to nil after a failure
@@ -121,6 +125,56 @@ func (c *Client) Close() error {
 	c.drop()
 	return nil
 }
+
+// conn returns the connected SDK client, connecting (with detection) first
+// when nothing is connected. fresh reports whether it just connected. c.mu is
+// held only while connecting, never during the caller's request, so a slow
+// list never blocks Info (and /api/health).
+func (c *Client) conn(ctx context.Context) (api *client.Client, fresh bool, err error) {
+	c.mu.Lock()
+	api = c.api
+	c.mu.Unlock()
+	if api != nil {
+		return api, false, nil
+	}
+	if _, err := c.Info(ctx); err != nil {
+		return nil, false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.api == nil { // dropped by a concurrent failure in between
+		return nil, false, fmt.Errorf("%w: connection lost", ErrUnavailable)
+	}
+	return c.api, true, nil
+}
+
+// fail handles an error from a request made on api. A transport failure
+// (dial, broken connection, timeout) drops api if it is still the current
+// connection, so the next call detects again, and comes back wrapped in
+// ErrUnavailable. An error the engine answered with (an HTTP error status or
+// a body that doesn't decode) is returned unchanged and keeps the connection.
+func (c *Client) fail(api *client.Client, err error) error {
+	if !isTransport(err) {
+		return err
+	}
+	c.mu.Lock()
+	if c.api == api {
+		c.drop()
+	}
+	c.mu.Unlock()
+	return fmt.Errorf("%w: %v", ErrUnavailable, err)
+}
+
+// isTransport reports whether err means the engine couldn't be reached, as
+// opposed to the engine answering with an error.
+func isTransport(err error) bool {
+	var urlErr *url.Error
+	return client.IsErrConnectionFailed(err) ||
+		errors.Is(err, context.DeadlineExceeded) ||
+		errors.As(err, &urlErr)
+}
+
+func isUnavailable(err error) bool { return errors.Is(err, ErrUnavailable) }
 
 func (c *Client) drop() {
 	if c.api != nil {

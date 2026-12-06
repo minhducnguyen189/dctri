@@ -17,11 +17,23 @@ import (
 )
 
 type fakeRuntime struct {
-	info engine.Info
-	err  error
+	info    engine.Info
+	err     error
+	images  []engine.Image
+	listErr error // ListImages error; falls back to err
 }
 
 func (f fakeRuntime) Info(context.Context) (engine.Info, error) { return f.info, f.err }
+
+func (f fakeRuntime) ListImages(context.Context) ([]engine.Image, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.images, nil
+}
 
 var (
 	dockerInfo  = engine.Info{Kind: engine.Docker, Version: "27.3.1", APIVersion: "1.47", Socket: "/var/run/docker.sock"}

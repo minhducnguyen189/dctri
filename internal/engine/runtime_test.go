@@ -41,11 +41,25 @@ type fakeEngine struct {
 
 func startFakeEngine(t *testing.T, path, versionJSON, apiVersion string, delay time.Duration) *fakeEngine {
 	t.Helper()
+	return startFakeEngineRoutes(t, path, versionJSON, apiVersion, delay, nil)
+}
+
+// startFakeEngineRoutes is startFakeEngine with extra handlers, keyed by path
+// suffix (e.g. "/images/json"). They're not delayed.
+func startFakeEngineRoutes(t *testing.T, path, versionJSON, apiVersion string, delay time.Duration, routes map[string]http.HandlerFunc) *fakeEngine {
+	t.Helper()
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for suffix, route := range routes {
+			if strings.HasSuffix(r.URL.Path, suffix) {
+				w.Header().Set("API-Version", apiVersion)
+				route(w, r)
+				return
+			}
+		}
 		if delay > 0 {
 			select {
 			case <-time.After(delay):
