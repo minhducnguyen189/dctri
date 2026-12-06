@@ -9,6 +9,7 @@
 # Default mode: compose up → healthy → UI + /api/health (runtime available) →
 #   first-run setup (201 + cookie, then 409) → session, logout, login (401 then 200) →
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
+#   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
 #   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable.
 # Everything runs under the compose project "dctri-smoke" and is removed at the end.
@@ -150,8 +151,21 @@ user_code() { # <method> <path> [json body]; as smoke-user
   || fail "POST /api/me/password did not return 204"
 [[ $(user_code GET /api/users) == 403 ]] || fail "non-admin GET /api/users did not return 403"
 [[ $(user_code POST /api/users "$NEW_USER") == 403 ]] || fail "non-admin POST /api/users did not return 403"
+user_id() { # <username>; the account's id from GET /api/users (as the admin)
+  curl -fsS -b "$JAR" "$BASE/api/users" | grep -o "\"id\":\"[0-9a-f-]\{36\}\",\"username\":\"$1\"" | cut -d'"' -f4
+}
+ADMIN_ID=$(user_id smoke-admin)
+SMOKE_USER_ID=$(user_id smoke-user)
+[[ -n $ADMIN_ID && -n $SMOKE_USER_ID ]] || fail "could not read user ids from GET /api/users"
+CODE=$(user_code DELETE "/api/users/$ADMIN_ID")
+[[ $CODE == 403 ]] || fail "non-admin DELETE /api/users/$ADMIN_ID returned $CODE, want 403 (ids: admin=$ADMIN_ID user=$SMOKE_USER_ID)"
+[[ $(api_code DELETE "/api/users/$ADMIN_ID") == 409 ]] || fail "admin deleting themselves did not return 409"
+[[ $(api_code DELETE "/api/users/$SMOKE_USER_ID") == 204 ]] || fail "admin DELETE /api/users/{id} did not return 204"
+[[ $(user_code GET /api/session) == 401 ]] || fail "deleted user's session still valid"
+[[ $(api_code DELETE "/api/users/$SMOKE_USER_ID") == 404 ]] || fail "deleting a deleted user did not return 404"
 rm -f "$USER_JAR"
 echo "users: list 200 → create 201 → duplicate 409 → new user restricted 403 → password changed 204 → non-admin 403"
+echo "delete: non-admin 403 → self 409 → delete 204 → their session 401 → again 404"
 
 step "Trivy binary"
 "$ENGINE" run --rm --entrypoint /usr/local/bin/trivy "$DCTRI_IMAGE" --version | grep -q "Version: ${TRIVY_VERSION}" \

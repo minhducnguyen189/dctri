@@ -13,7 +13,7 @@ describe('CreateUserDialog', () => {
   let el: HTMLElement;
   let ref: { close: ReturnType<typeof vi.fn>; disableClose: boolean };
   const bob = {
-    id: 3,
+    id: '0190a000-0000-7000-8000-000000000003',
     username: 'bob',
     isAdmin: false,
     mustChangePassword: true,

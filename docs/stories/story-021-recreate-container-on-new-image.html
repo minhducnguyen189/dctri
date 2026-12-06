@@ -96,8 +96,9 @@
   <li>☐ Given the new container is running (and healthy, if it has a healthcheck) within 60 s, then the old container is removed and the upgrade is recorded as succeeded.</li>
   <li>☐ Given the new container fails to start or becomes unhealthy within 60 s, then the app removes the new container, renames and restarts the old one, and records "Upgrade failed — rolled back" with the new container's last 50 log lines.</li>
   <li>☐ Given the container belongs to a compose project, when I click Upgrade, then the confirm dialog warns "Your compose file still references &lt;old tag&gt;; <code>compose up</code> will revert this upgrade."</li>
-  <li>☐ Given the upgrade succeeds, then a scan of the new image is enqueued (trigger = <code>upgrade</code>) so before/after appears in History.</li>
+  <li>☐ Given the upgrade succeeds, then a scan of the new image is enqueued (trigger = <code>upgrade</code>, triggered by the user who ran the upgrade) so before/after appears in History.</li>
   <li>☐ Given the target container is the dctri container itself, then Upgrade is disabled.</li>
+  <li>☐ Given an upgrade is recorded, then it stores the user who ran it; given that user is later deleted, then the upgrade record and its scan remain and show "(deleted user)" (deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule")).</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-019, story-020, story-009</p>

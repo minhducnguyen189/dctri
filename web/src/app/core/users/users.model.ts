@@ -1,6 +1,7 @@
 /** A row of GET /api/users (admin only). */
 export interface UserRow {
-  id: number;
+  /** UUIDv7. */
+  id: string;
   username: string;
   isAdmin: boolean;
   mustChangePassword: boolean;
@@ -25,3 +26,10 @@ export type CreateUserResult =
   | { kind: 'field-errors'; fields: CreateUserFieldErrors } // 400 validation, 409 username_taken
   | { kind: 'server-error' } // 5xx, 403, 413, 415, 400 bad_request
   | { kind: 'unreachable' }; // network error or non-JSON response
+
+export type DeleteUserResult =
+  | { kind: 'ok' } // 204
+  | { kind: 'not-found' } // 404 not_found (already deleted)
+  | { kind: 'self' } // 409 cannot_delete_self
+  | { kind: 'server-error' } // 5xx, 403, other API errors
+  | { kind: 'unreachable' }; // network error or non-JSON error body

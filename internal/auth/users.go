@@ -26,7 +26,7 @@ const timeLayout = "2006-01-02T15:04:05.000Z"
 
 // User is an account. The password hash never leaves this package.
 type User struct {
-	ID       int64
+	ID       string // UUIDv7
 	Username string
 	IsAdmin  bool
 	// MustChangePassword is set on accounts the admin creates, until their
@@ -84,12 +84,16 @@ func (s *UserStore) ByUsername(ctx context.Context, username string) (User, stri
 // check and the insert are one statement, so concurrent calls create exactly
 // one admin; the losers get ErrAlreadySetUp.
 func (s *UserStore) CreateFirstAdmin(ctx context.Context, username, passwordHash string) (User, error) {
+	id, err := newID()
+	if err != nil {
+		return User{}, fmt.Errorf("create admin: %w", err)
+	}
 	created := s.now().Truncate(time.Millisecond)
 	res, err := s.DB.ExecContext(ctx, `
-		INSERT INTO users (username, password_hash, is_admin, created_at)
-		SELECT ?, ?, 1, ?
+		INSERT INTO users (id, username, password_hash, is_admin, created_at)
+		SELECT ?, ?, ?, 1, ?
 		WHERE NOT EXISTS (SELECT 1 FROM users)`,
-		username, passwordHash, created.Format(timeLayout))
+		id, username, passwordHash, created.Format(timeLayout))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return User{}, ErrAlreadySetUp
@@ -102,10 +106,6 @@ func (s *UserStore) CreateFirstAdmin(ctx context.Context, username, passwordHash
 	}
 	if n == 0 {
 		return User{}, ErrAlreadySetUp
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return User{}, fmt.Errorf("create admin: %w", err)
 	}
 	return User{ID: id, Username: username, IsAdmin: true, CreatedAt: created}, nil
 }
@@ -142,26 +142,25 @@ func (s *UserStore) List(ctx context.Context) ([]User, error) {
 // at first sign-in. A clash with an existing username, ignoring case, returns
 // ErrUsernameTaken; the unique index decides, so concurrent creates are safe.
 func (s *UserStore) Create(ctx context.Context, username, passwordHash string) (User, error) {
-	created := s.now().Truncate(time.Millisecond)
-	res, err := s.DB.ExecContext(ctx, `
-		INSERT INTO users (username, password_hash, is_admin, must_change_password, created_at)
-		VALUES (?, ?, 0, 1, ?)`,
-		username, passwordHash, created.Format(timeLayout))
+	id, err := newID()
 	if err != nil {
+		return User{}, fmt.Errorf("create user: %w", err)
+	}
+	created := s.now().Truncate(time.Millisecond)
+	if _, err := s.DB.ExecContext(ctx, `
+		INSERT INTO users (id, username, password_hash, is_admin, must_change_password, created_at)
+		VALUES (?, ?, ?, 0, 1, ?)`,
+		id, username, passwordHash, created.Format(timeLayout)); err != nil {
 		if isUniqueViolation(err) {
 			return User{}, ErrUsernameTaken
 		}
-		return User{}, fmt.Errorf("create user: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
 		return User{}, fmt.Errorf("create user: %w", err)
 	}
 	return User{ID: id, Username: username, MustChangePassword: true, CreatedAt: created}, nil
 }
 
 // PasswordHash returns the stored hash for the account, or ErrNoUser.
-func (s *UserStore) PasswordHash(ctx context.Context, userID int64) (string, error) {
+func (s *UserStore) PasswordHash(ctx context.Context, userID string) (string, error) {
 	var hash string
 	err := s.DB.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id = ?`, userID).Scan(&hash)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -174,7 +173,7 @@ func (s *UserStore) PasswordHash(ctx context.Context, userID int64) (string, err
 }
 
 // ChangePassword stores a new hash and clears must_change_password.
-func (s *UserStore) ChangePassword(ctx context.Context, userID int64, newHash string) error {
+func (s *UserStore) ChangePassword(ctx context.Context, userID string, newHash string) error {
 	res, err := s.DB.ExecContext(ctx,
 		`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`, newHash, userID)
 	if err != nil {
@@ -188,6 +187,22 @@ func (s *UserStore) ChangePassword(ctx context.Context, userID int64, newHash st
 		return ErrNoUser
 	}
 	return nil
+}
+
+// Delete removes a non-admin account and, through ON DELETE CASCADE, all its
+// sessions, in one statement. It returns the deleted username. The admin row
+// never matches, so deleting it (or an unknown id) returns ErrNoUser.
+func (s *UserStore) Delete(ctx context.Context, id string) (string, error) {
+	var name string
+	err := s.DB.QueryRowContext(ctx,
+		`DELETE FROM users WHERE id = ? AND is_admin = 0 RETURNING username`, id).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoUser
+	}
+	if err != nil {
+		return "", fmt.Errorf("delete user: %w", err)
+	}
+	return name, nil
 }
 
 func isUniqueViolation(err error) bool {

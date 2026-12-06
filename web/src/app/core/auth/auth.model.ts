@@ -1,6 +1,7 @@
 /** The signed-in account (GET /api/session, POST /api/login). */
 export interface User {
-  id: number;
+  /** UUIDv7. */
+  id: string;
   username: string;
   isAdmin: boolean;
   /** Set on accounts the admin created, until they choose their own password. */

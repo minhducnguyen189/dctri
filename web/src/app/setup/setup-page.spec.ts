@@ -123,7 +123,7 @@ describe('SetupPage', () => {
     await submit();
     const req = http.expectOne(SETUP_URL);
     expect(req.request.body).toEqual({ username: 'admin', password: ' twelve chars', passwordConfirm: ' twelve chars' });
-    req.flush({ user: { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false } }, { status: 201, statusText: 'Created' });
+    req.flush({ user: { id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false } }, { status: 201, statusText: 'Created' });
     await fixture.whenStable();
   });
 
@@ -132,7 +132,7 @@ describe('SetupPage', () => {
     auth.user.set(null); // e.g. a guard checked the session before setup
     await fillValid();
     await submit();
-    await respond({ user: { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false } });
+    await respond({ user: { id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false } });
     expect(navigate).toHaveBeenCalledWith('/', { replaceUrl: true });
     expect(TestBed.inject(SetupService).required()).toBe(false);
     expect(auth.user()).toBeUndefined(); // reloaded by the next guard, now with the new cookie
@@ -176,7 +176,7 @@ describe('SetupPage', () => {
     expect(banner()).toContain('docker compose logs dctri');
     await submit();
     expect(banner()).toBeNull();
-    await respond({ user: { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false } });
+    await respond({ user: { id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false } });
   });
 
   it('the reveal toggle switches the input type and aria-pressed', async () => {

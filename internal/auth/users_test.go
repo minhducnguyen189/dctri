@@ -7,6 +7,9 @@ import (
 	"time"
 )
 
+// unknownID is a well-formed UUIDv7 that no row has.
+const unknownID = "01900000-0000-7000-8000-000000000000"
+
 func TestMigrate_0004_ExistingAdminNotFlagged(t *testing.T) {
 	conn := openDB(t)
 	s := &UserStore{DB: conn}
@@ -33,7 +36,7 @@ func TestUserStore_Create_NonAdminFlagged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.ID == 0 || u.Username != "bob" || u.IsAdmin || !u.MustChangePassword || !u.CreatedAt.Equal(fixed) {
+	if !ValidID(u.ID) || u.Username != "bob" || u.IsAdmin || !u.MustChangePassword || !u.CreatedAt.Equal(fixed) {
 		t.Fatalf("Create = %+v", u)
 	}
 	got, hash, err := s.ByUsername(context.Background(), "BOB")
@@ -114,10 +117,10 @@ func TestUserStore_ChangePassword_ClearsFlag(t *testing.T) {
 
 func TestUserStore_ChangePassword_UnknownUser(t *testing.T) {
 	s := &UserStore{DB: openDB(t)}
-	if err := s.ChangePassword(context.Background(), 999, "x"); !errors.Is(err, ErrNoUser) {
+	if err := s.ChangePassword(context.Background(), unknownID, "x"); !errors.Is(err, ErrNoUser) {
 		t.Fatalf("err = %v, want ErrNoUser", err)
 	}
-	if _, err := s.PasswordHash(context.Background(), 999); !errors.Is(err, ErrNoUser) {
+	if _, err := s.PasswordHash(context.Background(), unknownID); !errors.Is(err, ErrNoUser) {
 		t.Fatalf("PasswordHash err = %v, want ErrNoUser", err)
 	}
 }
@@ -146,5 +149,126 @@ func TestSessionStore_Lookup_ReturnsMustChangePassword(t *testing.T) {
 	}
 	if _, got, _, _ = sessions.Lookup(context.Background(), token); got.MustChangePassword {
 		t.Fatal("flag still set after ChangePassword")
+	}
+}
+
+func TestUserStore_Delete_RemovesUserAndSessions(t *testing.T) {
+	ctx := context.Background()
+	conn := openDB(t)
+	users := &UserStore{DB: conn}
+	sessions := &SessionStore{DB: conn}
+	if _, err := users.CreateFirstAdmin(ctx, "admin", "h"); err != nil {
+		t.Fatal(err)
+	}
+	bob, err := users.Create(ctx, "bob", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tokens []string
+	for range 2 {
+		tok, _, err := sessions.Create(ctx, bob.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens = append(tokens, tok)
+	}
+	name, err := users.Delete(ctx, bob.ID)
+	if err != nil || name != "bob" {
+		t.Fatalf("Delete = %q, %v", name, err)
+	}
+	if _, _, err := users.ByUsername(ctx, "bob"); !errors.Is(err, ErrNoUser) {
+		t.Fatalf("ByUsername after delete err = %v, want ErrNoUser", err)
+	}
+	for _, tok := range tokens {
+		if _, _, _, err := sessions.Lookup(ctx, tok); !errors.Is(err, ErrNoSession) {
+			t.Fatalf("Lookup after delete err = %v, want ErrNoSession", err)
+		}
+	}
+}
+
+func TestUserStore_Delete_AdminNeverDeleted(t *testing.T) {
+	ctx := context.Background()
+	conn := openDB(t)
+	s := &UserStore{DB: conn}
+	admin, err := s.CreateFirstAdmin(ctx, "admin", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Delete(ctx, admin.ID); !errors.Is(err, ErrNoUser) {
+		t.Fatalf("Delete admin err = %v, want ErrNoUser", err)
+	}
+	if n := countUsers(t, conn); n != 1 {
+		t.Fatalf("users = %d, want 1", n)
+	}
+}
+
+func TestUserStore_Delete_UnknownID(t *testing.T) {
+	s := &UserStore{DB: openDB(t)}
+	if _, err := s.Delete(context.Background(), unknownID); !errors.Is(err, ErrNoUser) {
+		t.Fatalf("Delete unknown err = %v, want ErrNoUser", err)
+	}
+}
+
+func TestUserStore_Delete_UsernameReusableWithNewID(t *testing.T) {
+	ctx := context.Background()
+	s := &UserStore{DB: openDB(t)}
+	old, err := s.Create(ctx, "bob", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := (&SessionStore{DB: s.DB}).Create(ctx, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Delete(ctx, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.Create(ctx, "Bob", "h")
+	if err != nil {
+		t.Fatalf("recreate after delete: %v", err)
+	}
+	if again.ID == old.ID {
+		t.Fatalf("recreated user reused id %s", old.ID)
+	}
+	var n int
+	if err := s.DB.QueryRow(`SELECT COUNT(*) FROM sessions WHERE user_id = ?`, again.ID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("recreated user inherited %d sessions", n)
+	}
+}
+
+// TestUserStore_Delete_SetNullRule proves the deleted-user rule that history
+// tables (stories 010, 011, 021, 023) rely on works with this schema and the
+// foreign_keys pragma: the row stays, its user reference becomes NULL.
+func TestUserStore_Delete_SetNullRule(t *testing.T) {
+	ctx := context.Background()
+	conn := openDB(t)
+	if _, err := conn.Exec(`CREATE TABLE history_probe (
+		id                   INTEGER PRIMARY KEY,
+		triggered_by_user_id TEXT REFERENCES users (id) ON DELETE SET NULL,
+		trigger              TEXT NOT NULL CHECK (trigger IN ('user', 'schedule', 'upgrade')))`); err != nil {
+		t.Fatal(err)
+	}
+	s := &UserStore{DB: conn}
+	bob, err := s.Create(ctx, "bob", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`INSERT INTO history_probe (triggered_by_user_id, trigger) VALUES (?, 'user')`, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Delete(ctx, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	var (
+		n    int
+		user *string
+	)
+	if err := conn.QueryRow(`SELECT COUNT(*), MAX(triggered_by_user_id) FROM history_probe`).Scan(&n, &user); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || user != nil {
+		t.Fatalf("history rows = %d, user = %v; want 1 row with NULL user", n, user)
 	}
 }

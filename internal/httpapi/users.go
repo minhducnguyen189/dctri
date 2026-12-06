@@ -11,7 +11,7 @@ const maxCreateUserBody = 4 << 10 // 4 KiB
 
 // UserRowJSON is a user as the admin's Users page shows it.
 type UserRowJSON struct {
-	ID                 int64  `json:"id"`
+	ID                 string `json:"id"` // UUIDv7
 	Username           string `json:"username"`
 	IsAdmin            bool   `json:"isAdmin"`
 	MustChangePassword bool   `json:"mustChangePassword"`
@@ -65,6 +65,34 @@ func (h *usersHandler) create(w http.ResponseWriter, r *http.Request) {
 	admin, _ := auth.UserFrom(r.Context())
 	h.deps.Logger.Info("user created", "username", user.Username, "by", admin.Username)
 	writeJSON(w, http.StatusCreated, map[string]UserRowJSON{"user": userRowJSON(user)})
+}
+
+// delete answers DELETE /api/users/{id} (admin only). It removes the account
+// and, through ON DELETE CASCADE, every session it has, so the user is
+// locked out from their next request. The admin can't delete themselves.
+func (h *usersHandler) delete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !auth.ValidID(id) {
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	}
+	admin, _ := auth.UserFrom(r.Context())
+	if id == admin.ID {
+		writeJSON(w, http.StatusConflict, errorBody("cannot_delete_self"))
+		return
+	}
+	name, err := h.deps.Users.Delete(r.Context(), id)
+	if errors.Is(err, auth.ErrNoUser) {
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	}
+	if err != nil {
+		h.internal(w, "delete user", err)
+		return
+	}
+	h.deps.Logger.Info("user deleted", "username", name, "by", admin.Username)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *usersHandler) internal(w http.ResponseWriter, msg string, err error) {

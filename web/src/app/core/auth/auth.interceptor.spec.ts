@@ -24,7 +24,7 @@ describe('authInterceptor', () => {
     http = TestBed.inject(HttpClient);
     ctrl = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthService);
-    auth.user.set({ id: 1, username: 'admin', isAdmin: true, mustChangePassword: false });
+    auth.user.set({ id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false });
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 

@@ -15,13 +15,28 @@
     Create user
   </button>
 </div>
-<p class="muted">People who can sign in to dctri. Only you can add users.</p>
+<p class="muted">People who can sign in to dctri. Only you can add or delete users.</p>
 
-@if (created(); as name) {
-  <app-banner tone="ok" role="status">
-    <strong>User {{ name }} created.</strong>
-    Share the initial password with them — they’ll choose their own when they first sign in.
-  </app-banner>
+@if (notice(); as n) {
+  @switch (n.kind) {
+    @case ('created') {
+      <app-banner tone="ok" role="status">
+        <strong>User {{ n.username }} created.</strong>
+        Share the initial password with them — they’ll choose their own when they first sign in.
+      </app-banner>
+    }
+    @case ('deleted') {
+      <app-banner tone="ok" role="status">
+        <strong>User {{ n.username }} deleted.</strong>
+        They’ve been signed out everywhere.
+      </app-banner>
+    }
+    @case ('gone') {
+      <app-banner tone="info" role="status">
+        <strong>User {{ n.username }} was already deleted.</strong>
+      </app-banner>
+    }
+  }
 }
 
 @let s = state();
@@ -34,6 +49,7 @@
           <tr>
             <th>Username</th>
             <th>Created</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -41,6 +57,7 @@
             <tr>
               <td><span class="skel" [style.width.px]="w"></span></td>
               <td><span class="skel" style="width: 80px"></span></td>
+              <td class="act"><span class="skel" style="width: 64px"></span></td>
             </tr>
           }
         </tbody>
@@ -72,6 +89,7 @@
           <tr>
             <th scope="col">Username</th>
             <th scope="col">Created</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -90,6 +108,32 @@
                 <time [attr.datetime]="u.createdAt" [title]="u.createdAt | date: 'medium'">{{
                   u.createdAt | date: 'yyyy-MM-dd'
                 }}</time>
+              </td>
+              <td class="act">
+                @if (u.id === me()?.id) {
+                  <span class="selfhint" [id]="'self-hint-' + u.id"
+                    >You can’t delete your own account</span
+                  >
+                  <button
+                    matButton
+                    type="button"
+                    class="stitched danger sm"
+                    disabled
+                    [attr.aria-describedby]="'self-hint-' + u.id"
+                  >
+                    Delete
+                  </button>
+                } @else {
+                  <button
+                    matButton
+                    type="button"
+                    class="stitched danger sm delete"
+                    [attr.aria-label]="'Delete user ' + u.username"
+                    (click)="openDelete(u, $any($event.currentTarget))"
+                  >
+                    Delete
+                  </button>
+                }
               </td>
             </tr>
           }

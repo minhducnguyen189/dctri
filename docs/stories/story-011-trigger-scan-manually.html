@@ -97,6 +97,7 @@
   <li>☐ Given a "Scan all" button, when I click it and confirm, then every tagged image is enqueued.</li>
   <li>☐ Given a scan fails, when I view the row, then it shows "Scan failed" with the error message on hover/click.</li>
   <li>☐ Given I open Scan queue, when jobs exist, then I see queued/running/recent jobs with who triggered them (user or schedule).</li>
+  <li>☐ Given a job was triggered by a user who has since been deleted, when I open Scan queue, then the job is still listed and Triggered by shows "(deleted user)"; jobs from a schedule show "schedule: &lt;name&gt;", never "(deleted user)". (End-to-end check for story-005 AC 3; see the deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule").)</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-008, story-010</p>
@@ -109,10 +110,12 @@
     <tr><td>Images</td><td>scanning</td><td>mockup-images-scanning</td><td>AC 1, 2, 4</td></tr>
     <tr><td>Scan all dialog</td><td>confirm</td><td>mockup-scan-all-confirm</td><td>AC 3</td></tr>
     <tr><td>Scan queue</td><td>content</td><td>mockup-scan-queue-content</td><td>AC 5</td></tr>
+    <tr><td>Scan queue</td><td>deleted-user</td><td>mockup-scan-queue-deleted-user</td><td>AC 6 (moved from story-005)</td></tr>
   </tbody>
 </table>
 <h2>Notes</h2>
 <p>Status updates via polling (every 2 s while jobs are active) or SSE — implementer's choice.</p>
+<p>Render Triggered by with <code>displayUsername()</code> (<code>web/src/app/shared/display-username.ts</code>, from story 005).</p>
 </main>
 <section id="mockups">
 <h2>UI mockups</h2>
@@ -132,6 +135,12 @@
   <figcaption>Scan queue — content</figcaption>
   <div class="frame frame-desktop">
 <div class="app"><div class="side"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content"><h3>Scan queue</h3><table><thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th>Duration</th></tr></thead><tbody><tr><td>nginx:1.25.3</td><td><span class="chip run">running</span></td><td>alice</td><td>10:14</td><td>0:42</td></tr><tr><td>postgres:16.1</td><td><span class="chip ">queued</span></td><td>alice</td><td>10:14</td><td>—</td></tr><tr><td>redis:7.2</td><td><span class="chip bad">failed</span></td><td>schedule: nightly</td><td>02:00</td><td>0:03</td></tr><tr><td>alpine:3.19</td><td><span class="chip ok">succeeded</span></td><td>admin</td><td>09:58</td><td>0:21</td></tr></tbody></table></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-scan-queue-deleted-user" data-screen="scan-queue" data-state="deleted-user" data-viewport="desktop" data-fidelity="sketch">
+  <figcaption>Scan queue — deleted-user (moved from story-005)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content"><h3>Scan queue</h3><table><thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th>Duration</th></tr></thead><tbody><tr><td>nginx:1.25.3</td><td><span class="chip ok">succeeded</span></td><td>(deleted user)</td><td>10:14</td><td>0:42</td></tr><tr><td>redis:7.2</td><td><span class="chip ok">succeeded</span></td><td>schedule: nightly</td><td>02:00</td><td>0:21</td></tr><tr><td>alpine:3.19</td><td><span class="chip ok">succeeded</span></td><td>alice</td><td>09:58</td><td>0:18</td></tr></tbody></table></div></div></div>
   </div>
 </figure>
 </section>

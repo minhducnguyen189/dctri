@@ -66,6 +66,37 @@ html {
   }
 }
 
+// Destructive variant ("Delete", "Delete user"): red label, red stitching.
+// Layer on .stitched: <button matButton class="stitched danger">.
+.mat-mdc-button.stitched.danger {
+  --mat-button-text-label-text-color: var(--red-t);
+  --mat-button-text-state-layer-color: var(--red);
+  outline: 2px dashed var(--red);
+  outline-offset: -4px;
+
+  &.cdk-keyboard-focused {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    --mat-button-text-disabled-label-text-color: var(--muted);
+    opacity: 0.55;
+    outline-color: var(--line);
+    box-shadow: none;
+  }
+}
+
+// Compact size for row actions in tables.
+.mat-mdc-button.stitched.sm {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  outline-offset: -3px;
+}
+
 // Dialogs (MatDialog) use the fabric card: felt texture, stitched outline.
 @include mat.dialog-overrides((
   container-shape: var(--radius-md),

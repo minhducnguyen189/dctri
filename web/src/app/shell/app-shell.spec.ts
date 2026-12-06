@@ -31,7 +31,7 @@ describe('AppShell', () => {
         provideHttpClientTesting(),
       ],
     });
-    TestBed.inject(AuthService).user.set({ id: 1, username: 'admin', isAdmin: true, mustChangePassword: false });
+    TestBed.inject(AuthService).user.set({ id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false });
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create('/images');
     navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -95,7 +95,7 @@ describe('AppShell', () => {
   });
 
   it('hides the Users nav item from everyone else (story 004 AC 4)', () => {
-    TestBed.inject(AuthService).user.set({ id: 2, username: 'alice', isAdmin: false, mustChangePassword: false });
+    TestBed.inject(AuthService).user.set({ id: '0190a000-0000-7000-8000-000000000002', username: 'alice', isAdmin: false, mustChangePassword: false });
     harness.detectChanges();
     const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
     expect(links).toEqual(['Images']);

@@ -60,6 +60,7 @@ func NewServer(d Deps) http.Handler {
 	users := &usersHandler{deps: d}
 	protected.Handle("GET /api/users", requireAdmin(http.HandlerFunc(users.list)))
 	protected.Handle("POST /api/users", requireAdmin(http.HandlerFunc(users.create)))
+	protected.Handle("DELETE /api/users/{id}", requireAdmin(http.HandlerFunc(users.delete)))
 	pw := &passwordHandler{deps: d}
 	protected.HandleFunc("POST /api/me/password", pw.change)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out

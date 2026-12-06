@@ -117,7 +117,7 @@ func TestLoginSuccessSetsCookie(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.User.Username != adminName || !body.User.IsAdmin || body.User.ID == 0 {
+	if body.User.Username != adminName || !body.User.IsAdmin || !auth.ValidID(body.User.ID) {
 		t.Fatalf("user = %+v", body.User)
 	}
 	c := sessionCookie(t, rec)

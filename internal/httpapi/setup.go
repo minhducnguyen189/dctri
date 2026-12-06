@@ -20,14 +20,17 @@ type UserStore interface {
 	// auth.ErrUsernameTaken when the name exists (ignoring case).
 	Create(ctx context.Context, username, passwordHash string) (auth.User, error)
 	// PasswordHash returns auth.ErrNoUser for an unknown id.
-	PasswordHash(ctx context.Context, userID int64) (string, error)
+	PasswordHash(ctx context.Context, userID string) (string, error)
 	// ChangePassword stores the hash and clears the must-change flag.
-	ChangePassword(ctx context.Context, userID int64, newHash string) error
+	ChangePassword(ctx context.Context, userID string, newHash string) error
+	// Delete removes a non-admin account and its sessions, returning the
+	// username; auth.ErrNoUser for an unknown id or the admin.
+	Delete(ctx context.Context, id string) (string, error)
 }
 
 // SessionStore is the session persistence the handlers need. *auth.SessionStore implements it.
 type SessionStore interface {
-	Create(ctx context.Context, userID int64) (token string, s auth.Session, err error)
+	Create(ctx context.Context, userID string) (token string, s auth.Session, err error)
 	// Lookup returns auth.ErrNoSession for an unknown or expired token.
 	Lookup(ctx context.Context, token string) (s auth.Session, u auth.User, refreshed bool, err error)
 	Delete(ctx context.Context, token string) error
@@ -42,7 +45,7 @@ type SetupStatus struct {
 
 // UserJSON is the public shape of a user.
 type UserJSON struct {
-	ID       int64  `json:"id"`
+	ID       string `json:"id"` // UUIDv7
 	Username string `json:"username"`
 	IsAdmin  bool   `json:"isAdmin"`
 	// MustChangePassword: the user has to choose their own password before
