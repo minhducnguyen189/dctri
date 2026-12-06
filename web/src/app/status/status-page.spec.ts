@@ -4,13 +4,15 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { Health } from '../core/health/health.model';
 import { HEALTH_URL } from '../core/health/health.service';
-import { SETUP_DOCS_URL, SKELETON_DELAY_MS, StatusPage } from './status-page';
+import { SETUP_DOCS_URL } from '../core/runtime/runtime.model';
+import { SKELETON_DELAY_MS, StatusPage } from './status-page';
 
 const health = (over: Partial<Health> = {}): Health => ({
   status: 'ok',
   version: '0.1.0',
   db: 'ok',
-  runtime: 'available',
+  runtime: 'docker',
+  runtimeVersion: '27.3.1',
   ...over,
 });
 
@@ -57,19 +59,24 @@ describe('StatusPage', () => {
     await respond(health());
   });
 
-  it('shows ok state when db ok and runtime available', async () => {
+  it('shows ok state with the engine and version when the runtime is connected', async () => {
     await respond(health());
     expect(el.querySelector('h1')?.textContent).toContain('dctri is running');
     expect(text()).toContain('Everything is connected.');
-    expect(chips()).toEqual(['OK', 'OK', 'Connected']);
+    expect(chips()).toEqual(['OK', 'OK', 'Docker 27.3.1']);
     expect(text()).toContain('Version 0.1.0');
     expect(el.querySelector('app-banner')).toBeNull();
     expect(button()).toBeNull();
     expect(el.querySelector('section.card')?.hasAttribute('aria-busy')).toBe(false);
   });
 
+  it('names Podman and its version in the runtime row', async () => {
+    await respond(health({ runtime: 'podman', runtimeVersion: '5.2.0' }));
+    expect(chips()).toEqual(['OK', 'OK', 'Podman 5.2.0']);
+  });
+
   it('shows runtime-unavailable banner and Check again', async () => {
-    await respond(health({ runtime: 'unavailable' }));
+    await respond(health({ runtime: 'unavailable', runtimeVersion: '' }));
     expect(text()).toContain('The container runtime isn’t connected yet.');
     expect(chips()).toEqual(['OK', 'OK', 'Not reachable']);
     expect(el.querySelector('app-banner')?.textContent).toContain('Container runtime not reachable.');
@@ -80,7 +87,7 @@ describe('StatusPage', () => {
   it('maps 503 with body to db-error', async () => {
     await respond(health({ status: 'error', db: 'error' }), 503, 'Service Unavailable');
     expect(el.querySelector('h1')?.textContent).toContain('Database problem');
-    expect(chips()).toEqual(['OK', 'Error', 'Connected']);
+    expect(chips()).toEqual(['OK', 'Error', 'Docker 27.3.1']);
     expect(el.querySelector('app-banner.err')?.textContent).toContain('docker compose logs dctri');
     expect(button()?.textContent?.trim()).toBe('Retry');
   });

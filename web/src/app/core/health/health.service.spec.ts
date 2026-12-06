@@ -17,7 +17,7 @@ describe('HealthService', () => {
 
   afterEach(() => http.verify());
 
-  const ok = { status: 'ok', version: '1', db: 'ok', runtime: 'available' };
+  const ok = { status: 'ok', version: '1', db: 'ok', runtime: 'docker', runtimeVersion: '27.3.1' };
 
   it('maps 200 + runtime available to ok', async () => {
     const p = firstValueFrom(service.check());
@@ -27,7 +27,7 @@ describe('HealthService', () => {
 
   it('maps 200 + runtime unavailable to runtime-unavailable', async () => {
     const p = firstValueFrom(service.check());
-    http.expectOne(HEALTH_URL).flush({ ...ok, runtime: 'unavailable' });
+    http.expectOne(HEALTH_URL).flush({ ...ok, runtime: 'unavailable', runtimeVersion: '' });
     expect((await p).kind).toBe('runtime-unavailable');
   });
 

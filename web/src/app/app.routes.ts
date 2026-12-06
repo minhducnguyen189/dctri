@@ -35,7 +35,12 @@ export const routes: Routes = [
         canActivateChild: [authGuard, passwordChangedGuard],
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'images' },
-          { path: 'images', component: ImagesPlaceholderPage, title: 'Images · dctri' },
+          {
+            path: 'images',
+            component: ImagesPlaceholderPage,
+            title: 'Images · dctri',
+            data: { runtime: true }, // shows the runtime banner while the runtime is down
+          },
           {
             path: 'users',
             // Admin only, and the one page that needs MatDialog: keep it out of the initial bundle.

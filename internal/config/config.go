@@ -17,7 +17,7 @@ type Config struct {
 	Addr          string                // DCTRI_ADDR, listen address
 	DataDir       string                // DCTRI_DATA_DIR, holds the SQLite database
 	TrivyCacheDir string                // TRIVY_CACHE_DIR, Trivy DB and cache
-	RuntimeSocket string                // DCTRI_RUNTIME_SOCKET, Docker-compatible API socket
+	RuntimeSocket string                // DCTRI_RUNTIME_SOCKET, Docker-compatible API socket; "" = auto-detect
 	LogLevel      slog.Level            // DCTRI_LOG_LEVEL: debug | info | warn | error
 	CookieSecure  auth.CookieSecureMode // DCTRI_COOKIE_SECURE: auto | true | false
 }
@@ -27,7 +27,6 @@ const (
 	DefaultAddr          = ":8080"
 	DefaultDataDir       = "/data"
 	DefaultTrivyCacheDir = "/cache/trivy"
-	DefaultRuntimeSocket = "/var/run/docker.sock"
 )
 
 // Load reads the configuration from the environment.
@@ -47,7 +46,7 @@ func load(getenv func(string) string) (Config, error) {
 		Addr:          get("DCTRI_ADDR", DefaultAddr),
 		DataDir:       get("DCTRI_DATA_DIR", DefaultDataDir),
 		TrivyCacheDir: get("TRIVY_CACHE_DIR", DefaultTrivyCacheDir),
-		RuntimeSocket: get("DCTRI_RUNTIME_SOCKET", DefaultRuntimeSocket),
+		RuntimeSocket: get("DCTRI_RUNTIME_SOCKET", ""), // unset: engine auto-detects
 	}
 
 	if _, _, err := net.SplitHostPort(cfg.Addr); err != nil {

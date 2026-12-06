@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="007">
 <meta name="doc:epic" content="002">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="7">
 <title>Story 007: Connect to the Docker or Podman runtime</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want the app to detect and connect to whichever runtime socket I mounted, so that the same image works on Docker and Podman hosts.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given the Docker socket is mounted, when the app starts, then <code>/api/health</code> reports <code>runtime: docker</code> and its version.</li>
-  <li>☐ Given a Podman socket is mounted, when the app starts, then <code>/api/health</code> reports <code>runtime: podman</code> and its version.</li>
-  <li>☐ Given <code>RUNTIME_SOCKET</code> env var is set, when the app starts, then that path is used instead of auto-detection.</li>
-  <li>☐ Given no socket is reachable, when I open any runtime page, then I see a banner "Container runtime not reachable" with a link to setup docs, instead of an error page.</li>
-  <li>☐ Given the socket becomes unreachable at runtime, when the next API call fails, then the banner appears without restarting the app, and disappears once it is reachable again.</li>
+  <li>☑ Given the Docker socket is mounted, when the app starts, then <code>/api/health</code> reports <code>runtime: docker</code> and its version.</li>
+  <li>☑ Given a Podman socket is mounted, when the app starts, then <code>/api/health</code> reports <code>runtime: podman</code> and its version.</li>
+  <li>☑ Given <code>DCTRI_RUNTIME_SOCKET</code> env var is set, when the app starts, then that path is used instead of auto-detection.</li>
+  <li>☑ Given no socket is reachable, when I open any runtime page, then I see a banner "Container runtime not reachable" with a link to setup docs, instead of an error page.</li>
+  <li>☑ Given the socket becomes unreachable at runtime, when the next API call fails, then the banner appears without restarting the app, and disappears once it is reachable again.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-001</p>
