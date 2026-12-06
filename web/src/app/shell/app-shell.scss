@@ -75,13 +75,36 @@
 
 .top {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   gap: 14px;
   min-height: 64px;
   padding: 0 22px;
   border-bottom: 2px dashed var(--line);
   font-weight: 700;
+}
+
+.host {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+
+  strong {
+    color: var(--ink);
+    font-weight: 800;
+  }
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.runtime-banner {
+  max-width: 640px;
+  margin: 0 0 16px;
 }
 
 .who {

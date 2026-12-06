@@ -38,6 +38,12 @@ type authEnv struct {
 // (adminName / adminPass), with every store on a shared fake clock.
 func newAuthServer(t *testing.T) *authEnv {
 	t.Helper()
+	return newAuthServerWith(t, fakeRuntime{info: dockerInfo})
+}
+
+// newAuthServerWith is newAuthServer with a chosen container runtime.
+func newAuthServerWith(t *testing.T, rt engine.Runtime) *authEnv {
+	t.Helper()
 	ctx := context.Background()
 	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "dctri.db"))
 	if err != nil {
@@ -57,7 +63,7 @@ func newAuthServer(t *testing.T) *authEnv {
 		t.Fatal(err)
 	}
 	h := NewServer(Deps{
-		DB: conn, Engine: fakeProber{status: engine.Available}, Version: "test",
+		DB: conn, Engine: rt, Version: "test",
 		Users: users, Sessions: &auth.SessionStore{DB: conn, Now: c.Now}, Limiter: &auth.LoginLimiter{DB: conn, Now: c.Now},
 		CookieSecure: auth.SecureAuto, Now: c.Now,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),

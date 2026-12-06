@@ -1,11 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { AuthService, LOGOUT_URL } from '../core/auth/auth.service';
+import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
+import { RuntimeState, SETUP_DOCS_URL } from '../core/runtime/runtime.model';
 import { AppShell } from './app-shell';
 
 @Component({ template: '<h1>Images</h1>' })
@@ -15,6 +17,8 @@ describe('AppShell', () => {
   let http: HttpTestingController;
   let harness: RouterTestingHarness;
   let navigate: ReturnType<typeof vi.spyOn>;
+  let runtimeState: ReturnType<typeof signal<RuntimeState>>;
+  let check: ReturnType<typeof vi.fn>;
   const el = () =>
     harness.routeNativeElement!.ownerDocument.querySelector('app-shell') as HTMLElement;
   const text = (sel: string) =>
@@ -22,16 +26,31 @@ describe('AppShell', () => {
   const logoutButton = () => el().querySelector<HTMLButtonElement>('button.logout')!;
 
   beforeEach(async () => {
+    runtimeState = signal<RuntimeState>({ kind: 'unknown' });
+    check = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: '', component: AppShell, children: [{ path: 'images', component: Page }] },
+          {
+            path: '',
+            component: AppShell,
+            children: [
+              { path: 'images', component: Page, data: { runtime: true } },
+              { path: 'users', component: Page },
+            ],
+          },
         ]),
+        { provide: RuntimeStatusService, useValue: { state: runtimeState.asReadonly(), check } },
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
     });
-    TestBed.inject(AuthService).user.set({ id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false });
+    TestBed.inject(AuthService).user.set({
+      id: '0190a000-0000-7000-8000-000000000001',
+      username: 'admin',
+      isAdmin: true,
+      mustChangePassword: false,
+    });
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create('/images');
     navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -95,17 +114,96 @@ describe('AppShell', () => {
   });
 
   it('hides the Users nav item from everyone else (story 004 AC 4)', () => {
-    TestBed.inject(AuthService).user.set({ id: '0190a000-0000-7000-8000-000000000002', username: 'alice', isAdmin: false, mustChangePassword: false });
+    TestBed.inject(AuthService).user.set({
+      id: '0190a000-0000-7000-8000-000000000002',
+      username: 'alice',
+      isAdmin: false,
+      mustChangePassword: false,
+    });
     harness.detectChanges();
     const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
     expect(links).toEqual(['Images', 'Settings']);
   });
 
   it('shows Settings to every user, linking to /settings (story 006)', () => {
-    TestBed.inject(AuthService).user.set({ id: '0190a000-0000-7000-8000-000000000002', username: 'alice', isAdmin: false, mustChangePassword: false });
+    TestBed.inject(AuthService).user.set({
+      id: '0190a000-0000-7000-8000-000000000002',
+      username: 'alice',
+      isAdmin: false,
+      mustChangePassword: false,
+    });
     harness.detectChanges();
     const link = el().querySelector<HTMLAnchorElement>('nav a[href="/settings"]');
     expect(link?.textContent?.trim()).toBe('Settings');
     expect(link?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  describe('container runtime (story 007)', () => {
+    const banner = () => el().querySelector('.runtime-status app-banner');
+    function setState(state: RuntimeState) {
+      runtimeState.set(state);
+      harness.detectChanges();
+    }
+
+    it('checks the runtime when the shell opens', () => {
+      expect(check).toHaveBeenCalled();
+    });
+
+    it('checks the runtime again on every navigation to a runtime page', async () => {
+      navigate.mockRestore();
+      await harness.navigateByUrl('/users');
+      check.mockClear();
+      await harness.navigateByUrl('/users');
+      expect(check).not.toHaveBeenCalled();
+      await harness.navigateByUrl('/images');
+      expect(check).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the host label empty while the first check is pending', () => {
+      expect(text('.host')).toBe('');
+      expect(banner()).toBeNull();
+    });
+
+    it('shows the engine and version in the top bar when up (AC 1, 2)', () => {
+      setState({ kind: 'up', info: { runtime: 'docker', version: '27.3.1' } });
+      expect(text('.host')).toBe('Host: Docker 27.3.1');
+      setState({ kind: 'up', info: { runtime: 'podman', version: '5.2.0' } });
+      expect(text('.host')).toBe('Host: Podman 5.2.0');
+      expect(banner()).toBeNull();
+    });
+
+    it('shows the banner with the setup docs link on a runtime page when down (AC 4)', () => {
+      setState({ kind: 'down' });
+      expect(text('.host')).toBe('Host: Not connected');
+      expect(el().querySelector('.host app-status-chip')?.classList).toContain('warn');
+      expect(banner()?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Container runtime not reachable. Mount the Docker or Podman socket into the dctri container. dctri checks again every 10 seconds. Setup docs',
+      );
+      const link = banner()!.querySelector<HTMLAnchorElement>('a')!;
+      expect(link.href).toBe(SETUP_DOCS_URL);
+      expect(link.target).toBe('_blank');
+      expect(el().querySelector('.runtime-status')?.getAttribute('role')).toBe('status');
+      expect(text('h1')).toBe('Images'); // the page still renders, no error page
+    });
+
+    it('hides the banner again once the runtime is back (AC 5)', () => {
+      setState({ kind: 'down' });
+      expect(banner()).not.toBeNull();
+      setState({ kind: 'up', info: { runtime: 'docker', version: '27.3.1' } });
+      expect(banner()).toBeNull();
+      expect(text('.host')).toBe('Host: Docker 27.3.1');
+    });
+
+    it('shows no banner on pages that are not runtime pages', async () => {
+      setState({ kind: 'down' });
+      navigate.mockRestore(); // beforeEach mocks navigateByUrl for the logout tests
+      await harness.navigateByUrl('/users');
+      harness.detectChanges();
+      expect(banner()).toBeNull();
+      expect(text('.host')).toBe('Host: Not connected');
+      await harness.navigateByUrl('/images');
+      harness.detectChanges();
+      expect(banner()).not.toBeNull();
+    });
   });
 });

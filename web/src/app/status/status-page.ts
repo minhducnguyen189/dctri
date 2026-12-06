@@ -5,6 +5,7 @@ import { Subject, finalize, startWith, switchMap } from 'rxjs';
 
 import { Health, HealthCheck } from '../core/health/health.model';
 import { HealthService } from '../core/health/health.service';
+import { SETUP_DOCS_URL, runtimeLabel } from '../core/runtime/runtime.model';
 import { Banner } from '../shared/banner/banner';
 import { CenteredCardLayout } from '../shared/centered-card-layout/centered-card-layout';
 import { ChipTone, StatusChip } from '../shared/status-chip/status-chip';
@@ -19,8 +20,6 @@ interface Row {
 
 /** Show the skeleton only if loading takes longer than this, to avoid a flash. */
 export const SKELETON_DELAY_MS = 300;
-
-export const SETUP_DOCS_URL = 'https://github.com/minhducnguyen189/dctri#container-runtime-socket';
 
 const TITLES: Record<StatusState['kind'], [title: string, subtitle: string]> = {
   loading: ['Checking status…', 'Asking the server how it’s doing.'],
@@ -84,8 +83,8 @@ export class StatusPage {
 }
 
 function runtimeRow(h: Health): Row {
-  return h.runtime === 'available'
-    ? { label: 'Container runtime', tone: 'ok', value: 'Connected' }
+  return h.runtime !== 'unavailable'
+    ? { label: 'Container runtime', tone: 'ok', value: runtimeLabel({ runtime: h.runtime, version: h.runtimeVersion }) }
     : { label: 'Container runtime', tone: 'warn', value: 'Not reachable' };
 }
 

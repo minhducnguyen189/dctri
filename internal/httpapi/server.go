@@ -3,7 +3,6 @@
 package httpapi
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"log/slog"
@@ -14,16 +13,10 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/engine"
 )
 
-// EngineProber reports whether the container engine API is reachable.
-// *engine.SocketProber implements it; tests use a fake.
-type EngineProber interface {
-	Probe(ctx context.Context) (engine.Status, error)
-}
-
 // Deps are the collaborators the handlers need.
 type Deps struct {
 	DB           *sql.DB
-	Engine       EngineProber
+	Engine       engine.Runtime
 	Users        UserStore
 	Sessions     SessionStore
 	Limiter      LoginLimiter
@@ -63,6 +56,8 @@ func NewServer(d Deps) http.Handler {
 	protected.Handle("DELETE /api/users/{id}", requireAdmin(http.HandlerFunc(users.delete)))
 	pw := &passwordHandler{deps: d}
 	protected.HandleFunc("POST /api/me/password", pw.change)
+	rt := &runtimeHandler{deps: d}
+	protected.HandleFunc("GET /api/runtime", rt.get)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

@@ -3,8 +3,9 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideRouter } from '@angular/router';
 
 import { authInterceptor } from './core/auth/auth.interceptor';
+import { runtimeInterceptor } from './core/runtime/runtime.interceptor';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
-  providers: [provideBrowserGlobalErrorListeners(), provideRouter(routes), provideHttpClient(withFetch(), withInterceptors([authInterceptor]))],
+  providers: [provideBrowserGlobalErrorListeners(), provideRouter(routes), provideHttpClient(withFetch(), withInterceptors([authInterceptor, runtimeInterceptor]))],
 };

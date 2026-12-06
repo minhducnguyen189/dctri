@@ -17,6 +17,7 @@ func TestProtectedRoutesRequireSession(t *testing.T) {
 		{http.MethodPost, "/api/logout"},
 		{http.MethodGet, "/api/nope"},
 		{http.MethodDelete, "/api/users/1"},
+		{http.MethodGet, "/api/runtime"},
 	}
 	expired := sessionCookie(t, e.login(adminName, adminPass)).Value
 	e.clock.Advance(auth.SessionTTL)

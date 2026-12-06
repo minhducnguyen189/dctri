@@ -16,7 +16,7 @@ export class HealthService {
       map((health): HealthCheck => {
         if (!isHealth(health)) return { kind: 'server-unreachable' };
         if (health.db !== 'ok') return { kind: 'db-error', health };
-        return health.runtime === 'available' ? { kind: 'ok', health } : { kind: 'runtime-unavailable', health };
+        return health.runtime === 'unavailable' ? { kind: 'runtime-unavailable', health } : { kind: 'ok', health };
       }),
       catchError((err: unknown) => {
         if (err instanceof HttpErrorResponse && err.status === 503 && isHealth(err.error)) {

@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="7">
+<meta name="doc:story" content="007">
+<meta name="doc:status" content="implemented">
+<title>Design: Connect to the Docker or Podman runtime (issue #7)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .note{font-size:13px;color:inherit;opacity:.8;margin:.5rem 0 0}
+  #mockups .frame{border:6px solid #2B2420;border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups a.lnk{color:var(--ink);font-weight:800;text-decoration:underline}
+  /* AppShell */
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;font-size:18px;font-weight:800;margin:0 0 14px}
+  #mockups .brand svg{color:var(--red)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);font-weight:700}
+  #mockups .top-right{display:flex;align-items:center;gap:14px}
+  #mockups .host{display:flex;align-items:center;gap:8px;color:var(--muted)} #mockups .host strong{color:var(--ink);font-weight:800}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:12px;font-weight:800;color:var(--ink);background:var(--card);background-image:var(--felt);background-size:3px 3px;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18)}
+  #mockups .content{flex:1;padding:22px 26px}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  /* Banner */
+  #mockups .banner{display:block;max-width:640px;margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .content > .banner.runtime{margin:0 0 16px}
+  /* Card */
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .unavail{max-width:640px;margin-top:14px;padding:18px 20px;color:var(--muted)}
+  /* StatusChip */
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  /* Status page */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:520px;padding:20px}
+  #mockups .status-card{width:100%;max-width:440px;padding:26px 28px}
+  #mockups .srows{margin:16px 0 4px;padding:0;list-style:none}
+  #mockups .srow{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);min-height:44px;padding:8px 2px;font-weight:700}
+  #mockups .srow + .srow{border-top:1.5px dashed var(--line)}
+  #mockups .foot{display:flex;justify-content:space-between;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Connect to the Docker or Podman runtime (issue #7)</h1>
+<p>Story: <a href="../stories/story-007-connect-to-container-runtime.html">story-007-connect-to-container-runtime</a> · Epic: <a href="../epics/epic-002-list-images-and-containers.html">epic-002-list-images-and-containers</a></p>
+
+<h2>Summary</h2>
+<p>Story 001 only pings the socket. This story replaces that ping with an <code>engine.Runtime</code> interface backed by the Docker Engine Go SDK (<code>github.com/moby/moby/client</code>). It finds the socket on its own (or uses <code>DCTRI_RUNTIME_SOCKET</code>), tells Docker from Podman by reading <code>GET /version</code>, and connects again on its own after a failure. <code>/api/health</code> now reports <code>runtime: "docker" | "podman" | "unavailable"</code> plus <code>runtimeVersion</code>. A new protected <code>GET /api/runtime</code> answers 503 <code>{error:"runtime_unavailable"}</code> when the runtime can't be reached; every later runtime endpoint answers the same way. In the browser, a <code>RuntimeStatusService</code> holds the state: an interceptor marks it down on that 503, and while it's down it polls every 10 s. <code>AppShell</code> shows the host runtime in the top bar and, on runtime pages, the "Container runtime not reachable" banner.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given the Docker socket is mounted, when the app starts, then <code>/api/health</code> reports <code>runtime: docker</code> and its version.</td><td>At startup, <code>serve()</code> calls <code>engine.Client.Info</code> and logs the result. The health handler calls <code>Info</code> on every request and writes <code>runtime: "docker"</code> and <code>runtimeVersion</code> (taken from the <code>Version</code> field of <code>GET /version</code>, e.g. <code>"27.3.1"</code>). A daemon counts as Docker when no entry in <code>Components</code> has a name containing "Podman".</td></tr>
+    <tr><td>Given a Podman socket is mounted, when the app starts, then <code>/api/health</code> reports <code>runtime: podman</code> and its version.</td><td>Podman's Docker-compatible <code>GET /version</code> lists a component named <code>"Podman Engine"</code>. <code>detectKind</code> matches "podman" case-insensitively in any component name, then returns <code>Podman</code> with that component's version (e.g. <code>"5.2.0"</code>), not the Docker API compatibility version. This works the same whether <code>compose.podman.yaml</code> mounts the socket at <code>/var/run/docker.sock</code> or at <code>/run/podman/podman.sock</code>.</td></tr>
+    <tr><td>Given <code>DCTRI_RUNTIME_SOCKET</code> env var is set, when the app starts, then that path is used instead of auto-detection.</td><td>The variable is <code>DCTRI_RUNTIME_SOCKET</code>, the name the code and README already use (see Decisions). It loses its default. When it's set, <code>engine.New(path)</code> tries only that path and never falls back. When it's unset, the candidates are tried in order: <code>/var/run/docker.sock</code>, <code>/run/podman/podman.sock</code>, <code>/run/docker.sock</code>. Health and the startup log show which socket is in use.</td></tr>
+    <tr><td>Given no socket is reachable, when I open any runtime page, then I see a banner "Container runtime not reachable" with a link to setup docs, instead of an error page.</td><td><code>AppShell</code> calls <code>RuntimeStatusService.check()</code> (<code>GET /api/runtime</code>) when it opens. A 503 sets the state to <code>down</code>. Routes carry <code>data: { runtime: true }</code> (Images now; Containers in story 009). On those routes the shell puts the warn <code>Banner</code> with the Setup docs link above the outlet, and the page still renders (<a href="#mockup-images-runtime-unreachable">mockup</a>). The Images placeholder replaces its info banner with "Image list unavailable until the runtime is reachable."</td></tr>
+    <tr><td>Given the socket becomes unreachable at runtime, when the next API call fails, then the banner appears without restarting the app, and disappears once it is reachable again.</td><td>Server side: any failed SDK call drops the cached connection, so the next call detects again and reconnects. No restart is needed. Browser side: <code>runtimeInterceptor</code> watches every <code>/api/</code> response. A 503 with <code>error: "runtime_unavailable"</code> calls <code>markDown()</code> and the banner appears. While the state is <code>down</code>, the service polls <code>GET /api/runtime</code> every 10 s. The first 200 sets the state to <code>up</code>, the banner goes away and the top bar shows the host again. Nothing polls while the state is <code>up</code>.</td></tr>
+  </tbody>
+</table>
+
+<h2>Decisions from planning</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Health response shape</td><td>Reuse <code>runtime</code>: <code>"docker" | "podman" | "unavailable"</code>, and add <code>runtimeVersion</code> (empty string when unavailable).</td><td>Matches the AC word for word. <code>"available"</code> goes away, so the status page, <code>smoke.sh</code> and the README change in this story.</td></tr>
+    <tr><td>Override variable name</td><td>Keep <code>DCTRI_RUNTIME_SOCKET</code>. Drop its default; unset means auto-detect.</td><td>Every dctri variable has the <code>DCTRI_</code> prefix, and it's already documented and in use.</td></tr>
+    <tr><td>How the browser finds out the runtime is back</td><td>Poll <code>GET /api/runtime</code> every 10 s, only while the state is <code>down</code>.</td><td>The banner clears on its own without constant background traffic when everything is fine.</td></tr>
+    <tr><td>Top bar host label (from the sketch)</td><td>Show "Host: Docker 27.3.1" or "Host: Not connected". Leave out the sketch's "Trivy DB …" part.</td><td>Cheap, because it uses the same state. The Trivy DB date belongs to story 010.</td></tr>
+    <tr><td>Which call the UI uses to check the runtime</td><td>New protected <code>GET /api/runtime</code>, not the public <code>/api/health</code>.</td><td>It uses the same 503 <code>runtime_unavailable</code> contract that story 008+ endpoints will use, so the interceptor and banner are tested against the real shape now. Health stays the ops/healthcheck endpoint.</td></tr>
+    <tr><td>When the UI re-checks the runtime (decided during implementation)</td><td><code>AppShell</code> calls <code>check()</code> when it opens <em>and</em> on every navigation to a route with <code>data.runtime</code>. <code>check()</code> skips while a check is already in flight.</td><td>Until story 008 adds the image list, no page calls a runtime endpoint. With a check only when the shell opens, a runtime that stopped while you were in the app went unnoticed until a reload, which doesn't meet AC 5 today. Re-checking on runtime pages is one cheap request. The in-flight guard keeps the first load to a single request.</td></tr>
+    <tr><td>SDK module</td><td><code>github.com/moby/moby/client</code> (v0.6.3, with <code>github.com/moby/moby/api</code> v1.57.0)</td><td>The story's notes call for the Docker Engine Go SDK. This is its current module path (<code>github.com/docker/docker/client</code> is the old one). It's the only new dependency.</td></tr>
+  </tbody>
+</table>
+<p><strong>Drift from the story doc:</strong> AC 3 originally named <code>RUNTIME_SOCKET</code>. The story doc and issue #7 now say <code>DCTRI_RUNTIME_SOCKET</code> (synced 2026-12-06). The story sketch's top bar shows "Trivy DB 2026-12-06", which is left out here (story 010).</p>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Routes:</strong> no new routes. The <code>images</code> route in <code>app.routes.ts</code> gets <code>data: { runtime: true }</code>. Story 009 adds the same flag to <code>containers</code>. Users and Settings aren't runtime pages, so they never show the banner.</li>
+  <li><strong>AppShell top bar:</strong> it changes from right-aligned to <code>space-between</code>. On the left is the new host label, on the right the existing user and Log out.
+    <ul>
+      <li><code>up</code>: "Host: <strong>Docker 27.3.1</strong>" (or "Podman 5.2.0"). The display name is capitalized; the API value stays lowercase.</li>
+      <li><code>down</code>: "Host:" followed by <code>StatusChip</code> tone <code>warn</code>, label "Not connected".</li>
+      <li><code>unknown</code> (first check in flight): the label is empty, which avoids a flash of "Not connected".</li>
+    </ul>
+  </li>
+  <li><strong>Runtime banner</strong> (in <code>AppShell</code>, above <code>&lt;router-outlet&gt;</code>, shown when the state is <code>down</code> and the active route has <code>data.runtime</code>): <code>Banner</code> tone <code>warn</code>, <code>role="status"</code>, with this copy:
+    <blockquote><strong>Container runtime not reachable.</strong> Mount the Docker or Podman socket into the dctri container. dctri checks again every 10 seconds. <a href="https://github.com/minhducnguyen189/dctri#container-runtime-socket">Setup docs</a></blockquote>
+    The link uses <code>SETUP_DOCS_URL</code>, which moves from <code>status-page.ts</code> to <code>core/runtime/runtime.model.ts</code> so both pages share it. It opens with <code>target="_blank" rel="noopener"</code>.</li>
+  <li><strong>Images placeholder:</strong> <code>up</code> or <code>unknown</code> shows today's info banner, "The image list arrives in the next update." <code>down</code> shows a muted card, "Image list unavailable until the runtime is reachable."</li>
+  <li><strong>Status page:</strong> the runtime row's chip label changes from "Connected" to "Docker 27.3.1" or "Podman 5.2.0". The <code>runtime-unavailable</code> state and its banner don't change, except that <code>HealthService</code> now compares against <code>'unavailable'</code> instead of <code>'available'</code>.</li>
+  <li><strong>States:</strong> AppShell host label: unknown / up / down. Runtime banner: hidden / shown. Images placeholder: up / down. Status runtime row: up (docker or podman) / unavailable.</li>
+  <li><strong>Reused components:</strong> <code>Banner</code> (warn, info), <code>StatusChip</code> (ok, warn), <code>AppShell</code>, <code>CenteredCardLayout</code>. No new components. The muted card is local styling in the placeholder page.</li>
+  <li><strong>Theme tokens:</strong> none added. Everything uses <code>_tokens.scss</code> (<code>--warn-bg</code>, <code>--warn-st</code>, <code>--muted</code>, <code>--card</code>, <code>--felt</code>, <code>--stitch</code>, <code>--line</code>).</li>
+  <li><strong>Accessibility:</strong> the banner uses <code>role="status"</code> (polite), so it's announced when it shows up mid-session without stealing focus. The host label has no live region, because the banner already announces the change. The status chip shows an icon as well as text, so color isn't the only cue.</li>
+  <li><strong>ui-ux-pro-max</strong> was not run. The change is one banner, one top-bar label and one card on existing screens in the existing theme, which falls under its small-change exception.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body (open this file in a browser). Each mockup is the build target for its screen and state.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Images (AppShell)</td><td>connected</td><td><a href="#mockup-images-connected">mockup-images-connected</a></td><td>AppShell (+ host label), Banner:info</td></tr>
+    <tr><td>Images (AppShell)</td><td>runtime-unreachable (refines the story's <code>mockup-runtime-banner-runtime-unreachable</code>)</td><td><a href="#mockup-images-runtime-unreachable">mockup-images-runtime-unreachable</a></td><td>AppShell (+ host label, runtime banner), StatusChip:warn, Banner:warn</td></tr>
+    <tr><td>Status</td><td>ok (runtime row shows engine and version)</td><td><a href="#mockup-status-ok">mockup-status-ok</a></td><td>CenteredCardLayout, StatusChip:ok</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story sketch: the sidebar shows only the nav items that exist today (Images, Users, Settings). The top bar drops "Trivy DB" and keeps the current user and Log out button. The banner copy adds "dctri checks again every 10 seconds." so it's clear the banner clears on its own.</p>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<pre><code>internal/engine/runtime.go        (new: Kind, Info, Runtime, ErrUnavailable, Client, detection)
+internal/engine/runtime_test.go   (new: fake Docker/Podman API on a unix socket)
+internal/engine/probe.go          (deleted, with probe_test.go)
+internal/config/config.go         (DCTRI_RUNTIME_SOCKET default "" = auto-detect)
+internal/httpapi/server.go        (Deps.Engine is engine.Runtime; GET /api/runtime)
+internal/httpapi/health.go        (runtime kind + runtimeVersion)
+internal/httpapi/runtime.go       (new: runtime handler, writeRuntimeUnavailable)
+cmd/dctri/main.go                 (build engine.Client, log detected runtime, Close on exit)
+</code></pre>
+<ul>
+  <li><strong><code>internal/engine/runtime.go</code></strong>:
+<pre><code>// Kind is the container engine behind the socket.
+type Kind string
+
+const (
+	Docker Kind = "docker"
+	Podman Kind = "podman"
+)
+
+// Info describes the connected engine.
+type Info struct {
+	Kind       Kind
+	Version    string // engine version: Docker "27.3.1", Podman "5.2.0"
+	APIVersion string // negotiated Docker API version, e.g. "1.47"
+	Socket     string // socket path in use
+}
+
+// ErrUnavailable wraps every "can't reach the engine" failure.
+var ErrUnavailable = errors.New("container runtime unavailable")
+
+// Runtime is the engine API the rest of the app uses. Stories 008+ add
+// methods (ListImages, ListContainers, Pull, …) here, and the Podman quirks
+// stay inside Client.
+type Runtime interface {
+	Info(ctx context.Context) (Info, error)
+}
+
+// DefaultCandidates are tried in order when no socket is configured.
+var DefaultCandidates = []string{"/var/run/docker.sock", "/run/podman/podman.sock", "/run/docker.sock"}
+
+// DefaultTimeout bounds one connect/version round trip.
+const DefaultTimeout = 2 * time.Second
+
+// Client implements Runtime over a Docker-compatible unix socket.
+type Client struct {
+	sockets []string // [configured] or DefaultCandidates
+	timeout time.Duration
+
+	mu     sync.Mutex
+	api    *client.Client // nil until connected, and reset to nil after a failure
+	socket string
+
+	statSocket func(path string) error // tests stub this; default checks os.ModeSocket
+}
+
+// New returns a Client. socket == "" means auto-detect.
+func New(socket string) *Client
+
+// Info returns the connected engine. When nothing is connected it tries
+// each socket in order. Any failure drops the connection, so the next
+// call detects again.
+func (c *Client) Info(ctx context.Context) (Info, error)
+
+// Close releases the SDK client.
+func (c *Client) Close() error
+</code></pre>
+  </li>
+  <li><strong>How connecting works:</strong> <code>Info</code> holds <code>c.mu</code> for the whole call, so concurrent health checks never race on reconnecting. The work is cheap and has a deadline.
+    <ol>
+      <li>If <code>c.api != nil</code>: call <code>ServerVersion</code> with a <code>c.timeout</code> deadline. On success, return. On error, close and nil out <code>c.api</code>, then fall through to step 2. If the socket was explicit, return the wrapped error instead.</li>
+      <li>For each path in <code>c.sockets</code>: <code>statSocket</code>. A missing file or a non-socket gets skipped and the reason recorded. Then <code>client.New(client.WithHost("unix://"+path))</code> (API version negotiation is on by default) and <code>ServerVersion</code> with a deadline. The first success becomes <code>c.api</code> and <code>c.socket</code>.</li>
+      <li>If everything fails, return <code>fmt.Errorf("%w: %s", ErrUnavailable, reasons)</code>. With one socket the reason looks like <code>runtime socket not found at /var/run/docker.sock</code>. With several: <code>no runtime socket found (tried /var/run/docker.sock, /run/podman/podman.sock, /run/docker.sock)</code>. A socket that exists but doesn't answer: <code>runtime at /var/run/docker.sock: &lt;sdk error&gt;</code>.</li>
+    </ol>
+  </li>
+  <li><strong><code>detectKind(components) (Kind, version)</code></strong> is a pure function so it's easy to test. If any component name contains "podman" (case-insensitive), it returns <code>Podman</code> with that component's version. Otherwise it returns <code>Docker</code> with the top-level <code>Version</code>. The input is <code>ServerVersionResult.Components</code> (<code>[]system.ComponentVersion</code>, with <code>Name</code> and <code>Version</code>) and <code>ServerVersionResult.Version</code>. If the Podman component has no version, it falls back to <code>Version</code>.</li>
+  <li><strong><code>internal/httpapi/server.go</code></strong>: <code>EngineProber</code> is replaced by <code>Engine engine.Runtime</code> in <code>Deps</code>. A new protected route, <code>protected.HandleFunc("GET /api/runtime", rt.get)</code>, is open to every signed-in user.</li>
+  <li><strong><code>internal/httpapi/runtime.go</code></strong>:
+<pre><code>// RuntimeInfo is the GET /api/runtime 200 body.
+type RuntimeInfo struct {
+	Runtime string `json:"runtime"` // "docker" | "podman"
+	Version string `json:"version"`
+}
+
+// writeRuntimeUnavailable is how every runtime-backed endpoint (stories
+// 008+) reports an engine it can't reach: 503 {"error":"runtime_unavailable"}.
+// The reason is logged, not returned.
+func writeRuntimeUnavailable(w http.ResponseWriter)
+
+// runtimeErr writes 503 for engine.ErrUnavailable and 500 for anything else.
+func runtimeErr(w http.ResponseWriter, logger *slog.Logger, err error)
+</code></pre>
+  </li>
+  <li><strong><code>internal/httpapi/health.go</code></strong>:
+<pre><code>type Health struct {
+	Status         string `json:"status"`         // "ok" | "error"
+	Version        string `json:"version"`        // build version
+	DB             string `json:"db"`             // "ok" | "error"
+	Runtime        string `json:"runtime"`        // "docker" | "podman" | "unavailable"
+	RuntimeVersion string `json:"runtimeVersion"` // "" when unavailable
+}
+</code></pre>
+    It keeps <code>logRuntime</code>: a WARN when the reason changes, an INFO when the runtime comes back, which now includes <code>runtime</code>, <code>version</code> and <code>socket</code>. The HTTP status still depends only on the DB.</li>
+  <li><strong><code>cmd/dctri/main.go</code></strong>: <code>rt := engine.New(cfg.RuntimeSocket); defer rt.Close()</code>. The startup log reads <code>"container runtime connected", "runtime", "docker", "version", "27.3.1", "socket", "/var/run/docker.sock"</code>, or the existing WARN with the reason. Unchanged: the server starts either way.</li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<pre><code>web/src/app/core/runtime/runtime.model.ts             (new: RuntimeInfo, RuntimeState, SETUP_DOCS_URL, RUNTIME_URL)
+web/src/app/core/runtime/runtime-status.service.ts    (new)
+web/src/app/core/runtime/runtime.interceptor.ts       (new)
+web/src/app/app.config.ts                             (withInterceptors([authInterceptor, runtimeInterceptor]))
+web/src/app/app.routes.ts                             (images: data { runtime: true })
+web/src/app/shell/app-shell.ts|html|scss              (host label, runtime banner, check() on init)
+web/src/app/images/images-placeholder-page.ts         (down → muted card)
+web/src/app/core/health/health.model.ts|service.ts    (runtime union, runtimeVersion)
+web/src/app/status/status-page.ts                     (row label "Docker 27.3.1"; import SETUP_DOCS_URL)
+</code></pre>
+<ul>
+  <li><strong><code>runtime.model.ts</code></strong>:
+<pre><code>export const RUNTIME_URL = '/api/runtime';
+export const SETUP_DOCS_URL = 'https://github.com/minhducnguyen189/dctri#container-runtime-socket';
+export const RUNTIME_RETRY_MS = 10_000;
+
+export type RuntimeKind = 'docker' | 'podman';
+export interface RuntimeInfo { runtime: RuntimeKind; version: string; }
+
+export type RuntimeState =
+  | { kind: 'unknown' }
+  | { kind: 'up'; info: RuntimeInfo }
+  | { kind: 'down' };
+
+/** "docker" → "Docker 27.3.1" */
+export function runtimeLabel(info: RuntimeInfo): string;
+</code></pre>
+  </li>
+  <li><strong><code>RuntimeStatusService</code></strong> (<code>providedIn: 'root'</code>):
+<pre><code>readonly state: Signal&lt;RuntimeState&gt;;   // starts { kind: 'unknown' }
+check(): void;      // GET /api/runtime once; 200 → up, 503 runtime_unavailable → down, anything else → unchanged
+markDown(): void;   // called by the interceptor; sets down and starts polling if it isn't already
+</code></pre>
+    Polling: a private <code>down$</code> subject drives <code>switchMap(() =&gt; timer(RUNTIME_RETRY_MS, RUNTIME_RETRY_MS).pipe(exhaustMap(() =&gt; this.fetch()), takeWhile(r =&gt; r !== 'up', true)))</code>. That polls every 10 s, never overlaps requests, and stops after the first 200. Its own <code>/api/runtime</code> requests go through the interceptor. A 503 calls <code>markDown()</code>, which is a no-op while it's already polling (it checks a <code>polling</code> flag). A 401 is left to <code>authInterceptor</code>: the user gets signed out, and polling stops via a <code>takeUntil</code> on <code>AuthService</code>'s signed-out event (or by checking <code>auth.user()</code> before each tick). Network errors and 5xx other than runtime_unavailable leave the state unchanged and keep polling.</li>
+  <li><strong><code>runtimeInterceptor</code></strong>: <code>catchError</code> on <code>/api/*</code> requests. If <code>status === 503 &amp;&amp; error?.error === 'runtime_unavailable'</code>, it calls <code>runtimeStatus.markDown()</code> and rethrows, so the page's own error handling still runs. It doesn't touch <code>/api/health</code>, which never returns that body.</li>
+  <li><strong><code>AppShell</code></strong>: injects <code>RuntimeStatusService</code> and calls <code>check()</code> in the constructor, and again on each <code>NavigationEnd</code> to a runtime page (see Decisions). <code>runtimePage = toSignal(router.events.pipe(filter(NavigationEnd), map(() =&gt; deepestChild(route).snapshot.data['runtime'] === true)))</code>, starting from the current snapshot. The template adds the host label in the top bar and, above <code>&lt;router-outlet&gt;</code>, <code>@if (runtimeDown() &amp;&amp; runtimePage()) { &lt;app-banner tone="warn" role="status" class="runtime-banner"&gt;…&lt;/app-banner&gt; }</code>.</li>
+  <li><strong><code>ImagesPlaceholderPage</code></strong>: <code>down = computed(() =&gt; runtime.state().kind === 'down')</code>. If <code>down</code>, it shows the muted card; otherwise the existing info banner. Focus still moves to the heading.</li>
+  <li><strong><code>HealthService</code></strong>: <code>health.runtime === 'unavailable' ? runtime-unavailable : ok</code>. The <code>HealthCheck</code> kinds don't change. <code>StatusPage.runtimeRow</code> uses <code>runtimeLabel({runtime, version: runtimeVersion})</code> for the ok chip.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Schema:</strong> unchanged. No migration.</li>
+  <li><strong><code>GET /api/health</code></strong> (public): 200 <code>{"status":"ok","version":"0.1.0","db":"ok","runtime":"docker","runtimeVersion":"27.3.1"}</code>. Unavailable gives <code>"runtime":"unavailable","runtimeVersion":""</code> (still 200). A DB failure gives 503 as before.</li>
+  <li><strong><code>GET /api/runtime</code></strong> (session required; also gated by <code>requirePasswordChanged</code>): 200 <code>{"runtime":"podman","version":"5.2.0"}</code>, 503 <code>{"error":"runtime_unavailable"}</code>, 401 without a session.</li>
+  <li><strong>Engine API calls:</strong> only <code>GET /version</code> (through <code>ServerVersion</code>, with API version negotiation on the first request). This works on Docker and on Podman's Docker-compatible service.</li>
+  <li><strong>Mapping:</strong> SDK <code>ServerVersionResult</code> → <code>engine.Info</code> (in <code>engine</code>) → <code>Health</code> / <code>RuntimeInfo</code> JSON (in <code>httpapi</code>) → <code>RuntimeState</code> (in Angular). SDK types never leave <code>internal/engine</code>.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>No socket mounted:</strong> the server starts. The startup WARN lists the paths it tried. Health says <code>unavailable</code>. The UI shows the banner on Images and "Host: Not connected".</li>
+  <li><strong><code>DCTRI_RUNTIME_SOCKET</code> points at a missing path:</strong> unavailable with "runtime socket not found at &lt;path&gt;". There's no fallback to auto-detect, because the admin asked for that path.</li>
+  <li><strong>Path exists but isn't a socket</strong> (for example, Docker created an empty directory because the host socket was missing): skipped with "not a socket", and the next candidate is tried.</li>
+  <li><strong>Permission denied</strong> (SELinux without <code>label=disable</code>, or rootless socket ownership): the SDK dial fails with EACCES. The reason is logged ("permission denied") and the UI shows the same banner. The README troubleshooting entry already covers SELinux.</li>
+  <li><strong>Engine hangs</strong> (socket accepts, daemon stuck): the 2 s deadline turns it into unavailable. A health request holds the mutex for at most about 2 s per candidate, about 6 s worst case with three candidates. The container healthcheck timeout is 5 s. Both compose files mount the socket at <code>/var/run/docker.sock</code>, the first candidate, so a working setup answers on the first try. Only a socket that exists but hangs, with all three candidates tried, can come near that limit. Missing paths fail at <code>stat</code> straight away. This is acceptable: health keeps answering 200, only slower, and only while the engine is broken.</li>
+  <li><strong>Engine restarts</strong> (<code>systemctl restart docker</code>): the next call fails, the connection is dropped, and the call after that reconnects. In the browser the banner appears on the next runtime call and clears within 10 s of the engine coming back.</li>
+  <li><strong>Docker and Podman sockets both mounted:</strong> auto-detect picks the first candidate that answers (<code>/var/run/docker.sock</code> first). Set <code>DCTRI_RUNTIME_SOCKET</code> to pick the other.</li>
+  <li><strong>Old engine API version:</strong> negotiation picks the highest version both sides support. Info only needs <code>/version</code>, which every version has.</li>
+  <li><strong>Session expires while polling:</strong> <code>authInterceptor</code> redirects to <code>/login</code>, and polling stops when the user is signed out.</li>
+  <li><strong>Network drop between the browser and dctri</strong> (not the runtime): <code>check()</code> or a poll gets status 0. The state doesn't change, so the runtime banner doesn't falsely appear. Story 001's status page covers the case where the server itself is unreachable.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<h3>Go</h3>
+<ul>
+  <li><code>internal/engine/runtime_test.go</code>. A helper starts an <code>httptest.Server</code> on a <code>net.Listen("unix", …)</code> in a short temp dir (<code>os.MkdirTemp("", "dctri")</code>, because of the 108-byte socket path limit). It serves <code>/_ping</code> and <code>/v*/version</code> and <code>/version</code> with canned JSON.
+    <ul>
+      <li><code>TestInfo_Docker</code>: Docker JSON (<code>Components: [{Name:"Engine",Version:"27.3.1"}]</code>) gives <code>Kind=docker</code>, <code>Version=27.3.1</code>, and the socket path.</li>
+      <li><code>TestInfo_Podman</code>: Podman JSON (<code>Components: [{Name:"Podman Engine",Version:"5.2.0"}]</code>, top-level <code>Version</code> <code>"5.2.0"</code>, <code>ApiVersion</code> <code>"1.41"</code>) gives <code>Kind=podman</code>, <code>Version=5.2.0</code>.</li>
+      <li><code>TestInfo_ExplicitSocketNoFallback</code>: <code>New(missingPath)</code> errors with <code>ErrUnavailable</code> even when a candidate would answer.</li>
+      <li><code>TestInfo_AutoDetectOrder</code>: with candidates set to <code>[missing, notASocketDir, live]</code> it picks <code>live</code>, and the error-path variant lists every path tried.</li>
+      <li><code>TestInfo_Reconnects</code>: connect, stop the server (Info errors), start a new server on the same path (Info succeeds) without a new <code>Client</code>.</li>
+      <li><code>TestInfo_Timeout</code>: a handler that sleeps longer than the timeout gives <code>ErrUnavailable</code> within about the timeout.</li>
+      <li><code>TestDetectKind</code>: table test with Docker, Podman, Podman with lowercase name, and empty components (Docker).</li>
+    </ul>
+  </li>
+  <li><code>internal/httpapi/server_test.go</code> (health): a fake <code>Runtime</code> gives <code>runtime:"docker"</code> plus <code>runtimeVersion</code>; podman; unavailable gives <code>"unavailable"</code> and <code>""</code> with 200; a DB error still gives 503 with the runtime fields present.</li>
+  <li><code>internal/httpapi/runtime_test.go</code>: 200 body; <code>ErrUnavailable</code> gives 503 <code>{"error":"runtime_unavailable"}</code>; another error gives 500; no session gives 401; must-change-password gives 403.</li>
+  <li><code>internal/config/config_test.go</code>: unset means <code>RuntimeSocket == ""</code>; set keeps the value trimmed.</li>
+  <li><code>cmd/dctri/main_test.go</code>: update anything that built a <code>SocketProber</code>.</li>
+</ul>
+<h3>Angular</h3>
+<ul>
+  <li><code>runtime-status.service.spec.ts</code> (<code>HttpTestingController</code> plus <code>fakeAsync</code>): <code>check</code> 200 gives up; <code>check</code> 503 gives down and starts polling; a poll after 10 s that returns 200 gives up and no further requests; <code>markDown</code> twice gives a single poll loop; status 0 or 500 leaves the state unchanged; polling stops on sign-out.</li>
+  <li><code>runtime.interceptor.spec.ts</code>: 503 runtime_unavailable calls <code>markDown</code> and the error still reaches the caller; a 503 with another body does nothing; <code>/api/health</code> is ignored.</li>
+  <li><code>app-shell.spec.ts</code>: down plus the Images route shows the banner with the Setup docs link; down plus the Users route shows no banner; up shows "Host: Docker 27.3.1"; down shows the "Not connected" chip; unknown shows an empty label.</li>
+  <li><code>images-placeholder-page.spec.ts</code>: down shows "Image list unavailable until the runtime is reachable."; up shows the existing info banner.</li>
+  <li><code>health.service.spec.ts</code> and <code>status-page.spec.ts</code>: update fixtures to <code>runtime:'docker'</code> and <code>'unavailable'</code>; the runtime row reads "Docker 27.3.1" and "Podman 5.2.0".</li>
+  <li><code>app.routes.spec.ts</code>: the <code>images</code> route has <code>data.runtime === true</code>.</li>
+</ul>
+<h3>End to end and manual</h3>
+<ul>
+  <li><code>scripts/smoke.sh docker</code> checks <code>runtime == docker</code> and a non-empty <code>runtimeVersion</code>. <code>smoke.sh podman</code> checks <code>runtime == podman</code>. <code>--no-socket</code> checks <code>runtime == unavailable</code>.</li>
+  <li>Manual: run with the socket, then <code>sudo systemctl stop docker.socket docker</code> (or <code>podman.socket</code>) and reload Images. The banner appears and the top bar says "Not connected". Start it again: within 10 s the banner goes away and the top bar shows the version, all without restarting dctri.</li>
+  <li>Manual: set <code>DCTRI_RUNTIME_SOCKET=/run/podman/podman.sock</code> with the Podman socket mounted there (not at <code>/var/run/docker.sock</code>). Health reports podman and the startup log shows that socket.</li>
+</ul>
+
+<h2>Docs</h2>
+<ul>
+  <li>README "Container runtime socket": dctri finds the socket by checking <code>/var/run/docker.sock</code>, <code>/run/podman/podman.sock</code> and <code>/run/docker.sock</code> in that order. <code>DCTRI_RUNTIME_SOCKET</code> overrides this.</li>
+  <li>README Configuration table: <code>DCTRI_RUNTIME_SOCKET</code> default changes to "auto-detect".</li>
+  <li>README Health: the new example body and the meaning of the <code>runtime</code> and <code>runtimeVersion</code> values. Troubleshooting: the banner on Images and how it clears itself.</li>
+</ul>
+
+<h2>Implementation evidence</h2>
+<p>Screenshots of the running app (light mode, 1280 px unless noted), compared side by side with the mockups below:</p>
+<table>
+  <thead><tr><th>Mockup</th><th>Screenshot</th><th>Differences</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#mockup-images-connected">mockup-images-connected</a></td><td><a href="ui/story-007/impl-images-connected.jpg">ui/story-007/impl-images-connected.jpg</a> (Podman 5.7.0)</td><td>None</td></tr>
+    <tr><td><a href="#mockup-images-runtime-unreachable">mockup-images-runtime-unreachable</a></td><td><a href="ui/story-007/impl-images-runtime-unreachable.jpg">ui/story-007/impl-images-runtime-unreachable.jpg</a>, <a href="ui/story-007/impl-images-runtime-unreachable-dark.jpg">dark</a></td><td>None</td></tr>
+    <tr><td><a href="#mockup-status-ok">mockup-status-ok</a></td><td><a href="ui/story-007/impl-status-ok.jpg">ui/story-007/impl-status-ok.jpg</a></td><td>None</td></tr>
+  </tbody>
+</table>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Listing images or containers, pulling, and lifecycle actions (stories 008, 009, 019, 020). This story only adds <code>Info</code> to the interface.</li>
+  <li>Remote or TCP engines, more than one host, and contexts (epic 002 out of scope).</li>
+  <li>Trivy DB date in the top bar (story 010).</li>
+  <li>Push updates (SSE/WebSocket) for runtime state. Polling only while down is enough.</li>
+  <li>A setting in the UI to change the socket path. The environment variable only.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☑ Add <code>github.com/moby/moby/client</code>. Add <code>internal/engine/runtime.go</code> (Kind, Info, Runtime, ErrUnavailable, Client, detectKind) with <code>runtime_test.go</code> against a fake unix-socket API. Keep <code>probe.go</code> for now.</li>
+  <li>☑ Config: <code>DCTRI_RUNTIME_SOCKET</code> default <code>""</code> plus tests. Switch <code>httpapi.Deps.Engine</code> to <code>engine.Runtime</code>; health reports kind and <code>runtimeVersion</code>; update the server tests and fakes. Wire <code>engine.New</code> in <code>main.go</code> with the startup log. Delete <code>probe.go</code> and <code>probe_test.go</code>.</li>
+  <li>☑ <code>GET /api/runtime</code> plus <code>writeRuntimeUnavailable</code> and <code>runtimeErr</code>, with handler tests.</li>
+  <li>☑ Frontend health contract: update <code>health.model.ts</code>, <code>HealthService</code> and the status-page runtime row ("Docker 27.3.1"); move <code>SETUP_DOCS_URL</code> to <code>core/runtime/runtime.model.ts</code>; update specs.</li>
+  <li>☑ <code>RuntimeStatusService</code> and <code>runtimeInterceptor</code> with specs; register the interceptor in <code>app.config.ts</code>.</li>
+  <li>☑ <code>AppShell</code> host label and runtime banner, <code>data: { runtime: true }</code> on <code>images</code>, the placeholder's down card, with specs.</li>
+  <li>☑ <code>smoke.sh</code> runtime checks, README updates, and a manual stop/start check on Docker and Podman. Screenshots go in <code>docs/designs/ui/story-007/</code>.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-images-connected" data-screen="images" data-state="connected" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images (AppShell) — connected</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host" data-component="new:AppShell host label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="ImagesPlaceholderPage"><h3>Images</h3><div class="banner info" data-component="Banner:info">The image list arrives in the next update.</div></div></div></div>
+  </div>
+  <p class="note">The host label sits at the left of the top bar. On Podman it reads "Host: Podman 5.2.0". While the first check is in flight (<code>unknown</code>) the label is empty.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-runtime-unreachable" data-screen="images" data-state="runtime-unreachable" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images (AppShell) — runtime-unreachable</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host" data-component="new:AppShell host label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <span class="chip warn" data-component="StatusChip:warn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>Not connected</span></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content"><div class="banner runtime" role="status" data-component="Banner:warn"><strong>Container runtime not reachable.</strong> Mount the Docker or Podman socket into the dctri container. dctri checks again every 10 seconds. <a class="lnk" href="https://github.com/minhducnguyen189/dctri#container-runtime-socket">Setup docs</a></div><div data-component="ImagesPlaceholderPage"><h3>Images</h3><div class="card unavail">Image list unavailable until the runtime is reachable.</div></div></div></div></div>
+  </div>
+  <p class="note">The banner belongs to <code>AppShell</code> (above the outlet) and shows only on routes with <code>data.runtime</code>. On Users and Settings the host chip still says "Not connected" but there's no banner. The banner and chip clear on their own within 10 s of the runtime coming back.</p>
+</figure>
+
+<figure class="mockup" id="mockup-status-ok" data-screen="status" data-state="ok" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Status — ok (runtime row shows engine and version)</figcaption>
+  <div class="frame frame-desktop">
+<div class="center" data-component="CenteredCardLayout"><div class="card status-card">
+  <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+  <h3>dctri is running</h3>
+  <p class="muted">Everything is connected.</p>
+  <ul class="srows" role="status" aria-atomic="true">
+    <li class="srow"><span>Server</span><span class="chip ok" data-component="StatusChip:ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>OK</span></li>
+    <li class="srow"><span>Database</span><span class="chip ok" data-component="StatusChip:ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>OK</span></li>
+    <li class="srow"><span>Container runtime</span><span class="chip ok" data-component="StatusChip:ok"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Docker 27.3.1</span></li>
+  </ul>
+  <div class="foot"><span>Version 0.1.0</span><span>/api/health</span></div>
+</div></div>
+  </div>
+  <p class="note">Only the runtime chip label changes (it was "Connected"). On Podman: "Podman 5.2.0". The runtime-unavailable state is unchanged from story 001.</p>
+</figure>
+</section>
+</body>
+</html>

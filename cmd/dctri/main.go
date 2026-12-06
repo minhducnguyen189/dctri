@@ -83,11 +83,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	schema, _ := db.CurrentVersion(ctx, conn)
 	logger.Info("database ready", "path", cfg.DBPath(), "schema_version", schema)
 
-	prober := engine.NewSocketProber(cfg.RuntimeSocket)
-	if status, err := prober.Probe(ctx); err != nil {
-		logger.Warn("container runtime unavailable; the UI still works", "socket", cfg.RuntimeSocket, "reason", err.Error())
+	rt := engine.New(cfg.RuntimeSocket)
+	defer rt.Close()
+	if info, err := rt.Info(ctx); err != nil {
+		logger.Warn("container runtime unavailable; the UI still works", "socket", socketSetting(cfg.RuntimeSocket), "reason", err.Error())
 	} else {
-		logger.Info("container runtime "+string(status), "socket", cfg.RuntimeSocket)
+		logger.Info("container runtime connected", "runtime", info.Kind, "version", info.Version, "api_version", info.APIVersion, "socket", info.Socket)
 	}
 
 	sessions := &auth.SessionStore{DB: conn}
@@ -97,7 +98,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.NewServer(httpapi.Deps{
-			DB: conn, Engine: prober, Version: version.Version,
+			DB: conn, Engine: rt, Version: version.Version,
 			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter,
 			CookieSecure: cfg.CookieSecure,
 			SPA:          web.Handler(web.Dist), Logger: logger,
@@ -121,6 +122,14 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+// socketSetting describes DCTRI_RUNTIME_SOCKET for logs.
+func socketSetting(path string) string {
+	if path == "" {
+		return "auto-detect"
+	}
+	return path
 }
 
 type expiredSessionDeleter interface {

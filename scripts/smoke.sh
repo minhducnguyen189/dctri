@@ -6,12 +6,13 @@
 #   DCTRI_IMAGE  image to test (default: localhost/dctri:dev, build it with `make image VERSION=dev`)
 #   SMOKE_PORT   host port (default 18080)
 #
-# Default mode: compose up → healthy → UI + /api/health (runtime available) →
-#   first-run setup (201 + cookie, then 409) → session, logout, login (401 then 200) →
+# Default mode: compose up → healthy → UI + /api/health (runtime matches the engine) →
+#   first-run setup (201 + cookie, then 409) → /api/runtime (200, engine + version) → session, logout, login (401 then 200) →
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
 #   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
-# --no-socket: plain run without the socket mount → healthy, runtime unavailable.
+# --no-socket: plain run without the socket mount → healthy, runtime unavailable,
+#   /api/runtime 503 runtime_unavailable once signed in.
 # Everything runs under the compose project "dctri-smoke" and is removed at the end.
 set -euo pipefail
 
@@ -86,8 +87,13 @@ if [[ $MODE == --no-socket ]]; then
   wait_healthy "${PROJECT}-nosock"
   curl -fsS "$BASE/" | grep -q '<app-root' || fail "UI not served"
   [[ $(health_field runtime) == unavailable ]] || fail "runtime should be unavailable"
+  [[ -z $(health_field runtimeVersion) ]] || fail "runtimeVersion should be empty"
   [[ $(health_field db) == ok ]] || fail "db should be ok"
-  echo "PASS: no socket → healthy, UI served, runtime: unavailable"
+  NOSOCK_BODY='{"username":"smoke-admin","password":"smoke test password","passwordConfirm":"smoke test password"}'
+  curl -fsS -o /dev/null -c "$JAR" -H 'Content-Type: application/json' -d "$NOSOCK_BODY" "$BASE/api/setup" || fail "setup failed"
+  RT=$(curl -sS -b "$JAR" -w ' %{http_code}' "$BASE/api/runtime")
+  [[ $RT == *'"error":"runtime_unavailable"'*' 503' ]] || fail "/api/runtime should be 503 runtime_unavailable: $RT"
+  echo "PASS: no socket → healthy, UI served, runtime: unavailable, /api/runtime 503"
   exit 0
 fi
 
@@ -100,7 +106,8 @@ step "UI and health"
 curl -fsS "$BASE/" | grep -q '<app-root' || fail "UI not served at $BASE/"
 curl -fsS "$BASE/some/deep/link" | grep -q '<app-root' || fail "SPA fallback missing"
 [[ $(health_field db) == ok ]] || fail "db not ok"
-[[ $(health_field runtime) == available ]] || fail "runtime not available (is the socket mounted?)"
+[[ $(health_field runtime) == "$ENGINE" ]] || fail "runtime is $(health_field runtime), want $ENGINE (is the socket mounted?)"
+[[ -n $(health_field runtimeVersion) ]] || fail "runtimeVersion is empty"
 echo "health: $(curl -fsS "$BASE/api/health")"
 
 step "first-run setup"
@@ -114,6 +121,11 @@ grep -qi '^set-cookie: dctri_session=.*HttpOnly' <<<"$HEADERS" || fail "no HttpO
 CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$SETUP_BODY" "$BASE/api/setup")
 [[ $CODE == 409 ]] || fail "second POST /api/setup returned $CODE, want 409"
 echo "setup: 201 + session cookie, then required:false and 409"
+
+step "runtime info"
+RT=$(curl -fsS -b "$JAR" "$BASE/api/runtime") || fail "GET /api/runtime failed"
+[[ $RT == *"\"runtime\":\"$ENGINE\""* ]] || fail "/api/runtime = $RT, want runtime $ENGINE"
+echo "runtime: $RT"
 
 step "login and logout"
 api_code() { # <method> <path> [json body]; uses and updates the cookie jar
@@ -185,4 +197,4 @@ AFTER=$(installed_at)
   || fail "trivy cache volume missing"
 
 echo
-echo "PASS: $ENGINE compose → healthy, UI served, runtime available, setup 201/409, login/logout, trivy ${TRIVY_VERSION}, data persisted ($BEFORE)"
+echo "PASS: $ENGINE compose → healthy, UI served, runtime $(health_field runtime) $(health_field runtimeVersion), setup 201/409, login/logout, trivy ${TRIVY_VERSION}, data persisted ($BEFORE)"

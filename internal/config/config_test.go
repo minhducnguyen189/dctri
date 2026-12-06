@@ -17,7 +17,7 @@ func TestLoad_Defaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Addr != ":8080" || cfg.DataDir != "/data" || cfg.TrivyCacheDir != "/cache/trivy" ||
-		cfg.RuntimeSocket != "/var/run/docker.sock" || cfg.LogLevel != slog.LevelInfo || cfg.CookieSecure != auth.SecureAuto {
+		cfg.RuntimeSocket != "" || cfg.LogLevel != slog.LevelInfo || cfg.CookieSecure != auth.SecureAuto {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 	if got := cfg.DBPath(); got != "/data/dctri.db" {

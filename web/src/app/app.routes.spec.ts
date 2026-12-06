@@ -70,3 +70,20 @@ describe('app routes: settings', () => {
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fsettings%2Fpassword');
   });
 });
+
+describe('app routes: runtime pages (story 007)', () => {
+  const dataOf = (path: string) =>
+    routes
+      .flatMap((r) => r.children ?? [])
+      .flatMap((r) => (r.children ? r.children : [r]))
+      .find((r) => r.path === path)?.data;
+
+  it('flags Images as a runtime page', () => {
+    expect(dataOf('images')).toEqual({ runtime: true });
+  });
+
+  it('does not flag Users or Settings', () => {
+    expect(dataOf('users')?.['runtime']).toBeUndefined();
+    expect(dataOf('settings')?.['runtime']).toBeUndefined();
+  });
+});

@@ -15,7 +15,6 @@ import (
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/db"
-	"github.com/minhducnguyen189/dctri/internal/engine"
 )
 
 const validBody = `{"username":"admin","password":"twelve chars","passwordConfirm":"twelve chars"}`
@@ -32,7 +31,7 @@ func newSetupServer(t *testing.T) (http.Handler, *sql.DB) {
 		t.Fatal(err)
 	}
 	h := NewServer(Deps{
-		DB: conn, Engine: fakeProber{status: engine.Available}, Version: "test",
+		DB: conn, Engine: fakeRuntime{info: dockerInfo}, Version: "test",
 		Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn}, Limiter: &auth.LoginLimiter{DB: conn},
 		CookieSecure: auth.SecureAuto,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),

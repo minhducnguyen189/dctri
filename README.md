@@ -42,7 +42,7 @@ Behind a reverse proxy, keep the original `Host` header (the default for nginx `
 
 ## Container runtime socket
 
-dctri talks to the Docker-compatible API through a unix socket mounted at `/var/run/docker.sock` inside the container. Pick the setup that matches your host:
+dctri talks to the Docker-compatible API through a unix socket. Both compose files mount it at `/var/run/docker.sock` inside the container. dctri finds the socket by trying `/var/run/docker.sock`, `/run/podman/podman.sock` and `/run/docker.sock` in that order, and tells Docker from Podman on its own. To use another path, set `DCTRI_RUNTIME_SOCKET` and dctri tries only that one. Pick the setup that matches your host:
 
 | Host | Socket on the host | What to do |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ dctri talks to the Docker-compatible API through a unix socket mounted at `/var/
 
 The container runs as root so it can read the socket. With rootless Podman, container root is your own user, so it gets no more access than you have.
 
-Without a socket the app still starts: the UI loads, `/api/health` reports `"runtime":"unavailable"`, and the status page explains what to mount.
+Without a socket the app still starts: the UI loads, `/api/health` reports `"runtime":"unavailable"`, and the Images page shows a "Container runtime not reachable" banner with a link to this section. If the runtime stops while dctri is running (for example `systemctl restart docker`), the banner appears on the next request and goes away within 10 seconds of the runtime coming back. No restart is needed.
 
 ## Configuration
 
@@ -61,7 +61,7 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | `DCTRI_ADDR` | `:8080` | Listen address inside the container. |
 | `DCTRI_DATA_DIR` | `/data` | SQLite database directory (`dctri.db`). Volume `dctri-data`. |
 | `TRIVY_CACHE_DIR` | `/cache/trivy` | Trivy vulnerability DB and cache. Volume `dctri-trivy-cache`. |
-| `DCTRI_RUNTIME_SOCKET` | `/var/run/docker.sock` | Runtime API socket path inside the container. |
+| `DCTRI_RUNTIME_SOCKET` | auto-detect | Runtime API socket path inside the container. Unset: the first of `/var/run/docker.sock`, `/run/podman/podman.sock`, `/run/docker.sock` that answers. |
 | `DCTRI_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stdout. |
 | `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
 
@@ -74,10 +74,10 @@ Data lives in the named volumes `dctri-data` and `dctri-trivy-cache`, so `docker
 `GET /api/health` is public and returns:
 
 ```json
-{"status":"ok","version":"0.1.0","db":"ok","runtime":"available"}
+{"status":"ok","version":"0.1.0","db":"ok","runtime":"docker","runtimeVersion":"27.3.1"}
 ```
 
-It answers 200 while the database works (even if the runtime is unavailable) and 503 with `"db":"error"` otherwise. The container healthcheck runs `dctri healthcheck`, which calls this endpoint.
+`runtime` is `docker`, `podman` or `unavailable`. `runtimeVersion` is the engine version (the Podman release on Podman), or empty when unavailable. It answers 200 while the database works (even if the runtime is unavailable) and 503 with `"db":"error"` otherwise. The container healthcheck runs `dctri healthcheck`, which calls this endpoint.
 
 ## Users
 
@@ -89,7 +89,7 @@ Every account except the admin has full access to the rest of the app. Only user
 
 ## Troubleshooting
 
-- **Status page says "Container runtime not reachable"**: the socket is not mounted, or the path is wrong. Check the table above. On SELinux hosts (Fedora, RHEL) keep `security_opt: [label=disable]` from `compose.podman.yaml`; without it access is denied.
+- **"Container runtime not reachable" (Images page or status page)**: the socket is not mounted, or the path is wrong. The container log says which paths were tried and why each failed. Check the table above. On SELinux hosts (Fedora, RHEL) keep `security_opt: [label=disable]` from `compose.podman.yaml`; without it access is denied.
 - **"Database problem" or the container keeps restarting**: check `docker compose logs dctri` (or `podman compose -f compose.podman.yaml logs dctri`). The `dctri-data` volume must be writable and the disk not full.
 - **Signed out right after setup or sign-in, behind a reverse proxy**: with `DCTRI_COOKIE_SECURE=true` over plain HTTP the browser drops the cookie. Use `auto` (the default) and have the proxy send `X-Forwarded-Proto: https`.
 - **"Too many failed attempts"**: wait the minutes shown; the lock is per username and lifts by itself. Restarting the container does not lift it. Wrong current passwords on **Choose a new password** count towards the same lock.

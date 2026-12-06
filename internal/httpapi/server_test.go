@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,14 +16,21 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/engine"
 )
 
-type fakeProber struct {
-	status engine.Status
-	err    error
+type fakeRuntime struct {
+	info engine.Info
+	err  error
 }
 
-func (f fakeProber) Probe(context.Context) (engine.Status, error) { return f.status, f.err }
+func (f fakeRuntime) Info(context.Context) (engine.Info, error) { return f.info, f.err }
 
-func newTestServer(t *testing.T, p EngineProber, closeDB bool) http.Handler {
+var (
+	dockerInfo  = engine.Info{Kind: engine.Docker, Version: "27.3.1", APIVersion: "1.47", Socket: "/var/run/docker.sock"}
+	podmanInfo  = engine.Info{Kind: engine.Podman, Version: "5.2.0", APIVersion: "1.41", Socket: "/run/podman/podman.sock"}
+	noRuntime   = fakeRuntime{err: fmt.Errorf("%w: runtime socket not found at /var/run/docker.sock", engine.ErrUnavailable)}
+	dockerReady = fakeRuntime{info: dockerInfo}
+)
+
+func newTestServer(t *testing.T, p engine.Runtime, closeDB bool) http.Handler {
 	t.Helper()
 	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "dctri.db"))
 	if err != nil {
@@ -54,33 +61,54 @@ func getHealth(t *testing.T, h http.Handler) (*httptest.ResponseRecorder, Health
 }
 
 func TestHealth_RuntimeUnavailableStill200(t *testing.T) {
-	h := newTestServer(t, fakeProber{engine.Unavailable, errors.New("runtime socket not found")}, false)
+	h := newTestServer(t, noRuntime, false)
 	rec, body := getHealth(t, h)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d", rec.Code)
 	}
-	want := Health{Status: "ok", Version: "1.2.3", DB: "ok", Runtime: "unavailable"}
+	want := Health{Status: "ok", Version: "1.2.3", DB: "ok", Runtime: "unavailable", RuntimeVersion: ""}
 	if body != want {
 		t.Fatalf("body = %+v, want %+v", body, want)
 	}
 }
 
-func TestHealth_RuntimeAvailable(t *testing.T) {
-	rec, body := getHealth(t, newTestServer(t, fakeProber{status: engine.Available}, false))
-	if rec.Code != http.StatusOK || body.Runtime != "available" || body.DB != "ok" {
+func TestHealth_RuntimeDocker(t *testing.T) {
+	rec, body := getHealth(t, newTestServer(t, dockerReady, false))
+	want := Health{Status: "ok", Version: "1.2.3", DB: "ok", Runtime: "docker", RuntimeVersion: "27.3.1"}
+	if rec.Code != http.StatusOK || body != want {
+		t.Fatalf("code=%d body=%+v, want %+v", rec.Code, body, want)
+	}
+}
+
+func TestHealth_RuntimePodman(t *testing.T) {
+	rec, body := getHealth(t, newTestServer(t, fakeRuntime{info: podmanInfo}, false))
+	if rec.Code != http.StatusOK || body.Runtime != "podman" || body.RuntimeVersion != "5.2.0" {
 		t.Fatalf("code=%d body=%+v", rec.Code, body)
 	}
 }
 
+func TestHealth_RuntimeFieldsInJSON(t *testing.T) {
+	h := newTestServer(t, noRuntime, false)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	var raw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := raw["runtimeVersion"]; !ok || v != "" {
+		t.Errorf("runtimeVersion = %v (present %v), want \"\"", v, ok)
+	}
+}
+
 func TestHealth_DBErrorReturns503(t *testing.T) {
-	rec, body := getHealth(t, newTestServer(t, fakeProber{status: engine.Available}, true))
-	if rec.Code != http.StatusServiceUnavailable || body.Status != "error" || body.DB != "error" {
+	rec, body := getHealth(t, newTestServer(t, dockerReady, true))
+	if rec.Code != http.StatusServiceUnavailable || body.Status != "error" || body.DB != "error" || body.Runtime != "docker" {
 		t.Fatalf("code=%d body=%+v", rec.Code, body)
 	}
 }
 
 func TestHealth_NoStoreHeader(t *testing.T) {
-	rec, _ := getHealth(t, newTestServer(t, fakeProber{status: engine.Available}, false))
+	rec, _ := getHealth(t, newTestServer(t, dockerReady, false))
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q", got)
 	}
@@ -90,7 +118,7 @@ func TestHealth_NoStoreHeader(t *testing.T) {
 }
 
 func TestNonAPIPathGoesToSPA(t *testing.T) {
-	h := newTestServer(t, fakeProber{status: engine.Available}, false)
+	h := newTestServer(t, dockerReady, false)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/setup", nil))
 	if rec.Body.String() != "spa" {
