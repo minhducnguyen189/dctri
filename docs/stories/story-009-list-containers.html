@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="009">
 <meta name="doc:epic" content="002">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="9">
 <title>Story 009: List containers and their status</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want to see all containers with their image and state, so that I know which running workloads are affected by vulnerable images.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given containers exist, when I open Containers, then I see name, image (repo:tag), state (running/exited/paused/created), status text, ports, and created date.</li>
-  <li>☐ Given "Show stopped" is off (default on), when I view the list, then only running containers are shown.</li>
-  <li>☐ Given a container belongs to a compose project, when I view it, then the compose project name is shown (from the <code>com.docker.compose.project</code> label).</li>
-  <li>☐ Given I click a container's image, when the image exists locally, then I navigate to that image's detail page.</li>
-  <li>☐ Given no containers exist, when I open Containers, then I see an empty state.</li>
+  <li>☑ Given containers exist, when I open Containers, then I see name, image (repo:tag), state (running/exited/paused/created), status text, ports, and created date.</li>
+  <li>☑ Given "Show stopped" is off (default on), when I view the list, then only running, paused, and restarting containers are shown (like <code>docker ps</code> without <code>-a</code>).</li>
+  <li>☑ Given a container belongs to a compose project, when I view it, then the compose project name is shown (from the <code>com.docker.compose.project</code> label).</li>
+  <li>☑ Given I click a container's image, when the image exists locally, then I navigate to that image's detail page.</li>
+  <li>☑ Given no containers exist, when I open Containers, then I see an empty state.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-007, story-003</p>

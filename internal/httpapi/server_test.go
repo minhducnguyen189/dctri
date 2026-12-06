@@ -21,6 +21,12 @@ type fakeRuntime struct {
 	err     error
 	images  []engine.Image
 	listErr error // ListImages error; falls back to err
+
+	containers []engine.Container
+	ctrErr     error // ListContainers error; falls back to err
+	detail     engine.ImageDetail
+	detailErr  error   // ImageDetail error; falls back to err
+	detailID   *string // when set, records the id ImageDetail was called with
 }
 
 func (f fakeRuntime) Info(context.Context) (engine.Info, error) { return f.info, f.err }
@@ -33,6 +39,29 @@ func (f fakeRuntime) ListImages(context.Context) ([]engine.Image, error) {
 		return nil, f.err
 	}
 	return f.images, nil
+}
+
+func (f fakeRuntime) ListContainers(context.Context) ([]engine.Container, error) {
+	if f.ctrErr != nil {
+		return nil, f.ctrErr
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.containers, nil
+}
+
+func (f fakeRuntime) ImageDetail(_ context.Context, id string) (engine.ImageDetail, error) {
+	if f.detailID != nil {
+		*f.detailID = id
+	}
+	if f.detailErr != nil {
+		return engine.ImageDetail{}, f.detailErr
+	}
+	if f.err != nil {
+		return engine.ImageDetail{}, f.err
+	}
+	return f.detail, nil
 }
 
 var (

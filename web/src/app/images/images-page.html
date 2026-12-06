@@ -191,10 +191,22 @@
               @for (r of visibleRows(); track r.key) {
                 <tr [class.untagged]="r.untagged">
                   @if (r.untagged) {
-                    <td class="repo"><span class="none">&lt;none&gt;</span></td>
+                    <td class="repo">
+                      <a
+                        [routerLink]="['/images', imageRouteId(r.id)]"
+                        [attr.aria-label]="'Open untagged image ' + r.shortId"
+                        ><span class="none">&lt;none&gt;</span></a
+                      >
+                    </td>
                     <td><span class="none">&lt;none&gt;</span></td>
                   } @else {
-                    <td class="repo" [title]="r.repository">{{ r.repository }}</td>
+                    <td class="repo" [title]="r.repository">
+                      <a
+                        [routerLink]="['/images', imageRouteId(r.id)]"
+                        [attr.aria-label]="'Open image ' + r.repository + ':' + r.tag"
+                        >{{ r.repository }}</a
+                      >
+                    </td>
                     <td class="tag" [title]="r.tag">{{ r.tag }}</td>
                   }
                   <td>

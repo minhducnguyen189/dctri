@@ -271,6 +271,19 @@ tbody tr:last-child td {
 
 .repo {
   font-weight: 700;
+
+  // Each row opens its image's detail page (/images/:id).
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
 }
 
 .date {

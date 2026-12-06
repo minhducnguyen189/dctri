@@ -91,6 +91,11 @@ describe('app routes: runtime pages (story 007)', () => {
     expect(images?.component).toBe(ImagesPage);
   });
 
+  it('flags Containers and the image detail page as runtime pages (story 009)', () => {
+    expect(dataOf('containers')).toEqual({ runtime: true });
+    expect(dataOf('images/:id')).toEqual({ runtime: true });
+  });
+
   it('does not flag Users or Settings', () => {
     expect(dataOf('users')?.['runtime']).toBeUndefined();
     expect(dataOf('settings')?.['runtime']).toBeUndefined();

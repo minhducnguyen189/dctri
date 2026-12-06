@@ -39,10 +39,14 @@ type Info struct {
 var ErrUnavailable = errors.New("container runtime unavailable")
 
 // Runtime is the engine API the rest of the app uses. Later stories add
-// methods (list containers, pull, …) here.
+// methods (pull, …) here.
 type Runtime interface {
 	Info(ctx context.Context) (Info, error)
 	ListImages(ctx context.Context) ([]Image, error)
+	ListContainers(ctx context.Context) ([]Container, error)
+	// ImageDetail takes the 64-character hex ID (no "sha256:") and returns
+	// ErrImageNotFound when the engine has no such image.
+	ImageDetail(ctx context.Context, id string) (ImageDetail, error)
 }
 
 // DefaultCandidates are tried in order when no socket is configured.
