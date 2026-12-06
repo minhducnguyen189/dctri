@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="3">
+<meta name="doc:story" content="003">
+<meta name="doc:status" content="implemented">
+<title>Design: Log in and log out (issue #3)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss 1:1; --nav* are new tokens (see UI / UX). --frame is mockup-only. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  /* CenteredCardLayout (existing) */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:600px;padding:20px}
+  #mockups .card{width:100%;max-width:440px;padding:26px 28px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .link{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+  /* FormField (existing) */
+  #mockups form{margin-top:16px}
+  #mockups .field{margin-bottom:14px}
+  #mockups .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .control{display:flex;align-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink)}
+  #mockups .control .val{flex:1;padding:0 12px;font-size:14px}
+  #mockups .control.focus{outline:3px solid var(--ink);outline-offset:2px}
+  #mockups .control.err{border:2px solid var(--red)}
+  #mockups .control.off{opacity:.6}
+  #mockups .reveal{align-self:stretch;display:flex;align-items:center;min-width:56px;justify-content:center;padding:0 12px;border-left:1.5px dashed var(--line);font-size:12.5px;font-weight:800;color:var(--muted)}
+  #mockups .errtext{display:flex;gap:5px;align-items:center;color:var(--red-t);font-size:12.5px;font-weight:800;margin-top:4px}
+  #mockups .errtext svg{flex:none}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;margin:0;padding:0 14px;background:var(--card);color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.text.busy{opacity:.7}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn.text .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+  /* new:AppShell */
+  #mockups .app{display:flex;min-height:600px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:700}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .content{padding:22px 26px;flex:1}
+  #mockups .content .banner{max-width:640px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Log in and log out (issue #3)</h1>
+<p>Story: <a href="../stories/story-003-log-in-and-out.html">story-003-log-in-and-out</a> · Epic: <a href="../epics/epic-001-set-up-platform-and-auth.html">epic-001-set-up-platform-and-auth</a></p>
+
+<h2>Summary</h2>
+<p>Users sign in at <code>/login</code> with a username and password. The server checks the password against the argon2id hash from story 002, creates a session row in SQLite, and sets the <code>dctri_session</code> cookie. They land on <code>/images</code> inside a new, minimal app shell (sidebar + top bar with the username and Log out). A <code>requireSession</code> middleware returns 401 for every <code>/api/*</code> route except health, setup and login. Sessions slide to 7 days. Failed logins are counted per username in SQLite: 10 failures within 15 minutes lock that username for 15 minutes. A same-origin check guards every write request against CSRF.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given valid credentials, when I log in, then I land on the images page and a secure, HttpOnly, SameSite session cookie is set.</td><td>
+      <code>POST /api/login</code> verifies the password (<code>auth.VerifyPassword</code>), resets the username's failure counter, deletes the session named by any cookie already on the request, then calls <code>SessionStore.Create</code> and <code>auth.SetSessionCookie</code>. The cookie is <code>HttpOnly; SameSite=Lax; Path=/; Max-Age=604800</code>. It returns 200 <code>{"user":{…}}</code>. <code>LoginPage</code> stores the user in <code>AuthService</code> and navigates to <code>returnUrl</code> (internal paths only), or by default to <code>/images</code>, with <code>replaceUrl</code>. <code>/images</code> is a placeholder page inside the new <code>AppShell</code>; story 008 fills it in.<br>
+      <strong>"Secure":</strong> the flag follows story 002's <code>DCTRI_COOKIE_SECURE</code> (default <code>auto</code>). It is set whenever the request arrives over TLS, directly or through a proxy sending <code>X-Forwarded-Proto: https</code>, and always when the setting is <code>true</code>. On plain-HTTP LAN access with <code>auto</code> it is left off, because browsers drop a Secure cookie sent over HTTP and login would silently fail. This is the agreed reading of AC 1.</td></tr>
+    <tr><td>AC 2: Given invalid credentials, when I log in, then I see "Invalid username or password" (no hint which one was wrong).</td><td>An unknown username and a wrong password both return the same 401 <code>{"error":"invalid_credentials"}</code>. For an unknown username the handler still runs <code>VerifyPassword</code> against a fixed dummy hash, so the response time doesn't reveal whether the account exists. The page shows the err banner "Invalid username or password" (<a href="#mockup-login-invalid">mockup-login-invalid</a>), clears the password field and moves focus to it.</td></tr>
+    <tr><td>AC 3: Given I am not logged in, when I call any <code>/api/*</code> endpoint except setup, login and health, then I get 401 and the UI redirects to <code>/login</code>.</td><td>
+      <strong>Server:</strong> <code>NewServer</code> registers the public routes (<code>GET /api/health</code>, <code>GET</code>/<code>POST /api/setup</code>, <code>POST /api/login</code>) on the root mux. The <code>/api/</code> catch-all goes to <code>requireSession(protected)</code>, where <code>protected</code> is a second mux holding every other API route plus its own JSON 404. Without a valid session the middleware returns 401 <code>{"error":"unauthenticated"}</code> before routing, so even unknown API paths answer 401 and the route list isn't revealed. A cookie that names no live session is cleared with <code>Max-Age=0</code>.<br>
+      <strong>UI:</strong> <code>authGuard</code> on the shell route calls <code>AuthService.loadSession()</code> (<code>GET /api/session</code>). If there is no session it redirects to <code>/login?returnUrl=…</code>. <code>authInterceptor</code> catches a 401 from any other <code>/api/</code> call (a session that expired mid-use), clears the user and navigates to <code>/login?reason=expired&amp;returnUrl=…</code> (<a href="#mockup-login-expired">mockup-login-expired</a>).</td></tr>
+    <tr><td>AC 4: Given I am logged in, when I click Log out, then my session is invalidated server-side and I return to <code>/login</code>.</td><td><code>POST /api/logout</code> (behind <code>requireSession</code>) calls <code>SessionStore.Delete(token)</code>, expires the cookie and returns 204. <code>AppShell</code>'s Log out button calls <code>AuthService.logout()</code>, clears the user and navigates to <code>/login?reason=signed-out</code> with <code>replaceUrl</code> (<a href="#mockup-login-signed-out">mockup-login-signed-out</a>). A 401 also counts as signed out. On a network error or 5xx the user stays signed in and the shell shows an error banner (<a href="#mockup-shell-logout-error">mockup-shell-logout-error</a>), because pretending to sign out while the server session lives on would be misleading.</td></tr>
+    <tr><td>AC 5: Given 10 failed logins for one username within 15 minutes, when another attempt is made, then it is rejected for 15 minutes.</td><td><code>auth.LoginLimiter</code>, backed by the new <code>login_failures</code> and <code>login_lockouts</code> tables, is keyed by the lower-cased, trimmed username, so unknown usernames lock too and nothing reveals which accounts exist.
+      <ul>
+        <li>Each failure inserts a row and counts that key's failures in the last 15 minutes. When the count reaches 10, it upserts <code>locked_until = now + 15 min</code> and deletes the key's failure rows, all in one transaction.</li>
+        <li>Each login first calls <code>Check</code>. While <code>locked_until &gt; now</code> the handler returns 429 <code>{"error":"locked","retryAfter":&lt;seconds&gt;}</code> with a <code>Retry-After</code> header, without verifying the password. A correct password is rejected too.</li>
+        <li>Attempts rejected by a lock are not recorded, so the lock ends exactly 15 minutes after the 10th failure and an attacker can't extend it forever.</li>
+        <li>A successful login calls <code>Reset</code>, which deletes the key's failure rows.</li>
+      </ul>
+      The page shows "Too many failed attempts. Try again in N minutes." with N = ⌈retryAfter / 60⌉ (<a href="#mockup-login-locked">mockup-login-locked</a>).</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Routes</strong> (<code>app.routes.ts</code>):
+<pre><code>{ path: 'setup', component: SetupPage, canActivate: [setupPendingGuard], title: 'Set up dctri' },
+{
+  path: '',
+  canActivateChild: [setupDoneGuard],
+  children: [
+    { path: 'login', component: LoginPage, canActivate: [guestGuard], title: 'Sign in · dctri' },
+    { path: 'status', component: StatusPage, title: 'Status · dctri' },
+    {
+      path: '',
+      component: AppShell,
+      canActivate: [authGuard],
+      canActivateChild: [authGuard],
+      children: [
+        { path: '', pathMatch: 'full', redirectTo: 'images' },
+        { path: 'images', component: ImagesPlaceholderPage, title: 'Images · dctri' },
+      ],
+    },
+  ],
+},
+{ path: '**', redirectTo: '' },</code></pre>
+    The status card moves from <code>/</code> to <code>/status</code>. It stays public because it only reads <code>/api/health</code>, and the login card links to it. <code>guestGuard</code> sends a user who is already signed in from <code>/login</code> to <code>/images</code>.</li>
+  <li><strong>States on /login:</strong>
+    <ul>
+      <li>form: initial and filled.</li>
+      <li>validation: an empty field on submit.</li>
+      <li>invalid credentials.</li>
+      <li>locked.</li>
+      <li>submitting.</li>
+      <li>server error, with an unreachable and a 5xx wording.</li>
+      <li>signed out (info banner after logout).</li>
+      <li>expired (info banner after a 401 mid-use).</li>
+    </ul>
+    There is no loading state: the guards resolve before render.</li>
+  <li><strong>States in AppShell:</strong>
+    <ul>
+      <li>content: the images placeholder.</li>
+      <li>signing out: the button shows "Signing out…".</li>
+      <li>logout error: banner in the content area.</li>
+    </ul></li>
+  <li><strong>Login form rules:</strong>
+    <ul>
+      <li>Only "required" is checked on the client: "Enter a username" / "Enter a password". There are no format or length rules at login (existing passwords are already valid, and format hints would help guessing). Inline errors follow story 002's timing: they show after a submit attempt and clear as soon as the field is valid. Login doesn't show errors on blur, because people tab through a login form.</li>
+      <li>Username is kept after every failure. Password is cleared after an invalid-credentials or locked response, and focus moves to Password (invalid) or stays on the banner (locked).</li>
+      <li>The Sign in button stays enabled in every state, including locked. The lock is per username, so another account can still sign in. This departs from the story sketch's greyed-out button and matches story 002's decision.</li>
+      <li>Autocomplete: <code>username</code> on Username, <code>current-password</code> on Password. Paste is allowed (ui-ux-pro-max "Accessible Authentication", WCAG 2.2 3.3.8). Username also gets <code>autocapitalize="none"</code> and <code>spellcheck="false"</code>.</li>
+      <li>Password has the same Show/Hide toggle as setup (<code>aria-pressed</code>, a 44×44 target).</li>
+    </ul></li>
+  <li><strong>Banners:</strong> every login banner (invalid, locked, server error) has <code>role="alert"</code> (ui-ux-pro-max "Error Messages": errors must be announced). The signed-out and expired banners have <code>role="status"</code>. A new submit clears the banner and every other banner state.</li>
+  <li><strong>Shell:</strong>
+    <ul>
+      <li>The sidebar is a <code>&lt;nav aria-label="Main"&gt;</code> with <code>routerLink</code> + <code>routerLinkActive</code>. The active item gets the yellow stitched pill and <code>aria-current="page"</code> (ui-ux-pro-max "Active State").</li>
+      <li>Only <strong>Images</strong> is listed in this story. Each later story adds its own item, so there are no dead links.</li>
+      <li>The top bar's right side shows a user icon + username and a "Log out" text button (stitched, min-height 44). The top bar's left side stays empty in this story; story 007/008 puts the host and Trivy DB info there, as in the story 008 sketch.</li>
+      <li>The content area is a <code>&lt;main&gt;</code> with a <code>&lt;router-outlet&gt;</code>. After navigation, focus moves to the page <code>&lt;h1&gt;</code> (tabindex -1), the same pattern StatusPage uses.</li>
+    </ul></li>
+  <li><strong>Reused components:</strong> <code>CenteredCardLayout</code>, <code>FormField</code> + <code>FieldControl</code>, <code>Banner</code> (tones <code>err</code> and <code>info</code>), and the Material <code>matButton="filled"</code> and text-button overrides.</li>
+  <li><strong>New components:</strong> <code>new:LoginPage</code> (replaces <code>LoginPlaceholderPage</code>, which is deleted), <code>new:AppShell</code>, <code>new:ImagesPlaceholderPage</code>.</li>
+  <li><strong>New theme tokens</strong> in <code>_tokens.scss</code>, for the sidebar. They are the exact values the epic and story sketches already use; the theme had no dark navigation surface.
+    <table>
+      <thead><tr><th>Token</th><th>Light</th><th>Dark</th></tr></thead>
+      <tbody>
+        <tr><td><code>--nav</code></td><td><code>#3D5A80</code> (= <code>--denim</code>)</td><td><code>#18233A</code></td></tr>
+        <tr><td><code>--nav-ink</code></td><td><code>#F7F1E4</code></td><td><code>#F2EBDD</code></td></tr>
+        <tr><td><code>--nav-muted</code></td><td><code>#D9E1EC</code></td><td><code>#B9C3D3</code></td></tr>
+        <tr><td><code>--nav-stitch</code></td><td><code>rgba(247,241,228,.55)</code></td><td><code>rgba(226,179,72,.7)</code></td></tr>
+        <tr><td><code>--nav-tex</code></td><td colspan="2">diagonal weave, see the mockup CSS</td></tr>
+      </tbody>
+    </table>
+    <code>--nav-muted</code> on <code>--nav</code> has a contrast of 5.4:1 in light and 8.8:1 in dark, and <code>--ink-fixed</code> on <code>--yellow</code> has 7.8:1.</li>
+  <li><strong>ui-ux-pro-max queries run:</strong>
+    <ul>
+      <li><code>ux</code>: "accessible authentication login" → <code>current-password</code>, paste allowed. "error message clarity" → <code>role="alert"</code>. "sidebar navigation active state" → highlighted active item plus <code>aria-current</code>.</li>
+      <li><code>--stack angular</code>: "route guard redirect login" → test guards with <code>RouterTestingHarness</code>, and use <code>@if</code>/<code>@switch</code> control flow.</li>
+    </ul>
+    The pre-delivery checklist was run on the mockups: 44px targets, visible labels, errors marked by icon as well as colour, contrast in both schemes, and visible focus.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body, in light and dark through <code>prefers-color-scheme</code>. Each mockup is the build target for its screen and state. The copy is final.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Login</td><td>form</td><td><a href="#mockup-login-form">mockup-login-form</a></td><td>CenteredCardLayout, FormField, MatButton (filled), new:LoginPage</td></tr>
+    <tr><td>Login</td><td>validation</td><td><a href="#mockup-login-validation">mockup-login-validation</a></td><td>FormField (error)</td></tr>
+    <tr><td>Login</td><td>invalid</td><td><a href="#mockup-login-invalid">mockup-login-invalid</a></td><td>Banner (err)</td></tr>
+    <tr><td>Login</td><td>locked</td><td><a href="#mockup-login-locked">mockup-login-locked</a></td><td>Banner (err)</td></tr>
+    <tr><td>Login</td><td>submitting</td><td><a href="#mockup-login-submitting">mockup-login-submitting</a></td><td>MatButton (filled, busy)</td></tr>
+    <tr><td>Login</td><td>server-error</td><td><a href="#mockup-login-server-error">mockup-login-server-error</a></td><td>Banner (err)</td></tr>
+    <tr><td>Login</td><td>signed-out</td><td><a href="#mockup-login-signed-out">mockup-login-signed-out</a></td><td>Banner (info)</td></tr>
+    <tr><td>Login</td><td>expired</td><td><a href="#mockup-login-expired">mockup-login-expired</a></td><td>Banner (info)</td></tr>
+    <tr><td>App shell / Images</td><td>content</td><td><a href="#mockup-shell-images">mockup-shell-images</a></td><td>new:AppShell, new:ImagesPlaceholderPage, Banner (info)</td></tr>
+    <tr><td>App shell</td><td>signing-out</td><td><a href="#mockup-shell-signing-out">mockup-shell-signing-out</a></td><td>new:AppShell (Log out busy)</td></tr>
+    <tr><td>App shell</td><td>logout-error</td><td><a href="#mockup-shell-logout-error">mockup-shell-logout-error</a></td><td>new:AppShell, Banner (err)</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story sketches:</p>
+<ul>
+  <li>The Sign in button is no longer greyed out in the locked state (see above). The lock message shows the real remaining minutes instead of a fixed "15 minutes".</li>
+  <li>Added a Show/Hide toggle on Password and a "Server status" link in the card footer.</li>
+  <li>Added the validation, submitting, server-error, signed-out and expired states and the three shell states.</li>
+  <li>The sketch's heading, field labels, button text and invalid-credentials copy are kept.</li>
+</ul>
+
+<h2>Architecture</h2>
+<h3>Go backend</h3>
+<pre><code>internal/auth/users.go          + ByUsername(ctx, username) (User, passwordHash string, error); ErrNoUser
+internal/auth/sessions.go       + Lookup(ctx, token) (Session, User, refreshed bool, error); Delete(ctx, token); DeleteExpired(ctx) (int64, error); ErrNoSession
+internal/auth/limiter.go        LoginLimiter{DB, Now}: Check, RecordFailure, Reset, Prune; UsernameKey(s)
+internal/auth/password.go       + VerifyDummy(pw): runs VerifyPassword against a lazily built dummy hash (sync.Once)
+internal/auth/cookie.go         + ClearSessionCookie(w, r, mode)
+internal/auth/context.go        WithUser(ctx, User) context.Context; UserFrom(ctx) (User, bool)
+internal/httpapi/middleware.go  requireSession(deps, next); sameOrigin(next)
+internal/httpapi/login.go       POST /api/login, POST /api/logout, GET /api/session
+internal/httpapi/server.go      + Deps.Limiter; public vs protected mux; wrap everything in sameOrigin
+internal/httpapi/setup.go       UserStore/SessionStore interfaces grow (see below)
+internal/db/migrations/0003_login_limits.sql
+cmd/dctri/main.go               build LoginLimiter; start the hourly cleanup goroutine (stops with ctx)</code></pre>
+<ul>
+  <li><strong>Interfaces</strong>, where they are used, as in story 002:
+<pre><code>// internal/httpapi
+type UserStore interface {
+    Any(ctx context.Context) (bool, error)
+    CreateFirstAdmin(ctx context.Context, username, passwordHash string) (auth.User, error)
+    ByUsername(ctx context.Context, username string) (auth.User, string, error) // auth.ErrNoUser
+}
+type SessionStore interface {
+    Create(ctx context.Context, userID int64) (token string, s auth.Session, err error)
+    Lookup(ctx context.Context, token string) (auth.Session, auth.User, bool, error) // auth.ErrNoSession
+    Delete(ctx context.Context, token string) error
+}
+type LoginLimiter interface {
+    Check(ctx context.Context, key string) (lockedUntil time.Time, locked bool, err error)
+    RecordFailure(ctx context.Context, key string) (locked bool, err error) // true when this failure started a lock
+    Reset(ctx context.Context, key string) error
+}</code></pre></li>
+  <li><strong>Server wiring:</strong>
+<pre><code>mux := http.NewServeMux()
+mux.Handle("GET /api/health", …)
+mux.HandleFunc("GET /api/setup", …); mux.HandleFunc("POST /api/setup", …)
+mux.HandleFunc("POST /api/login", login.login)
+
+protected := http.NewServeMux()
+protected.HandleFunc("GET /api/session", login.session)
+protected.HandleFunc("POST /api/logout", login.logout)
+protected.HandleFunc("/api/", notFoundJSON)   // later stories register here
+mux.Handle("/api/", requireSession(d, protected))
+
+mux.Handle("/", d.SPA)
+return sameOrigin(mux)</code></pre></li>
+  <li><strong><code>requireSession</code></strong>:
+    <ul>
+      <li>Read the <code>dctri_session</code> cookie. If it's missing, return 401.</li>
+      <li>Call <code>Sessions.Lookup</code>. <code>ErrNoSession</code> (unknown or expired) → <code>ClearSessionCookie</code> + 401. Any other error → 500, logged.</li>
+      <li>If <code>refreshed</code> is true, re-issue the cookie with the new expiry (<code>SetSessionCookie</code>).</li>
+      <li>Store the user with <code>auth.WithUser</code>, plus the raw token under a private context key so logout can delete that session, then call <code>next</code>.</li>
+    </ul></li>
+  <li><strong>Sliding expiry</strong> in <code>Lookup</code>:
+    <ul>
+      <li>One query: <code>SELECT … FROM sessions JOIN users … WHERE token_hash = ? AND expires_at &gt; ?now</code>.</li>
+      <li>If <code>now − last_seen_at ≥ 1h</code>, run <code>UPDATE sessions SET last_seen_at = now, expires_at = now + 7d</code> and return <code>refreshed = true</code>.</li>
+      <li>Throttling to one write per hour keeps reads from turning into writes on every request, which matters because the pool has a single connection. A session therefore expires 7 days after the last request, give or take up to 1 hour.</li>
+    </ul></li>
+  <li><strong><code>sameOrigin</code></strong>: only POST, PUT, PATCH and DELETE requests whose path starts with <code>/api/</code> are checked.
+    <ul>
+      <li>If <code>Sec-Fetch-Site</code> is present, allow <code>same-origin</code> and <code>none</code>. Anything else (<code>cross-site</code>, <code>same-site</code>) gets 403 <code>{"error":"cross_origin"}</code>.</li>
+      <li>Otherwise, if <code>Origin</code> is present, its host must equal <code>r.Host</code>, or it gets 403.</li>
+      <li>With neither header (curl, scripts), the request is allowed. Non-browser clients aren't a CSRF vector.</li>
+    </ul>
+    All current browsers send <code>Sec-Fetch-Site</code>, so the Origin/Host comparison is only a fallback. Together with <code>SameSite=Lax</code>, this replaces per-endpoint CSRF tokens for every future write endpoint. Story 002's JSON-only rule on setup stays.</li>
+  <li><strong><code>POST /api/login</code></strong>, step by step:
+    <ol>
+      <li>Content-Type must be <code>application/json</code>, otherwise 415. The body is read through <code>MaxBytesReader</code> with a 4 KiB limit (413) and decoded with <code>DisallowUnknownFields</code> into <code>{username, password}</code>; a malformed body gets 400 <code>bad_request</code>.</li>
+      <li>A blank username (after trimming) or an empty password → 400 <code>{"error":"validation","fields":{…}}</code>. This is not counted as a failure.</li>
+      <li><code>key := auth.UsernameKey(username)</code>: lower-case, trimmed, cut to 64 runes. <code>Limiter.Check(key)</code>: if locked, return 429 + <code>Retry-After: ⌈seconds⌉</code> + <code>{"error":"locked","retryAfter":N}</code>.</li>
+      <li><code>Users.ByUsername(NormalizeUsername(username))</code>. On <code>ErrNoUser</code>, run <code>auth.VerifyDummy(password)</code> and treat it as a failure. Otherwise run <code>VerifyPassword(hash, password)</code>. Passwords longer than 256 code points skip hashing and count as a failure, which bounds the CPU cost.</li>
+      <li>On failure: <code>Limiter.RecordFailure(key)</code>, log INFO <code>"login failed"</code> with <code>username_key</code>, and return 401 <code>invalid_credentials</code>. The failure that triggers the lock still gets 401, and the next attempt gets 429. Exactly as AC 5 says.</li>
+      <li>On success:
+        <ul>
+          <li><code>Limiter.Reset(key)</code>.</li>
+          <li>If the request carried a <code>dctri_session</code> cookie, <code>Sessions.Delete</code> that token. This rotates the session so an old one can't be reused.</li>
+          <li><code>Sessions.Create</code> and <code>SetSessionCookie</code>.</li>
+          <li>Log INFO <code>"login succeeded"</code> with <code>username</code>.</li>
+          <li>Return 200 <code>{"user":{id,username,isAdmin}}</code>.</li>
+        </ul></li>
+    </ol>
+    Errors from the limiter or the store → 500 <code>internal</code>, logged. When <code>Check</code> fails, the login fails closed.</li>
+  <li><strong><code>POST /api/logout</code></strong>: <code>Sessions.Delete(token from context)</code>, <code>ClearSessionCookie</code>, 204. A delete error → 500, and the cookie is kept so the UI can retry.</li>
+  <li><strong><code>GET /api/session</code></strong>: 200 <code>{"user":{…}}</code> from <code>auth.UserFrom</code>.</li>
+  <li><strong>Cleanup goroutine</strong> in <code>serve</code>:
+    <ul>
+      <li>Runs once at startup and then on a <code>time.Ticker</code> every hour.</li>
+      <li>Calls <code>Sessions.DeleteExpired</code> and <code>Limiter.Prune</code>, which deletes failures older than 15 minutes and locks whose <code>locked_until</code> has passed.</li>
+      <li>Logs DEBUG with counts and WARN on error. Stops when <code>ctx</code> is cancelled.</li>
+    </ul></li>
+  <li><strong>Logging:</strong> passwords, hashes, tokens and cookie values are never logged. WARN <code>"login locked"</code> with <code>username_key</code> and <code>until</code> is logged when a lock starts.</li>
+</ul>
+<h3>Angular frontend</h3>
+<pre><code>web/src/app/core/auth/auth.model.ts         User, LoginRequest, LoginResult, LogoutResult
+web/src/app/core/auth/auth.service.ts       AuthService
+web/src/app/core/auth/auth.guards.ts        authGuard (CanActivateFn &amp; CanActivateChildFn), guestGuard
+web/src/app/core/auth/auth.interceptor.ts   authInterceptor (HttpInterceptorFn)
+web/src/app/core/auth/return-url.ts         safeReturnUrl(raw): string
+web/src/app/login/login-page.ts (+ .html, .scss)     replaces login-placeholder-page.ts (deleted, with its spec)
+web/src/app/shell/app-shell.ts (+ .html, .scss)
+web/src/app/images/images-placeholder-page.ts
+web/src/app/app.routes.ts                   route table above
+web/src/app/app.config.ts                   provideHttpClient(withFetch(), withInterceptors([authInterceptor]))
+web/src/app/setup/setup-page.ts             on 'created': auth.reset() before navigating to '/'
+web/src/styles/_tokens.scss                 + --nav, --nav-ink, --nav-muted, --nav-stitch, --nav-tex</code></pre>
+<ul>
+  <li><strong>AuthService:</strong>
+<pre><code>@Injectable({ providedIn: 'root' })
+export class AuthService {
+  /** undefined until loaded; null when signed out (or GET /api/session failed). */
+  readonly user = signal&lt;User | null | undefined&gt;(undefined);
+  loadSession(): Observable&lt;User | null&gt;;     // cached like SetupService.load(); a network error maps to null and isn't cached
+  login(req: LoginRequest): Observable&lt;LoginResult&gt;;   // never errors
+  logout(): Observable&lt;LogoutResult&gt;;                  // never errors
+  /** Forget the cached state so the next guard reloads it (after setup, or on a 401). */
+  reset(): void;
+  signedOut(): void;                          // user.set(null)
+}
+
+export interface User { id: number; username: string; isAdmin: boolean }
+export interface LoginRequest { username: string; password: string }
+export type LoginResult =
+  | { kind: 'ok'; user: User }
+  | { kind: 'invalid' }                       // 401 invalid_credentials
+  | { kind: 'locked'; retryAfterSec: number } // 429; Retry-After header, else body.retryAfter, else 900
+  | { kind: 'field-errors'; fields: Partial&lt;Record&lt;keyof LoginRequest, string&gt;&gt; } // 400 validation
+  | { kind: 'server-error' }                  // 5xx, 403, 413, 415, 400 bad_request
+  | { kind: 'unreachable' };                  // network error / non-JSON
+export type LogoutResult = { kind: 'ok' } | { kind: 'failed'; reason: 'unreachable' | 'server' };   // 204 and 401 → ok</code></pre></li>
+  <li><strong>Guards:</strong>
+    <ul>
+      <li><code>authGuard</code>: <code>loadSession()</code>. A user → allow. <code>null</code> → <code>UrlTree('/login', { queryParams: { returnUrl: state.url } })</code>.</li>
+      <li><code>guestGuard</code>: a user → <code>/images</code>, otherwise allow.</li>
+      <li>Unlike the setup guards, <code>authGuard</code> fails closed: if the session can't be loaded, the user goes to <code>/login</code>, where a submit reports the server error.</li>
+    </ul></li>
+  <li><strong>authInterceptor:</strong> on <code>HttpErrorResponse.status === 401</code> for a URL starting with <code>/api/</code>, except <code>/api/login</code>, <code>/api/session</code> and <code>/api/logout</code> (each handled by its caller):
+    <ul>
+      <li>Call <code>auth.signedOut()</code>.</li>
+      <li>Run <code>router.navigateByUrl('/login?reason=expired&amp;returnUrl=' + router.url)</code>, only if the user isn't already on <code>/login</code>.</li>
+      <li>Rethrow the error.</li>
+    </ul>
+    In this story no protected call exists outside the guard, but stories 004+ rely on it.</li>
+  <li><strong>safeReturnUrl:</strong> accepts a value only if it starts with <code>/</code>, doesn't start with <code>//</code> or <code>/\</code>, and isn't <code>/login</code> or <code>/setup</code>. Anything else becomes <code>/images</code>. This blocks open redirects.</li>
+  <li><strong>LoginPage:</strong>
+<pre><code>readonly form = new FormGroup({
+  username: new FormControl('', { nonNullable: true, validators: [requiredTrimmed] }),
+  password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+});
+readonly state = signal&lt;
+  | { kind: 'idle' }
+  | { kind: 'submitting' }
+  | { kind: 'invalid' }
+  | { kind: 'locked'; minutes: number }
+  | { kind: 'error'; reason: 'unreachable' | 'server' }
+&gt;({ kind: 'idle' });
+readonly submitted = signal(false);
+readonly reveal = signal(false);
+/** From ?reason=; cleared on the first submit. */
+readonly notice = signal&lt;'signed-out' | 'expired' | null&gt;(null);</code></pre>
+    <ul>
+      <li><strong><code>submit()</code></strong>: ignored while submitting. It sets <code>submitted</code> and clears the notice. If the form is invalid, it marks all fields touched, focuses the first invalid input and stops. Otherwise it calls <code>login()</code>; the username is sent trimmed and the password as typed.</li>
+      <li><strong>Results:</strong>
+        <ul>
+          <li><code>ok</code> → <code>navigateByUrl(safeReturnUrl(returnUrl), { replaceUrl: true })</code>.</li>
+          <li><code>invalid</code> → clear the password, set the invalid state, focus <code>#login-password</code>.</li>
+          <li><code>locked</code> → clear the password, show the locked banner with <code>minutes = max(1, ceil(sec/60))</code>.</li>
+          <li><code>field-errors</code> → set them on the controls, as setup does.</li>
+          <li><code>unreachable</code> / <code>server-error</code> → the error state; input is kept.</li>
+        </ul></li>
+      <li><strong>Locked copy:</strong> "Too many failed attempts. Try again in {{minutes}} minutes.", or "… in 1 minute." when minutes is 1.</li>
+    </ul></li>
+  <li><strong>AppShell:</strong>
+    <ul>
+      <li>Reads <code>auth.user()</code> for the username.</li>
+      <li><code>logoutState = signal&lt;'idle' | 'busy' | 'failed-unreachable' | 'failed-server'&gt;</code>.</li>
+      <li><code>logout()</code>: ignored while busy. <code>ok</code> → <code>navigateByUrl('/login?reason=signed-out', { replaceUrl: true })</code>. <code>failed</code> → show the banner above the <code>&lt;router-outlet&gt;</code>.</li>
+    </ul></li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Migration <code>0003_login_limits.sql</code></strong>, additive only:
+<pre><code>CREATE TABLE login_failures (
+  username_key TEXT NOT NULL,   -- lower(trim(username)), at most 64 runes
+  failed_at    TEXT NOT NULL
+);
+CREATE INDEX login_failures_key_time ON login_failures (username_key, failed_at);
+
+CREATE TABLE login_lockouts (
+  username_key TEXT PRIMARY KEY,
+  locked_until TEXT NOT NULL
+);</code></pre>
+    There's no foreign key to <code>users</code>: unknown usernames have to be counted too. Times use the existing <code>timeLayout</code> (UTC, milliseconds), so string comparison orders them correctly. No changes to <code>users</code> or <code>sessions</code>.</li>
+  <li><strong>Limiter constants</strong> (<code>internal/auth/limiter.go</code>): <code>MaxFailures = 10</code>, <code>FailureWindow = 15 * time.Minute</code>, <code>LockDuration = 15 * time.Minute</code>.</li>
+  <li><strong>API</strong>: all responses are JSON with <code>Cache-Control: no-store</code>, through <code>writeJSON</code>.
+    <table>
+      <thead><tr><th>Method · path</th><th>Auth</th><th>Request</th><th>Responses</th></tr></thead>
+      <tbody>
+        <tr><td><code>POST /api/login</code></td><td>public</td><td><code>{"username":"alice","password":"…"}</code></td><td>200 <code>{"user":{"id":2,"username":"alice","isAdmin":false}}</code> + <code>Set-Cookie</code><br>400 <code>{"error":"validation","fields":{"username":"Enter a username"}}</code> · 400 <code>bad_request</code><br>401 <code>{"error":"invalid_credentials"}</code><br>429 <code>{"error":"locked","retryAfter":612}</code> + <code>Retry-After: 612</code><br>403 <code>cross_origin</code> · 413 · 415 · 500 <code>internal</code></td></tr>
+        <tr><td><code>POST /api/logout</code></td><td>session</td><td>—</td><td>204 + <code>Set-Cookie: dctri_session=; Max-Age=0</code> · 401 · 403 · 500</td></tr>
+        <tr><td><code>GET /api/session</code></td><td>session</td><td>—</td><td>200 <code>{"user":{…}}</code> · 401 <code>{"error":"unauthenticated"}</code></td></tr>
+        <tr><td>any other <code>/api/*</code></td><td>session</td><td>—</td><td>401 when not signed in. With a session, the route's own response, or 404 <code>{"error":"not found"}</code>.</td></tr>
+      </tbody>
+    </table></li>
+  <li><strong>Validation messages</strong>, shared by client and server: username blank → "Enter a username". Password empty → "Enter a password".</li>
+  <li><strong>Mapping:</strong> <code>auth.User</code> → <code>UserJSON</code> (existing). The hash never leaves <code>auth</code>.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>Backend</th><th>What the user sees</th></tr></thead>
+  <tbody>
+    <tr><td>Unknown username</td><td>Dummy verify, failure recorded under that key, 401.</td><td>"Invalid username or password", the same as a wrong password.</td></tr>
+    <tr><td>10th wrong password within 15 min</td><td>401; lock starts (WARN log).</td><td>"Invalid username or password".</td></tr>
+    <tr><td>11th attempt, even with the right password</td><td>429, password not checked, nothing recorded.</td><td>Locked banner with the minutes left; the password is cleared.</td></tr>
+    <tr><td>Another username while one is locked</td><td>Its own key, not locked.</td><td>Signs in normally (why the button stays enabled).</td></tr>
+    <tr><td>Container restarts during a lock</td><td>The lock row persists in SQLite.</td><td>Still locked until <code>locked_until</code>.</td></tr>
+    <tr><td>Container restarts while signed in</td><td>The session row persists.</td><td>Still signed in.</td></tr>
+    <tr><td>Session expires (7 days idle) while a tab is open</td><td>The next API call gets 401 and the cookie is cleared.</td><td>Redirect to <code>/login?reason=expired</code>, then back to the same page after signing in.</td></tr>
+    <tr><td>Deep link to <code>/images</code> while signed out</td><td>—</td><td><code>/login?returnUrl=%2Fimages</code>; after login it lands on <code>/images</code>.</td></tr>
+    <tr><td><code>returnUrl=//evil.example</code> or <code>https://…</code></td><td>—</td><td>Ignored; lands on <code>/images</code>.</td></tr>
+    <tr><td>Already signed in, opens <code>/login</code></td><td>—</td><td><code>guestGuard</code> redirects to <code>/images</code>.</td></tr>
+    <tr><td>Logout while the server is down</td><td>Session untouched.</td><td>Shell banner "Couldn't sign out …"; the user stays signed in and can retry.</td></tr>
+    <tr><td>Logout with an already-expired session</td><td>401.</td><td>Treated as signed out → <code>/login?reason=signed-out</code>.</td></tr>
+    <tr><td>Two tabs; logout in one</td><td>The session row is deleted.</td><td>The other tab's next API call gets 401 → expired banner. In this story the placeholder page makes no calls, so the other tab only notices on the next navigation guard check after a reload.</td></tr>
+    <tr><td>Cross-site page posts to <code>/api/logout</code> or <code>/api/login</code></td><td>403 <code>cross_origin</code> (Sec-Fetch-Site / Origin), and SameSite=Lax withholds the cookie as well.</td><td>—</td></tr>
+    <tr><td>Reverse proxy rewrites <code>Host</code></td><td>Browsers send <code>Sec-Fetch-Site: same-origin</code>, so the check passes. The Origin/Host fallback only matters for old browsers.</td><td>The README notes that the proxy should preserve <code>Host</code>.</td></tr>
+    <tr><td>Plain-HTTP LAN, <code>DCTRI_COOKIE_SECURE=auto</code></td><td>Cookie without Secure.</td><td>Signed in normally.</td></tr>
+    <tr><td><code>DCTRI_COOKIE_SECURE=true</code> over plain HTTP</td><td>The browser drops the cookie; 200 is returned anyway.</td><td>Login appears to work, then the guard bounces the user back to <code>/login</code>. Documented in the README next to the setting.</td></tr>
+    <tr><td>Very long username or password in the body</td><td>4 KiB cap (413). Passwords over 256 code points fail without hashing. The key is cut to 64 runes.</td><td>"Invalid username or password".</td></tr>
+    <tr><td>Database error during login</td><td>500, logged. The limiter fails closed.</td><td>Server-error banner; input kept.</td></tr>
+    <tr><td>Flood of random usernames</td><td>One failure row each, pruned after 15 min.</td><td>Not limited further in this story (see Out of scope).</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go store tests</strong>, against a temp SQLite file with the migrations applied and a fake clock (<code>Now</code>):
+    <ul>
+      <li><code>auth/users_test.go</code>: <code>TestByUsernameCaseInsensitive</code>, <code>TestByUsernameUnknownReturnsErrNoUser</code>.</li>
+      <li><code>auth/sessions_test.go</code>:
+        <ul>
+          <li><code>TestLookupValid</code>, <code>TestLookupUnknownToken</code>, <code>TestLookupExpired</code>.</li>
+          <li><code>TestLookupSlidesAfterAnHour</code>: at +59 min, not refreshed; at +61 min, refreshed with <code>expires_at = now + 7d</code>.</li>
+          <li><code>TestDeleteRemovesRow</code>, <code>TestDeleteExpired</code>.</li>
+        </ul></li>
+      <li><code>auth/limiter_test.go</code>:
+        <ul>
+          <li><code>TestNineFailuresNotLocked</code>, <code>TestTenFailuresLocks</code>.</li>
+          <li><code>TestFailuresOutsideWindowDontCount</code>: 9 failures, then 16 min later 1 more → not locked.</li>
+          <li><code>TestLockExpiresAfter15Min</code>, <code>TestResetClearsFailures</code>.</li>
+          <li><code>TestKeysAreIndependent</code>, <code>TestUsernameKeyNormalizes</code>, <code>TestPrune</code>.</li>
+        </ul></li>
+      <li><code>auth/password_test.go</code>: <code>TestVerifyDummyReturnsFalse</code>.</li>
+    </ul></li>
+  <li><strong>Go handler tests</strong>, <code>httpapi/login_test.go</code> and <code>middleware_test.go</code>, with httptest and the real stores:
+    <ul>
+      <li><code>TestLoginSuccessSetsCookie</code> (AC 1): 200, the user body, cookie <code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Path=/</code>, <code>Max-Age=604800</code>, and a session row matching the cookie hash. <code>TestLoginSecureBehindTLSProxy</code>: <code>X-Forwarded-Proto: https</code> → Secure.</li>
+      <li><code>TestLoginWrongPassword</code> and <code>TestLoginUnknownUser</code> (AC 2): identical 401 bodies.</li>
+      <li><code>TestProtectedRoutesRequireSession</code> (AC 3): <code>GET /api/session</code>, <code>POST /api/logout</code> and <code>GET /api/nope</code> → 401 without a cookie, and with a bogus or expired cookie (plus a cookie-clearing header). <code>TestPublicRoutesStayOpen</code>: health, setup and login don't return 401. <code>TestUnknownPathWithSessionIs404</code> replaces <code>TestAPI_UnknownPathIs404JSON</code>.</li>
+      <li><code>TestLogoutDeletesSession</code> (AC 4): 204, the row is gone, the cookie is cleared, and the same cookie then gets 401.</li>
+      <li><code>TestLockoutAfterTenFailures</code> (AC 5): 10 × 401, then the 11th with the right password → 429 + <code>Retry-After</code>. Advancing the clock 15 min → 200.</li>
+      <li><code>TestLoginRotatesExistingSession</code>, <code>TestLoginValidation</code> (400, not counted), <code>TestLoginRejectsNonJSON</code>, <code>TestLoginBodyTooLarge</code>.</li>
+      <li><code>TestSessionSlidingRefreshesCookie</code>.</li>
+      <li><code>TestSameOrigin</code>: a table over method × <code>Sec-Fetch-Site</code> × <code>Origin</code>/<code>Host</code>; GET is never blocked; no headers → allowed.</li>
+    </ul></li>
+  <li><strong>Other Go tests:</strong> <code>db_test.go</code> checks that migrating to version 3 is idempotent. <code>main_test.go</code> checks that the cleanup loop stops on context cancel.</li>
+  <li><strong>Angular tests:</strong>
+    <ul>
+      <li><code>auth.service.spec.ts</code>: <code>loadSession</code> caches; result mapping for 200, 401, 429 (header and body fallback), 400, 500 and a network error; logout maps 204 and 401 → ok.</li>
+      <li><code>auth.guards.spec.ts</code> (with <code>RouterTestingHarness</code>): signed out at <code>/images</code> → <code>/login?returnUrl=%2Fimages</code>; signed in at <code>/login</code> → <code>/images</code>; <code>/status</code> is reachable while signed out.</li>
+      <li><code>auth.interceptor.spec.ts</code>: a 401 on <code>/api/x</code> → signedOut plus navigation with <code>reason=expired</code>; a 401 on <code>/api/login</code> or <code>/api/session</code> is left alone.</li>
+      <li><code>return-url.spec.ts</code>: <code>//x</code>, <code>/\x</code>, <code>https://x</code>, <code>/login</code> → <code>/images</code>; <code>/images?q=1</code> is kept.</li>
+      <li><code>login-page.spec.ts</code>:
+        <ul>
+          <li>No errors on load. An empty submit shows both required errors, sends no request and focuses Username.</li>
+          <li>Submitting shows "Signing in…" and ignores a second click.</li>
+          <li><code>ok</code> navigates to the returnUrl.</li>
+          <li><code>invalid</code> shows the banner, clears the password and focuses it.</li>
+          <li><code>locked</code> renders "15 minutes" for 900 s and "1 minute" for 30 s.</li>
+          <li><code>?reason=signed-out</code> / <code>expired</code> show their banners, and the first submit clears them.</li>
+          <li>The reveal toggle works.</li>
+        </ul></li>
+      <li><code>app-shell.spec.ts</code>: shows the username; the Images link has <code>aria-current="page"</code>; Log out goes ok → <code>/login?reason=signed-out</code>; failed → banner with the matching wording, still on the page.</li>
+      <li>Update <code>setup-page.spec.ts</code> to expect <code>auth.reset()</code>. Delete <code>login-placeholder-page.spec.ts</code>.</li>
+    </ul></li>
+  <li><strong>Smoke test:</strong> <code>scripts/smoke.sh</code> continues after setup with the setup cookie jar:
+    <ul>
+      <li><code>GET /api/session</code> → 200.</li>
+      <li><code>POST /api/logout</code> → 204.</li>
+      <li><code>GET /api/session</code> → 401.</li>
+      <li>A wrong password → 401.</li>
+      <li>The right password → 200 + <code>Set-Cookie</code>.</li>
+      <li><code>GET /api/session</code> → 200.</li>
+      <li>A recreate keeps the session.</li>
+    </ul></li>
+  <li><strong>Manual verification:</strong>
+    <ul>
+      <li>Sign in and land on <code>/images</code>; DevTools shows the cookie flags.</li>
+      <li>A wrong password shows the banner.</li>
+      <li>10 wrong attempts, then the 11th shows the locked banner with the minutes left.</li>
+      <li>Log out → <code>/login</code> with the signed-out banner; Back doesn't return to <code>/images</code>.</li>
+      <li>Delete the session row in SQLite and reload <code>/images</code> → <code>/login</code>.</li>
+      <li>Check dark mode, keyboard-only use and a screen reader on the announcements.</li>
+      <li>Behind a TLS proxy the cookie carries Secure.</li>
+    </ul></li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>The real images list (story 008), the other nav items (each added by its own story), and the host and Trivy info in the top bar (stories 007/008).</li>
+  <li>Users management, admin-only routes and <code>isAdmin</code>-based UI (stories 004/005). Change own password (story 006).</li>
+  <li>"Remember me", listing or revoking other sessions, and "sign out everywhere".</li>
+  <li>Global or per-IP rate limiting and CAPTCHA. The per-username lock is the only throttle in this story.</li>
+  <li>A mobile or collapsed sidebar. dctri is a desktop-first admin tool; a responsive shell can come with a later UI story.</li>
+  <li>Cross-tab logout sync (BroadcastChannel).</li>
+  <li>MFA, SSO, password reset (epic out of scope).</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps; each leaves the project compiling and tests green:</p>
+<ol>
+  <li>☑ Migration <code>0003_login_limits.sql</code>, plus <code>auth.LoginLimiter</code> and <code>UsernameKey</code> with <code>limiter_test.go</code>.</li>
+  <li>☑ Auth store additions: <code>UserStore.ByUsername</code>; <code>SessionStore.Lookup</code> (sliding) / <code>Delete</code> / <code>DeleteExpired</code>; <code>VerifyDummy</code>; <code>ClearSessionCookie</code>; <code>auth/context.go</code>. Tests included.</li>
+  <li>☑ <code>httpapi</code>: <code>requireSession</code> + <code>sameOrigin</code> middleware, public/protected mux split, <code>GET /api/session</code>, <code>POST /api/logout</code>. Middleware and handler tests; replace the unknown-path test.</li>
+  <li>☑ <code>POST /api/login</code> with lockout, rotation and logging, plus <code>login_test.go</code> covering AC 1, 2 and 5.</li>
+  <li>☑ <code>main.go</code>: wire <code>LoginLimiter</code> and the hourly cleanup goroutine. Smoke script login/logout steps; README notes on proxies and <code>Host</code>.</li>
+  <li>☑ Angular <code>core/auth</code>: model, <code>AuthService</code>, guards, interceptor, <code>safeReturnUrl</code>, registered in <code>app.config.ts</code>. Specs included.</li>
+  <li>☑ <code>--nav*</code> tokens, <code>AppShell</code>, <code>ImagesPlaceholderPage</code>, new route table (status moves to <code>/status</code>), and <code>auth.reset()</code> in <code>SetupPage</code>. Specs included.</li>
+  <li>☑ <code>LoginPage</code> with every state from the mockups; delete <code>LoginPlaceholderPage</code>. Specs included.</li>
+  <li>☑ Manual pass: both colour schemes, keyboard, screen reader, TLS proxy. Update the story/epic status.</li>
+</ol>
+
+<h2>Changes made during implementation</h2>
+<ul>
+  <li><code>LoginLimiter.RecordFailure</code> returns <code>(locked bool, err error)</code> instead of <code>error</code>, so the handler can log WARN <code>"login locked"</code> exactly when a lock starts. <code>Prune</code> and <code>DeleteExpired</code> return the number of rows deleted, for the DEBUG cleanup log.</li>
+  <li><code>httpapi.Deps</code> gained <code>Now func() time.Time</code> (defaults to <code>time.Now</code>), so <code>Retry-After</code> is computed on the same clock as the limiter and tests can pin it.</li>
+  <li>The native-input, Show/Hide, submit and spinner styles moved from <code>setup-page.scss</code> into <code>shared/form-field/_form-controls.scss</code>, which both <code>SetupPage</code> and <code>LoginPage</code> use. No visual change on setup.</li>
+  <li><code>LoginPage</code> focuses Username after render (no <code>autofocus</code> attribute), as the mockup note says.</li>
+  <li>The README gained a "Signing in" section (session length, lockout, keeping <code>Host</code> behind a proxy) and two troubleshooting entries.</li>
+</ul>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-login-form" data-screen="login" data-state="form" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — form (filled, Password focused)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control"><span class="val">alice</span></div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control focus"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Sign in</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+  <p class="note">The initial state is the same with empty inputs; focus starts on Username (<code>autofocus</code> isn't used; the page focuses it after render). There are no hints, because login has no format rules.</p>
+</figure>
+
+<figure class="mockup" id="mockup-login-validation" data-screen="login" data-state="validation" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — validation (empty submit; focus on Username)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control err focus"><span class="val"></span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Enter a username</div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control err"><span class="val"></span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Enter a password</div></div>
+        <span class="btn" data-component="MatButton:filled">Sign in</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+  <p class="note">No request is sent. Each error clears as soon as its field has a value.</p>
+</figure>
+
+<figure class="mockup" id="mockup-login-invalid" data-screen="login" data-state="invalid" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — invalid credentials (password cleared and focused)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <div class="banner err" data-component="Banner:err" role="alert">Invalid username or password</div>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control"><span class="val">alice</span></div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control focus"><span class="val"></span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Sign in</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+  <p class="note">The fields aren't marked red: the banner deliberately doesn't say which one was wrong.</p>
+</figure>
+
+<figure class="mockup" id="mockup-login-locked" data-screen="login" data-state="locked" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — locked (429; minutes from Retry-After)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <div class="banner err" data-component="Banner:err" role="alert">Too many failed attempts. Try again in 11 minutes.</div>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control"><span class="val">alice</span></div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control"><span class="val"></span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Sign in</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+  <p class="note">The button stays enabled: the lock is per username. The message is fixed when it's shown (no live countdown). It reads "Try again in 1 minute." when under a minute is left.</p>
+</figure>
+
+<figure class="mockup" id="mockup-login-submitting" data-screen="login" data-state="submitting" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — submitting</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control off"><span class="val">alice</span></div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control off"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div>
+        <span class="btn busy" data-component="MatButton:filled"><span class="spin" aria-hidden="true"></span>Signing in…</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+  <p class="note">The inputs are read-only and the button has <code>aria-disabled="true"</code>, as on setup.</p>
+</figure>
+
+<figure class="mockup" id="mockup-login-server-error" data-screen="login" data-state="server-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — server error (unreachable variant; the 5xx wording is below)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <div class="banner err" data-component="Banner:err" role="alert"><strong>Couldn’t reach the server.</strong> Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control"><span class="val">alice</span></div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Sign in</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+  <p class="note">5xx wording: <strong>Something went wrong on the server.</strong> Check the logs with <code>docker compose logs dctri</code>, then try again. This is the same copy as setup. The input is kept.</p>
+</figure>
+
+<figure class="mockup" id="mockup-login-signed-out" data-screen="login" data-state="signed-out" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — signed out (after Log out)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <div class="banner info" data-component="Banner:info" role="status">You’ve been signed out.</div>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control"><span class="val"></span></div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control"><span class="val"></span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Sign in</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-login-expired" data-screen="login" data-state="expired" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — session expired (401 mid-use)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <div class="banner info" data-component="Banner:info" role="status">Your session has expired. Sign in again.</div>
+      <form data-component="new:LoginPage">
+        <div class="field" data-component="FormField"><label>Username</label><div class="control"><span class="val"></span></div></div>
+        <div class="field" data-component="FormField"><label>Password</label><div class="control"><span class="val"></span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Sign in</span>
+      </form>
+      <div class="foot"><a class="link">Server status</a><span></span></div>
+    </div></div>
+  </div>
+  <p class="note">After signing in, the user returns to the page they were on (<code>returnUrl</code>).</p>
+</figure>
+
+<figure class="mockup" id="mockup-shell-images" data-screen="shell" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>App shell / Images — content (landing after login)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="new:AppShell">
+      <nav class="side" aria-label="Main">
+        <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+        <a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a>
+      </nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content" data-component="new:ImagesPlaceholderPage">
+          <h3>Images</h3>
+          <div class="banner info" data-component="Banner:info">The image list arrives in the next update.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The sidebar is a <code>&lt;nav aria-label="Main"&gt;</code> and the content a <code>&lt;main&gt;</code>. Each later story adds its own nav item in this style.</p>
+</figure>
+
+<figure class="mockup" id="mockup-shell-signing-out" data-screen="shell" data-state="signing-out" data-viewport="desktop" data-fidelity="build">
+  <figcaption>App shell — signing out</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="new:AppShell">
+      <nav class="side" aria-label="Main">
+        <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+        <a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a>
+      </nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text busy" data-component="MatButton:text"><span class="spin" aria-hidden="true"></span>Signing out…</span></div>
+        <div class="content" data-component="new:ImagesPlaceholderPage">
+          <h3>Images</h3>
+          <div class="banner info" data-component="Banner:info">The image list arrives in the next update.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The button has <code>aria-disabled="true"</code> and further clicks are ignored.</p>
+</figure>
+
+<figure class="mockup" id="mockup-shell-logout-error" data-screen="shell" data-state="logout-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>App shell — logout failed (unreachable variant; the 5xx wording is below)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="new:AppShell">
+      <nav class="side" aria-label="Main">
+        <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+        <a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a>
+      </nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content">
+          <div class="banner err" data-component="Banner:err" role="alert" style="margin:0 0 16px"><strong>Couldn’t sign out.</strong> The server didn’t respond, so you’re still signed in. Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div>
+          <h3>Images</h3>
+          <div class="banner info" data-component="Banner:info">The image list arrives in the next update.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">5xx wording: <strong>Couldn’t sign out.</strong> Something went wrong on the server, so you’re still signed in. Check the logs with <code>docker compose logs dctri</code>, then try again. The banner goes away on the next Log out click or navigation.</p>
+</figure>
+</section>
+</body>
+</html>

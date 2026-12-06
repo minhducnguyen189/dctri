@@ -1,0 +1,81 @@
+<app-centered-card-layout label="Sign in">
+  <h1>Sign in</h1>
+
+  @if (notice() === 'signed-out') {
+    <app-banner tone="info" role="status">You’ve been signed out.</app-banner>
+  } @else if (notice() === 'expired') {
+    <app-banner tone="info" role="status">Your session has expired. Sign in again.</app-banner>
+  }
+
+  @let s = state();
+  @if (s.kind === 'invalid') {
+    <app-banner tone="err" role="alert">Invalid username or password</app-banner>
+  } @else if (s.kind === 'locked') {
+    <app-banner tone="err" role="alert">
+      Too many failed attempts. Try again in {{ s.minutes }} {{ s.minutes === 1 ? 'minute' : 'minutes' }}.
+    </app-banner>
+  } @else if (s.kind === 'error') {
+    <app-banner tone="err" role="alert">
+      @if (s.reason === 'unreachable') {
+        <strong>Couldn’t reach the server.</strong>
+        Check that the dctri container is running with <code>docker compose ps</code>, then try again.
+      } @else {
+        <strong>Something went wrong on the server.</strong>
+        Check the logs with <code>docker compose logs dctri</code>, then try again.
+      }
+    </app-banner>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <app-form-field label="Username" fieldId="login-username" [error]="errorFor('username')">
+      <input
+        appFieldControl
+        formControlName="username"
+        type="text"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        [readOnly]="s.kind === 'submitting'"
+      />
+    </app-form-field>
+
+    <app-form-field label="Password" fieldId="login-password" [error]="errorFor('password')">
+      <input
+        appFieldControl
+        formControlName="password"
+        [type]="reveal() ? 'text' : 'password'"
+        autocomplete="current-password"
+        [readOnly]="s.kind === 'submitting'"
+      />
+      <button
+        type="button"
+        class="reveal"
+        aria-controls="login-password"
+        [attr.aria-pressed]="reveal()"
+        [attr.aria-label]="reveal() ? 'Hide password' : 'Show password'"
+        (click)="toggleReveal()"
+      >
+        {{ reveal() ? 'Hide' : 'Show' }}
+      </button>
+    </app-form-field>
+
+    <button
+      matButton="filled"
+      type="submit"
+      class="submit"
+      [class.busy]="s.kind === 'submitting'"
+      [attr.aria-disabled]="s.kind === 'submitting' ? 'true' : null"
+    >
+      @if (s.kind === 'submitting') {
+        <span class="spin" aria-hidden="true"></span>
+        Signing in…
+      } @else {
+        Sign in
+      }
+    </button>
+  </form>
+
+  <div class="foot">
+    <a routerLink="/status">Server status</a>
+  </div>
+</app-centered-card-layout>

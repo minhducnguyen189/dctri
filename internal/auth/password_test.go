@@ -62,3 +62,9 @@ func TestVerifyRejectsMalformedHash(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyDummyReturnsFalse(t *testing.T) {
+	if VerifyDummy("dctri dummy password for timing") {
+		t.Fatal("VerifyDummy returned true")
+	}
+}

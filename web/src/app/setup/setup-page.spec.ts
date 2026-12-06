@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
+import { AuthService } from '../core/auth/auth.service';
 import { SETUP_URL, SetupService } from '../core/setup/setup.service';
 import { MESSAGES, SetupPage } from './setup-page';
 
@@ -127,11 +128,14 @@ describe('SetupPage', () => {
   });
 
   it('navigates to / and marks setup done when created (AC 2)', async () => {
+    const auth = TestBed.inject(AuthService);
+    auth.user.set(null); // e.g. a guard checked the session before setup
     await fillValid();
     await submit();
     await respond({ user: { id: 1, username: 'admin', isAdmin: true } });
     expect(navigate).toHaveBeenCalledWith('/', { replaceUrl: true });
     expect(TestBed.inject(SetupService).required()).toBe(false);
+    expect(auth.user()).toBeUndefined(); // reloaded by the next guard, now with the new cookie
   });
 
   it('navigates to /login when setup was already done (409, AC 4)', async () => {

@@ -1,8 +1,11 @@
 import { Routes } from '@angular/router';
 
+import { authGuard, guestGuard } from './core/auth/auth.guards';
 import { setupDoneGuard, setupPendingGuard } from './core/setup/setup.guards';
-import { LoginPlaceholderPage } from './login/login-placeholder-page';
+import { ImagesPlaceholderPage } from './images/images-placeholder-page';
+import { LoginPage } from './login/login-page';
 import { SetupPage } from './setup/setup-page';
+import { AppShell } from './shell/app-shell';
 import { StatusPage } from './status/status-page';
 
 export const routes: Routes = [
@@ -11,8 +14,23 @@ export const routes: Routes = [
     path: '',
     canActivateChild: [setupDoneGuard],
     children: [
-      { path: '', component: StatusPage, title: 'dctri' },
-      { path: 'login', component: LoginPlaceholderPage, title: 'Sign in · dctri' },
+      {
+        path: 'login',
+        component: LoginPage,
+        canActivate: [guestGuard],
+        title: 'Sign in · dctri',
+      },
+      { path: 'status', component: StatusPage, title: 'Status · dctri' },
+      {
+        path: '',
+        component: AppShell,
+        canActivate: [authGuard],
+        canActivateChild: [authGuard],
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'images' },
+          { path: 'images', component: ImagesPlaceholderPage, title: 'Images · dctri' },
+        ],
+      },
     ],
   },
   { path: '**', redirectTo: '' },

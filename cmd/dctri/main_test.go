@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -32,5 +35,36 @@ func TestHealthcheck_ExitCodes(t *testing.T) {
 				t.Fatalf("exit = %d, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+type countingCleaner struct{ sessions, prunes atomic.Int32 }
+
+func (c *countingCleaner) DeleteExpired(context.Context) (int64, error) {
+	c.sessions.Add(1)
+	return 0, nil
+}
+func (c *countingCleaner) Prune(context.Context) (int64, error) { c.prunes.Add(1); return 0, nil }
+
+func TestCleanupLoopRunsAtStartAndStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &countingCleaner{}
+	done := make(chan struct{})
+	go func() {
+		cleanupLoop(ctx, 10*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)), c, c)
+		close(done)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for c.sessions.Load() < 2 || c.prunes.Load() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("cleanup ran %d/%d times, want at least 2", c.sessions.Load(), c.prunes.Load())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("cleanupLoop did not stop after cancel")
 	}
 }

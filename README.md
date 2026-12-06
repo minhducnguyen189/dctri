@@ -11,7 +11,7 @@ curl -fsSLO https://raw.githubusercontent.com/minhducnguyen189/dctri/main/compos
 docker compose up -d
 ```
 
-Open `http://<host>:8080`. On first launch you land on **Create the admin account** (see [First-run setup](#first-run-setup)); after that the status page should show **dctri is running** with all three checks green.
+Open `http://<host>:8080`. On first launch you land on **Create the admin account** (see [First-run setup](#first-run-setup)); after that you sign in (see [Signing in](#signing-in)). The status page at `http://<host>:8080/status` should show **dctri is running** with all three checks green.
 
 ### Podman
 
@@ -31,6 +31,14 @@ A fresh install has no users, so every page redirects to `/setup`, where you cre
 Until that account exists, **whoever opens the page first becomes admin**. Create it right after `compose up`. On a host reachable from an untrusted network, bind the port to localhost until then (`DCTRI_PORT=127.0.0.1:8080` in `.env`, then reach it with an SSH tunnel), and switch back afterwards.
 
 Once the admin exists, `/setup` redirects to the sign-in page and `POST /api/setup` answers `409`.
+
+## Signing in
+
+Every page except sign-in and the status page (`/status`) needs an account, and so does every API endpoint except `/api/health`, `/api/setup` and `/api/login`. A session lasts 7 days from your last visit and survives container restarts. **Log out** in the top bar ends it on the server.
+
+After 10 failed sign-ins for one username within 15 minutes, that username is locked for 15 minutes, even with the right password. Other usernames are unaffected.
+
+Behind a reverse proxy, keep the original `Host` header (the default for nginx `proxy_pass` with `proxy_set_header Host $host`, Caddy and Traefik): write requests from browsers that don't send `Sec-Fetch-Site` are checked by comparing `Origin` with `Host`, and are refused with `403` if they differ.
 
 ## Container runtime socket
 
@@ -76,6 +84,8 @@ It answers 200 while the database works (even if the runtime is unavailable) and
 - **Status page says "Container runtime not reachable"**: the socket is not mounted, or the path is wrong. Check the table above. On SELinux hosts (Fedora, RHEL) keep `security_opt: [label=disable]` from `compose.podman.yaml`; without it access is denied.
 - **"Database problem" or the container keeps restarting**: check `docker compose logs dctri` (or `podman compose -f compose.podman.yaml logs dctri`). The `dctri-data` volume must be writable and the disk not full.
 - **Signed out right after setup or sign-in, behind a reverse proxy**: with `DCTRI_COOKIE_SECURE=true` over plain HTTP the browser drops the cookie. Use `auto` (the default) and have the proxy send `X-Forwarded-Proto: https`.
+- **"Too many failed attempts"**: wait the minutes shown; the lock is per username and lifts by itself. Restarting the container does not lift it.
+- **`403 {"error":"cross_origin"}` behind a reverse proxy**: the proxy rewrites `Host`. Pass the original `Host` through (see [Signing in](#signing-in)).
 - **Port 8080 already in use**: set `DCTRI_PORT=8081` in `.env`.
 - **Page does not load at all**: `docker compose ps` should show the container as `healthy`.
 

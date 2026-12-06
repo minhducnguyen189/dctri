@@ -30,6 +30,7 @@ import (
 const (
 	shutdownTimeout    = 10 * time.Second
 	healthcheckTimeout = 4 * time.Second
+	cleanupInterval    = time.Hour
 )
 
 func main() {
@@ -89,11 +90,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		logger.Info("container runtime "+string(status), "socket", cfg.RuntimeSocket)
 	}
 
+	sessions := &auth.SessionStore{DB: conn}
+	limiter := &auth.LoginLimiter{DB: conn}
+	go cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter)
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.NewServer(httpapi.Deps{
 			DB: conn, Engine: prober, Version: version.Version,
-			Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn},
+			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter,
 			CookieSecure: cfg.CookieSecure,
 			SPA:          web.Handler(web.Dist), Logger: logger,
 		}),
@@ -116,6 +121,42 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+type expiredSessionDeleter interface {
+	DeleteExpired(ctx context.Context) (int64, error)
+}
+
+type loginPruner interface {
+	Prune(ctx context.Context) (int64, error)
+}
+
+// cleanupLoop deletes expired sessions and stale login failures and lockouts,
+// once at startup and then every interval, until ctx is cancelled.
+func cleanupLoop(ctx context.Context, interval time.Duration, logger *slog.Logger, s expiredSessionDeleter, l loginPruner) {
+	run := func() {
+		if n, err := s.DeleteExpired(ctx); err != nil {
+			logger.Warn("cleanup: expired sessions", "err", err)
+		} else {
+			logger.Debug("cleanup: expired sessions", "deleted", n)
+		}
+		if n, err := l.Prune(ctx); err != nil {
+			logger.Warn("cleanup: login limits", "err", err)
+		} else {
+			logger.Debug("cleanup: login limits", "deleted", n)
+		}
+	}
+	run()
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			run()
+		}
+	}
 }
 
 // healthcheck returns the process exit code: 0 when url answers 200.

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/engine"
@@ -25,30 +26,46 @@ type Deps struct {
 	Engine       EngineProber
 	Users        UserStore
 	Sessions     SessionStore
+	Limiter      LoginLimiter
 	CookieSecure auth.CookieSecureMode
 	Version      string
 	SPA          http.Handler
 	Logger       *slog.Logger
+	Now          func() time.Time // defaults to time.Now; tests pin it
 }
 
-// NewServer returns the root handler.
+// NewServer returns the root handler. Only health, setup and login are
+// reachable without a session; every other /api route sits behind
+// requireSession. All API writes must be same-origin.
 func NewServer(d Deps) http.Handler {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
+	}
+	if d.Now == nil {
+		d.Now = time.Now
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", &healthHandler{deps: d})
 	setup := &setupHandler{deps: d}
 	mux.HandleFunc("GET /api/setup", setup.status)
 	mux.HandleFunc("POST /api/setup", setup.create)
-	// Unknown API paths get JSON 404, never the SPA's index.html.
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+	login := &loginHandler{deps: d}
+	mux.HandleFunc("POST /api/login", login.login)
+
+	protected := http.NewServeMux()
+	protected.HandleFunc("GET /api/session", login.session)
+	protected.HandleFunc("POST /api/logout", login.logout)
+	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
+	// callers get 401 first, so the route list isn't revealed.
+	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	})
+	mux.Handle("/api/", requireSession(d, protected))
+
 	if d.SPA != nil {
 		mux.Handle("/", d.SPA)
 	}
-	return mux
+	return sameOrigin(mux)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

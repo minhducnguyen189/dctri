@@ -55,3 +55,16 @@ func secure(r *http.Request, mode CookieSecureMode) bool {
 	// on, which at worst stops that client's cookie over plain HTTP.
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
+
+// ClearSessionCookie tells the browser to drop the session cookie.
+func ClearSessionCookie(w http.ResponseWriter, r *http.Request, mode CookieSecureMode) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1, // sent as Max-Age=0
+		HttpOnly: true,
+		Secure:   secure(r, mode),
+		SameSite: http.SameSiteLaxMode,
+	})
+}

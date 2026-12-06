@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -64,5 +65,16 @@ func TestParseCookieSecureMode(t *testing.T) {
 	}
 	if _, err := ParseCookieSecureMode("yes"); err == nil {
 		t.Error("Parse(yes): expected error")
+	}
+}
+
+func TestClearSessionCookie(t *testing.T) {
+	w := httptest.NewRecorder()
+	ClearSessionCookie(w, httptest.NewRequest("POST", "/api/logout", nil), SecureNever)
+	got := w.Header().Get("Set-Cookie")
+	for _, want := range []string{SessionCookieName + "=;", "Max-Age=0", "HttpOnly", "SameSite=Lax", "Path=/"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Set-Cookie %q lacks %q", got, want)
+		}
 	}
 }

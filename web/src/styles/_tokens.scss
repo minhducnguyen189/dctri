@@ -33,10 +33,18 @@
   --info-bg: #d2ddeb;
   --info-st: #3d5a80;
 
+  // Navigation surface (app shell sidebar)
+  --nav: #3d5a80;
+  --nav-ink: #f7f1e4;
+  --nav-muted: #d9e1ec;
+  --nav-stitch: rgba(247, 241, 228, 0.55);
+
   // Textures
   --tex: repeating-linear-gradient(0deg, rgba(90, 70, 50, 0.07) 0 1px, transparent 1px 3px),
     repeating-linear-gradient(90deg, rgba(90, 70, 50, 0.06) 0 1px, transparent 1px 3px);
   --felt: radial-gradient(rgba(60, 40, 20, 0.05) 1px, transparent 1.2px);
+  --nav-tex: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.14) 0 1px, transparent 1px 5px);
 
   // Shape and spacing
   --radius-md: 14px;
@@ -68,6 +76,10 @@
     --ok-st: #8bc683;
     --info-bg: #233a5c;
     --info-st: #8fb0da;
+    --nav: #18233a;
+    --nav-ink: #f2ebdd;
+    --nav-muted: #b9c3d3;
+    --nav-stitch: rgba(226, 179, 72, 0.7);
     --tex: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px),
       repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 5px);
     --felt: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.2px);
