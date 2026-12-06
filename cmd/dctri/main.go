@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/config"
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
@@ -92,7 +93,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Addr: cfg.Addr,
 		Handler: httpapi.NewServer(httpapi.Deps{
 			DB: conn, Engine: prober, Version: version.Version,
-			SPA: web.Handler(web.Dist), Logger: logger,
+			Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn},
+			CookieSecure: cfg.CookieSecure,
+			SPA:          web.Handler(web.Dist), Logger: logger,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

@@ -11,7 +11,7 @@ curl -fsSLO https://raw.githubusercontent.com/minhducnguyen189/dctri/main/compos
 docker compose up -d
 ```
 
-Open `http://<host>:8080`. The status page should show **dctri is running** with all three checks green.
+Open `http://<host>:8080`. On first launch you land on **Create the admin account** (see [First-run setup](#first-run-setup)); after that the status page should show **dctri is running** with all three checks green.
 
 ### Podman
 
@@ -23,6 +23,14 @@ podman compose -f compose.podman.yaml up -d
 ```
 
 > Until the first release tag is published, `:latest` does not exist yet. Set `DCTRI_IMAGE=ghcr.io/minhducnguyen189/dctri:edge` in `.env` to run the latest build from `main`.
+
+## First-run setup
+
+A fresh install has no users, so every page redirects to `/setup`, where you create the admin account (password at least 12 characters). You are signed in straight away. The admin is the only account that can manage other users.
+
+Until that account exists, **whoever opens the page first becomes admin**. Create it right after `compose up`. On a host reachable from an untrusted network, bind the port to localhost until then (`DCTRI_PORT=127.0.0.1:8080` in `.env`, then reach it with an SSH tunnel), and switch back afterwards.
+
+Once the admin exists, `/setup` redirects to the sign-in page and `POST /api/setup` answers `409`.
 
 ## Container runtime socket
 
@@ -47,6 +55,7 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | `TRIVY_CACHE_DIR` | `/cache/trivy` | Trivy vulnerability DB and cache. Volume `dctri-trivy-cache`. |
 | `DCTRI_RUNTIME_SOCKET` | `/var/run/docker.sock` | Runtime API socket path inside the container. |
 | `DCTRI_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stdout. |
+| `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
 
 Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
 
@@ -66,6 +75,7 @@ It answers 200 while the database works (even if the runtime is unavailable) and
 
 - **Status page says "Container runtime not reachable"**: the socket is not mounted, or the path is wrong. Check the table above. On SELinux hosts (Fedora, RHEL) keep `security_opt: [label=disable]` from `compose.podman.yaml`; without it access is denied.
 - **"Database problem" or the container keeps restarting**: check `docker compose logs dctri` (or `podman compose -f compose.podman.yaml logs dctri`). The `dctri-data` volume must be writable and the disk not full.
+- **Signed out right after setup or sign-in, behind a reverse proxy**: with `DCTRI_COOKIE_SECURE=true` over plain HTTP the browser drops the cookie. Use `auto` (the default) and have the proxy send `X-Forwarded-Proto: https`.
 - **Port 8080 already in use**: set `DCTRI_PORT=8081` in `.env`.
 - **Page does not load at all**: `docker compose ps` should show the container as `healthy`.
 

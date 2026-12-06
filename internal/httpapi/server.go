@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/engine"
 )
 
@@ -20,11 +21,14 @@ type EngineProber interface {
 
 // Deps are the collaborators the handlers need.
 type Deps struct {
-	DB      *sql.DB
-	Engine  EngineProber
-	Version string
-	SPA     http.Handler
-	Logger  *slog.Logger
+	DB           *sql.DB
+	Engine       EngineProber
+	Users        UserStore
+	Sessions     SessionStore
+	CookieSecure auth.CookieSecureMode
+	Version      string
+	SPA          http.Handler
+	Logger       *slog.Logger
 }
 
 // NewServer returns the root handler.
@@ -34,6 +38,9 @@ func NewServer(d Deps) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", &healthHandler{deps: d})
+	setup := &setupHandler{deps: d}
+	mux.HandleFunc("GET /api/setup", setup.status)
+	mux.HandleFunc("POST /api/setup", setup.create)
 	// Unknown API paths get JSON 404, never the SPA's index.html.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})

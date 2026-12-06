@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
 )
@@ -35,6 +36,7 @@ func newTestServer(t *testing.T, p EngineProber, closeDB bool) http.Handler {
 	spa := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "spa") })
 	return NewServer(Deps{
 		DB: conn, Engine: p, Version: "1.2.3", SPA: spa,
+		Users: &auth.UserStore{DB: conn}, Sessions: &auth.SessionStore{DB: conn}, CookieSecure: auth.SecureAuto,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 }

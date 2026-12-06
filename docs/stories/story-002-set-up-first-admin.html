@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="002">
 <meta name="doc:epic" content="001">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="2">
 <title>Story 002: Set up the first admin account on first launch</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As the person installing the app, I want to be forced to create the admin account on first visit, so that the app is never reachable without authentication.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given no users exist, when I open any URL in the app, then I am redirected to <code>/setup</code>.</li>
-  <li>☐ Given I am on <code>/setup</code>, when I submit a username and a password (min 12 chars) with matching confirmation, then the admin account is created and I am logged in.</li>
-  <li>☐ Given a password shorter than 12 chars or a mismatched confirmation, when I submit, then I see a validation error and no account is created.</li>
-  <li>☐ Given an admin already exists, when anyone requests <code>/setup</code> or <code>POST /api/setup</code>, then the page redirects to login and the API returns 409.</li>
-  <li>☐ Given two setup requests arrive concurrently, when both are processed, then exactly one admin is created.</li>
+  <li>☑ Given no users exist, when I open any URL in the app, then I am redirected to <code>/setup</code>.</li>
+  <li>☑ Given I am on <code>/setup</code>, when I submit a username and a password (min 12 chars) with matching confirmation, then the admin account is created and I am logged in.</li>
+  <li>☑ Given a password shorter than 12 chars or a mismatched confirmation, when I submit, then I see a validation error and no account is created.</li>
+  <li>☑ Given an admin already exists, when anyone requests <code>/setup</code> or <code>POST /api/setup</code>, then the page redirects to login and the API returns 409.</li>
+  <li>☑ Given two setup requests arrive concurrently, when both are processed, then exactly one admin is created.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-001</p>

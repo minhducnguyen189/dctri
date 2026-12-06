@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="2">
+<meta name="doc:story" content="002">
+<meta name="doc:status" content="implemented">
+<title>Design: Set up the first admin account on first launch (issue #2)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  /* CenteredCardLayout (existing) */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:640px;padding:20px}
+  #mockups .card{width:100%;max-width:440px;padding:26px 28px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  /* new:FormField */
+  #mockups form{margin-top:16px}
+  #mockups .field{margin-bottom:14px}
+  #mockups .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .control{display:flex;align-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink)}
+  #mockups .control .val{flex:1;padding:0 12px;font-size:14px}
+  #mockups .control.focus{outline:3px solid var(--ink);outline-offset:2px}
+  #mockups .control.err{border:2px solid var(--red)}
+  #mockups .control.off{opacity:.6}
+  #mockups .reveal{align-self:stretch;display:flex;align-items:center;min-width:56px;justify-content:center;padding:0 12px;border-left:1.5px dashed var(--line);font-size:12.5px;font-weight:800;color:var(--muted)}
+  #mockups .hint{font-size:12.5px;color:var(--muted);margin-top:4px}
+  #mockups .errtext{display:flex;gap:5px;align-items:center;color:var(--red-t);font-size:12.5px;font-weight:800;margin-top:4px}
+  #mockups .errtext svg{flex:none}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;padding:0 14px;background:transparent;color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:none}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .foot{display:flex;justify-content:space-between;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Set up the first admin account on first launch (issue #2)</h1>
+<p>Story: <a href="../stories/story-002-set-up-first-admin.html">story-002-set-up-first-admin</a> · Epic: <a href="../epics/epic-001-set-up-platform-and-auth.html">epic-001-set-up-platform-and-auth</a></p>
+
+<h2>Summary</h2>
+<p>A fresh install has no users, and every app URL redirects to <code>/setup</code>. On that page the installer creates the one admin account. The server hashes the password with argon2id and creates the account with a single conditional <code>INSERT</code>, so concurrent requests can never produce two admins. It then creates a session in SQLite and sets the session cookie, which leaves the installer logged in. Story 003 builds login and logout on the same <code>users</code> and <code>sessions</code> tables, password hashing and cookie code.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given no users exist, when I open any URL in the app, then I am redirected to <code>/setup</code>.</td><td>All app routes except <code>/setup</code> sit under a parent route with <code>setupDoneGuard</code>. The guard reads <code>SetupService.required()</code>, which is loaded once from <code>GET /api/setup</code> → <code>{"required": true}</code>. While setup is required, the guard returns <code>UrlTree('/setup')</code>. Unknown paths go through the <code>**</code> → <code>''</code> redirect and are guarded the same way. On the server, the SPA handler already serves <code>index.html</code> for every non-API path, so deep links reach the guard.</td></tr>
+    <tr><td>AC 2: Given I am on <code>/setup</code>, when I submit a username and a password (min 12 chars) with matching confirmation, then the admin account is created and I am logged in.</td><td><code>POST /api/setup</code> validates the input, hashes the password (argon2id) and calls <code>auth.UserStore.CreateFirstAdmin</code> (<code>is_admin = 1</code>). It then calls <code>auth.SessionStore.Create</code>, sets the <code>dctri_session</code> cookie and returns 201. The page marks setup done and navigates to <code>/</code> with <code>replaceUrl</code>. "Logged in" means a valid session row plus the HttpOnly cookie. Story 003's middleware is what will check them.</td></tr>
+    <tr><td>AC 3: Given a password shorter than 12 chars or a mismatched confirmation, when I submit, then I see a validation error and no account is created.</td><td>Client: the reactive form has <code>minLength(12)</code> on the password and a cross-field <code>passwordsMatch</code> validator. A failed submit shows the inline errors (mockup-setup-validation), sends no request, and moves focus to the first invalid field. Server, the same rules again: <code>auth.ValidateSetup</code> returns 400 <code>{"error":"validation","fields":{…}}</code> before any hashing or database write, so a direct API call can't skip them either.</td></tr>
+    <tr><td>AC 4: Given an admin already exists, when anyone requests <code>/setup</code> or <code>POST /api/setup</code>, then the page redirects to login and the API returns 409.</td><td>Page: <code>setupPendingGuard</code> on <code>/setup</code> returns <code>UrlTree('/login')</code> when <code>required()</code> is false. In this story <code>/login</code> is a placeholder card (mockup-login-placeholder), which story 003 replaces with the real form. API: the handler first checks <code>UserStore.Any</code> and returns 409 <code>{"error":"already_set_up"}</code> before validating or hashing. The insert also returns <code>ErrAlreadySetUp</code> if it loses a race, and that maps to 409 as well.</td></tr>
+    <tr><td>AC 5: Given two setup requests arrive concurrently, when both are processed, then exactly one admin is created.</td><td>One SQL statement does the check and the insert together: <code>INSERT INTO users … SELECT … WHERE NOT EXISTS (SELECT 1 FROM users)</code>. SQLite serializes writers, and the pool already uses <code>SetMaxOpenConns(1)</code>. If <code>RowsAffected</code> is 0, the result is <code>ErrAlreadySetUp</code>. A partial unique index, <code>users_one_admin ON users(is_admin) WHERE is_admin = 1</code>, guarantees one admin at the schema level as a backstop. A test fires 20 concurrent POSTs and expects exactly one 201, nineteen 409s and one user row.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Routes</strong> (<code>app.routes.ts</code>): <code>/setup</code> → <code>SetupPage</code> (guard <code>setupPendingGuard</code>, title "Set up dctri"). A parent route <code>''</code> with <code>canActivateChild: [setupDoneGuard]</code> holds <code>''</code> → <code>StatusPage</code> and <code>login</code> → <code>LoginPlaceholderPage</code> (title "Sign in · dctri"). <code>**</code> → <code>''</code> is unchanged.</li>
+  <li><strong>States on <code>/setup</code></strong>: form (initial and filled), validation (client or server field errors), submitting, and server error (network failure or 5xx). There is no loading or empty state: the guard resolves before the page renders, and while <code>GET /api/setup</code> is in flight the router shows nothing. That takes one round trip on localhost.</li>
+  <li><strong>States on <code>/login</code> (placeholder)</strong>: one static state.</li>
+  <li><strong>Validation timing</strong> (ui-ux-pro-max, <code>ux</code> "Inline Validation", Angular stack "Display validation errors clearly"):
+    <ul>
+      <li>A field's error shows once the field has lost focus (<code>touched</code>) or after a submit attempt, never on page load.</li>
+      <li>The mismatch error shows on Confirm password once that field has been touched.</li>
+      <li>Errors clear as soon as the value becomes valid.</li>
+    </ul></li>
+  <li><strong>Submit button stays enabled</strong> (a decision that departs from the story sketch's greyed-out button). A disabled button gives no feedback about what is wrong and can't be focused. On an invalid submit, the page calls <code>markAllAsTouched()</code>, moves focus to the first invalid input, and sends no request. With three fields and every error inline, no error summary is needed: ui-ux-pro-max's "Focusable Error Summary" guidance is satisfied by moving focus to the field.</li>
+  <li><strong>Submitting</strong>: the button shows a spinner and the text "Creating account…", and gets <code>aria-disabled="true"</code>. Further clicks are ignored. The inputs become read-only, not disabled, so their values stay visible and keep their contrast.</li>
+  <li><strong>Password fields</strong> (ui-ux-pro-max "Password Visibility", "Accessible Authentication"):
+    <ul>
+      <li>Each has a "Show" / "Hide" text toggle with <code>aria-pressed</code> and a target of at least 44×44.</li>
+      <li><code>autocomplete="new-password"</code> on both. Username uses <code>autocomplete="username"</code>, <code>autocapitalize="none"</code> and <code>spellcheck="false"</code>.</li>
+      <li>Paste is allowed, and there are no composition rules (NIST 800-63B): length is the only rule.</li>
+    </ul></li>
+  <li><strong>Accessibility</strong>:
+    <ul>
+      <li>Every input has a visible <code>&lt;label for&gt;</code>.</li>
+      <li>Hint and error text are linked with <code>aria-describedby</code>. An invalid input gets <code>aria-invalid="true"</code>.</li>
+      <li>The error <code>&lt;div&gt;</code> under each field has <code>role="alert"</code>, so it is announced as it appears.</li>
+      <li>The server-error banner has <code>role="alert"</code>.</li>
+      <li>Focus rings use the global <code>:focus-visible</code> style (3px <code>--ink</code>).</li>
+    </ul></li>
+  <li><strong>Reused components</strong>: <code>CenteredCardLayout</code>, <code>Banner</code> (<code>tone="err"</code>), and the Material <code>matButton="filled"</code> with the existing fabric overrides.</li>
+  <li><strong>New components</strong>: <code>new:FormField</code> in <code>shared/form-field/</code>. It provides the label, a projected control, the hint and the error, and wires up the ids and <code>aria-describedby</code>. Stories 003, 004 and 006 reuse it for their forms. Native inputs are used instead of Material's <code>mat-form-field</code>, because the agreed sketches put a static label above the input, not a floating label. <code>new:SetupPage</code>, <code>new:LoginPlaceholderPage</code>.</li>
+  <li><strong>Changed component</strong>: <code>Banner</code> gets a third tone, <code>'info'</code>, mapped to the existing <code>--info-bg</code> / <code>--info-st</code> tokens. The login placeholder uses it.</li>
+  <li><strong>New theme tokens</strong>: none. Inputs use the existing <code>--input</code>, <code>--line</code>, <code>--red</code> and <code>--red-t</code>.</li>
+  <li><strong>ui-ux-pro-max queries run</strong>:
+    <ul>
+      <li><code>ux</code>: "inline validation form errors", "submit button disabled", "password visibility toggle", "accessible authentication".</li>
+      <li><code>--stack angular</code>: "reactive forms validation errors". This settled reactive forms and showing errors once a field is touched.</li>
+    </ul></li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body, in light and dark through <code>prefers-color-scheme</code>. Each mockup is the build target for its screen and state. The copy is final.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>First-run setup</td><td>form</td><td><a href="#mockup-setup-form">mockup-setup-form</a></td><td>CenteredCardLayout, MatButton (filled), new:FormField, new:SetupPage</td></tr>
+    <tr><td>First-run setup</td><td>validation</td><td><a href="#mockup-setup-validation">mockup-setup-validation</a></td><td>new:FormField (error)</td></tr>
+    <tr><td>First-run setup</td><td>submitting</td><td><a href="#mockup-setup-submitting">mockup-setup-submitting</a></td><td>MatButton (filled, busy)</td></tr>
+    <tr><td>First-run setup</td><td>server-error</td><td><a href="#mockup-setup-server-error">mockup-setup-server-error</a></td><td>Banner (err)</td></tr>
+    <tr><td>Login (placeholder until story 003)</td><td>placeholder</td><td><a href="#mockup-login-placeholder">mockup-login-placeholder</a></td><td>CenteredCardLayout, Banner (info styling via <code>--info-*</code>), new:LoginPlaceholderPage</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story sketches:</p>
+<ul>
+  <li>The submit button is no longer greyed out in the validation state (see above).</li>
+  <li>Added a Show/Hide toggle on both password fields and a hint under Username.</li>
+  <li>Added the submitting, server-error and login-placeholder states.</li>
+  <li>The sketch's username, heading, subtitle and button copy are kept.</li>
+</ul>
+
+<h2>Architecture</h2>
+<h3>Go backend</h3>
+<pre><code>internal/auth/password.go      HashPassword(pw) (string, error); VerifyPassword(encoded, pw) (bool, error)
+internal/auth/validate.go      ValidateSetup(SetupInput) FieldErrors; NormalizeUsername
+internal/auth/users.go         UserStore{DB}: Any(ctx), CreateFirstAdmin(ctx, username, hash) (User, error)
+internal/auth/sessions.go      SessionStore{DB}: Create(ctx, userID) (token string, Session, error)
+internal/auth/cookie.go        SetSessionCookie(w, r, token, expires, mode); SessionCookieName = "dctri_session"
+internal/auth/errors.go        ErrAlreadySetUp
+internal/config/config.go      + CookieSecure CookieSecureMode   (DCTRI_COOKIE_SECURE=auto|true|false, default auto)
+internal/httpapi/setup.go      GET /api/setup, POST /api/setup
+internal/httpapi/server.go     + Deps.Users, Deps.Sessions, Deps.CookieSecure; register the setup routes before the /api/ catch-all
+internal/db/migrations/0002_users_sessions.sql
+cmd/dctri/main.go              build the stores and pass them into Deps
+go.mod                         + golang.org/x/crypto (argon2)
+</code></pre>
+<ul>
+  <li><strong>New dependency, <code>golang.org/x/crypto</code></strong>: the standard library has no argon2id or bcrypt, and the story requires one of them. <code>x/crypto</code> is maintained by the Go team and is pure Go, so CGO stays off. argon2id was chosen over bcrypt because it is OWASP's first choice and has no 72-byte input limit.</li>
+  <li><strong>Hash parameters</strong> (OWASP minimum for argon2id): <code>m=19456</code> KiB, <code>t=2</code>, <code>p=1</code>, a 16-byte salt from <code>crypto/rand</code> and a 32-byte key. Hashes are stored as <code>$argon2id$v=19$m=19456,t=2,p=1$&lt;salt b64&gt;$&lt;key b64&gt;</code>. <code>VerifyPassword</code> reads the parameters from the stored string, so they can be raised later without a migration, and compares with <code>subtle.ConstantTimeCompare</code>. Story 003 uses <code>VerifyPassword</code>.</li>
+  <li><strong>Interfaces where they are used</strong>, the same convention as <code>EngineProber</code>:
+<pre><code>// internal/httpapi
+type UserStore interface {
+    Any(ctx context.Context) (bool, error)
+    CreateFirstAdmin(ctx context.Context, username, passwordHash string) (auth.User, error)
+}
+type SessionStore interface {
+    Create(ctx context.Context, userID int64) (token string, s auth.Session, err error)
+}
+</code></pre></li>
+  <li><strong><code>POST /api/setup</code> handler</strong>:
+    <ol>
+      <li>The request must have <code>Content-Type: application/json</code>, otherwise 415. This also stops cross-site form posts: an HTML form can't send that content type, and a cross-origin <code>fetch</code> with it triggers a CORS preflight, which the server never approves.</li>
+      <li>Read the body through <code>http.MaxBytesReader</code> with a 4 KiB limit, otherwise 413. Decode it with <code>DisallowUnknownFields</code>; a malformed body gets 400 <code>{"error":"bad_request"}</code>.</li>
+      <li>If <code>Users.Any</code> returns true, answer 409. This runs before hashing, so repeated calls after setup cost nothing.</li>
+      <li>If <code>ValidateSetup</code> returns field errors, answer 400 with them.</li>
+      <li>Call <code>HashPassword</code>.</li>
+      <li>Call <code>CreateFirstAdmin</code>. <code>ErrAlreadySetUp</code> → 409. Any other error → 500 <code>{"error":"internal"}</code>, with the details logged.</li>
+      <li>Call <code>Sessions.Create</code>, then <code>SetSessionCookie</code>.</li>
+      <li>Return 201 with the user.</li>
+    </ol>
+    The admin row and the session row are written one after the other, not in one transaction. If the session insert fails, the admin exists but has no cookie: the handler returns 500 and logs it, and the next visit goes through <code>/login</code>. This is rare and recoverable, and keeping the two stores separate is worth more than closing that gap.</li>
+  <li><strong><code>CreateFirstAdmin</code></strong>:
+<pre><code>INSERT INTO users (username, password_hash, is_admin, created_at)
+SELECT ?, ?, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE NOT EXISTS (SELECT 1 FROM users);
+</code></pre>
+    If <code>RowsAffected() == 0</code>, or a <code>UNIQUE</code> constraint error comes back from <code>users_one_admin</code>, it returns <code>ErrAlreadySetUp</code>.</li>
+  <li><strong>Sessions</strong>:
+    <ul>
+      <li>The token is 32 bytes from <code>crypto/rand</code>, sent to the client as base64url without padding.</li>
+      <li>Only <code>sha256(token)</code> is stored, so a leaked database can't be replayed as sessions.</li>
+      <li><code>expires_at = now + 7 days</code>, as story 003's non-functional requirement says. Sliding renewal and the check on each request are story 003's middleware.</li>
+    </ul></li>
+  <li><strong>Cookie</strong>:
+    <ul>
+      <li><code>dctri_session=&lt;token&gt;; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800</code>, plus <code>Secure</code> when the setting below calls for it.</li>
+      <li><code>DCTRI_COOKIE_SECURE=auto</code> (the default) sets <code>Secure</code> when <code>r.TLS != nil</code> or <code>X-Forwarded-Proto</code> is <code>https</code>. <code>true</code> always sets it and <code>false</code> never does.</li>
+      <li>Trusting <code>X-Forwarded-Proto</code> without checking the source is acceptable here, because the header only switches the flag on. The worst a forged header can do is mark the cookie Secure over plain HTTP, which only stops that client from logging in.</li>
+      <li>Both the README and <code>.env.example</code> document this setting.</li>
+    </ul></li>
+  <li><strong>Logging</strong>: on success, <code>INFO "admin account created" username=…</code>. Passwords, hashes and tokens are never logged.</li>
+</ul>
+<h3>Angular frontend</h3>
+<pre><code>web/src/app/core/setup/setup.service.ts       SetupService
+web/src/app/core/setup/setup.model.ts         SetupStatus, SetupRequest, SetupResult, FieldErrors
+web/src/app/core/setup/setup.guards.ts        setupDoneGuard, setupPendingGuard (CanActivateFn / CanActivateChildFn)
+web/src/app/shared/form-field/form-field.ts   new:FormField
+web/src/app/setup/setup-page.ts (+ .html, .scss)
+web/src/app/setup/passwords-match.validator.ts
+web/src/app/login/login-placeholder-page.ts
+web/src/app/app.routes.ts                     route table above
+</code></pre>
+<ul>
+  <li><strong><code>SetupService</code></strong>:
+<pre><code>@Injectable({ providedIn: 'root' })
+export class SetupService {
+  /** undefined until loaded; null when GET /api/setup failed. */
+  readonly required = signal&lt;boolean | null | undefined&gt;(undefined);
+  load(): Observable&lt;boolean | null&gt;;          // cached: one HTTP call per app load (shareReplay)
+  submit(req: SetupRequest): Observable&lt;SetupResult&gt;;
+  markDone(): void;                              // required.set(false)
+}
+
+export type SetupResult =
+  | { kind: 'created' }
+  | { kind: 'already-set-up' }                   // 409
+  | { kind: 'invalid'; fields: FieldErrors }     // 400 validation
+  | { kind: 'server-error' }                     // 5xx, 413, 415, 400 bad_request
+  | { kind: 'unreachable' };                     // network error / non-JSON
+</code></pre></li>
+  <li><strong>Guards</strong>:
+    <ul>
+      <li>Both call <code>load()</code>.</li>
+      <li><code>setupDoneGuard</code>: <code>true</code> → <code>/setup</code>, otherwise allow.</li>
+      <li><code>setupPendingGuard</code>: <code>false</code> → <code>/login</code>, otherwise allow.</li>
+      <li>If the status can't be loaded (<code>null</code>), both guards allow navigation. The status page can then report "server unreachable", and on <code>/setup</code> the submit reports the error. Security doesn't depend on these guards: the server enforces 409, and story 003 adds 401.</li>
+    </ul></li>
+  <li><strong><code>SetupPage</code> form</strong>:
+<pre><code>readonly form = new FormGroup({
+  username: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^[A-Za-z0-9._-]{3,32}$/)] }),
+  password: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(12), Validators.maxLength(256)] }),
+  confirm:  new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+}, { validators: passwordsMatch('password', 'confirm') });
+
+readonly state = signal&lt;{ kind: 'idle' } | { kind: 'submitting' } | { kind: 'error'; reason: 'unreachable' | 'server' }&gt;({ kind: 'idle' });
+readonly submitted = signal(false);
+</code></pre>
+    Actions:
+    <ul>
+      <li><code>submit()</code>: if the form is invalid, mark all fields touched and focus the first invalid input. Otherwise set the state to submitting and call <code>submit()</code> on the service. The username is sent trimmed. The password is sent as typed and never trimmed.</li>
+      <li>Then, by result:
+        <ul>
+          <li><code>created</code> → <code>markDone()</code> + <code>navigateByUrl('/', { replaceUrl: true })</code>.</li>
+          <li><code>already-set-up</code> → <code>markDone()</code> + navigate to <code>/login</code>.</li>
+          <li><code>invalid</code> → put each server message on its control's <code>setErrors({ server: msg })</code> and focus the first one.</li>
+          <li>Otherwise → the error state, which shows the banner and keeps the input.</li>
+        </ul></li>
+      <li><code>toggleReveal(field)</code>.</li>
+    </ul>
+    Password length is counted the same way on both sides: the server counts runes, and the client counts code points with <code>[...value].length</code> in a small custom validator instead of <code>Validators.minLength</code>, which counts UTF-16 units. That way a password with emoji gets the same verdict from both.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Migration <code>0002_users_sessions.sql</code></strong>, additive only, applied by the existing runner in its own transaction:
+<pre><code>CREATE TABLE users (
+  id            INTEGER PRIMARY KEY,
+  username      TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  password_hash TEXT    NOT NULL,
+  is_admin      INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+  created_at    TEXT    NOT NULL
+);
+-- At most one admin, enforced by the schema (AC 5 backstop; the epic has a single admin).
+CREATE UNIQUE INDEX users_one_admin ON users (is_admin) WHERE is_admin = 1;
+
+CREATE TABLE sessions (
+  token_hash   BLOB    PRIMARY KEY,            -- sha256(token)
+  user_id      INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  created_at   TEXT    NOT NULL,
+  last_seen_at TEXT    NOT NULL,
+  expires_at   TEXT    NOT NULL
+);
+CREATE INDEX sessions_user_id    ON sessions (user_id);
+CREATE INDEX sessions_expires_at ON sessions (expires_at);
+</code></pre>
+    <code>ON DELETE CASCADE</code> is there for story 005: deleting a user drops their sessions immediately. <code>foreign_keys(1)</code> is already set in the DSN.</li>
+  <li><strong>Validation rules</strong> (the server is the authority; the client mirrors them):
+<table>
+  <thead><tr><th>Field</th><th>Rule</th><th>Error text (client and server <code>fields</code> value)</th></tr></thead>
+  <tbody>
+    <tr><td>username</td><td>required (after trimming)</td><td>Enter a username</td></tr>
+    <tr><td>username</td><td><code>^[A-Za-z0-9._-]{3,32}$</code>, unique case-insensitively (only relevant from story 004 on)</td><td>Use 3–32 letters, numbers, dots, dashes or underscores</td></tr>
+    <tr><td>password</td><td>required</td><td>Enter a password</td></tr>
+    <tr><td>password</td><td>≥ 12 code points</td><td>Password must be at least 12 characters</td></tr>
+    <tr><td>password</td><td>≤ 256 code points (limits hashing cost)</td><td>Password must be at most 256 characters</td></tr>
+    <tr><td>passwordConfirm</td><td>required</td><td>Confirm the password</td></tr>
+    <tr><td>passwordConfirm</td><td>equals password</td><td>Passwords do not match</td></tr>
+  </tbody>
+</table></li>
+  <li><strong>API</strong> (all responses JSON with <code>Cache-Control: no-store</code>, through the existing <code>writeJSON</code>):
+<table>
+  <thead><tr><th>Method · path</th><th>Request</th><th>Responses</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /api/setup</code></td><td>—</td><td>200 <code>{"required": true|false}</code> · 500 <code>{"error":"internal"}</code> if the DB fails</td></tr>
+    <tr><td><code>POST /api/setup</code></td><td><code>{"username":"admin","password":"…","passwordConfirm":"…"}</code></td><td>201 <code>{"user":{"id":1,"username":"admin","isAdmin":true}}</code> + <code>Set-Cookie: dctri_session=…</code><br>400 <code>{"error":"validation","fields":{"password":"Password must be at least 12 characters"}}</code><br>400 <code>{"error":"bad_request"}</code> (malformed JSON / unknown field)<br>409 <code>{"error":"already_set_up"}</code><br>413 body &gt; 4 KiB · 415 non-JSON content type · 500 <code>{"error":"internal"}</code></td></tr>
+  </tbody>
+</table>
+  Both endpoints stay unauthenticated, as the epic says: setup, login and health are the only exceptions.</li>
+  <li><strong>Mapping</strong>: <code>auth.User{ID, Username, IsAdmin, CreatedAt}</code> → JSON <code>{id, username, isAdmin}</code>. The hash never leaves <code>auth</code>.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>Backend</th><th>What the user sees</th></tr></thead>
+  <tbody>
+    <tr><td>Two browsers submit setup at the same moment</td><td>One INSERT succeeds; the other affects 0 rows → 409.</td><td>The winner lands on <code>/</code>. The other browser goes to <code>/login</code> (placeholder).</td></tr>
+    <tr><td>Setup page left open, someone else finishes setup first</td><td>409 on submit.</td><td>Redirect to <code>/login</code>.</td></tr>
+    <tr><td>Password 11 chars / mismatch / bad username (client)</td><td>No request is sent.</td><td>Inline errors (mockup-setup-validation), focus moves to the first invalid field.</td></tr>
+    <tr><td>Same, sent straight to the API (curl)</td><td>400 with <code>fields</code>; nothing is hashed or written.</td><td>n/a. In the UI, server field errors show inline exactly like client errors.</td></tr>
+    <tr><td>Server unreachable on submit (container stopped)</td><td>n/a</td><td>Banner (mockup-setup-server-error), wording for unreachable. The input is kept and the button works again.</td></tr>
+    <tr><td>5xx on submit (DB error, session insert failed)</td><td>500, logged with details.</td><td>Banner, wording for a server error. If the admin row was written, the next submit gets 409 → <code>/login</code>.</td></tr>
+    <tr><td><code>GET /api/setup</code> fails when the app loads</td><td>n/a</td><td>The guards allow navigation. <code>/</code> shows the status page's existing "server unreachable" state. If the server comes back while setup is still required, the next app load redirects.</td></tr>
+    <tr><td>User presses Back after successful setup</td><td>—</td><td><code>replaceUrl</code> removed <code>/setup</code> from history. A forward navigation to it hits <code>setupPendingGuard</code> → <code>/login</code>.</td></tr>
+    <tr><td>Plain-HTTP LAN access</td><td><code>auto</code> leaves out <code>Secure</code>.</td><td>The cookie is stored and the user is logged in.</td></tr>
+    <tr><td>Behind a TLS reverse proxy</td><td>The proxy sends <code>X-Forwarded-Proto: https</code> → <code>Secure</code> is set.</td><td>Logged in.</td></tr>
+    <tr><td>Password with leading or trailing spaces or emoji</td><td>Not trimmed; counted in runes.</td><td>Accepted if ≥ 12 code points. Client and server agree.</td></tr>
+    <tr><td>Username "Admin" vs "admin"</td><td>Stored as typed (trimmed); <code>COLLATE NOCASE</code> keeps them unique.</td><td>—</td></tr>
+    <tr><td>Oversized body / wrong content type</td><td>413 / 415.</td><td>Not reachable from the UI.</td></tr>
+    <tr><td>Cross-site page tries to POST to <code>/api/setup</code></td><td>A form post fails with 415. A cross-origin JSON <code>fetch</code> is blocked by the CORS preflight.</td><td>—</td></tr>
+    <tr><td>Fresh install exposed to an untrusted network before setup</td><td>Whoever submits first becomes admin. A setup token was considered and declined in the brainstorm.</td><td>The README install steps say to finish setup right after <code>compose up</code>, or to bind the port to <code>127.0.0.1</code> until then.</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go unit tests</strong>:
+    <ul>
+      <li><code>auth/password_test.go</code>: <code>TestHashVerifyRoundTrip</code>, <code>TestVerifyWrongPassword</code>, <code>TestHashUsesRandomSalt</code>, <code>TestVerifyReadsParamsFromEncoding</code>, <code>TestVerifyRejectsMalformedHash</code>.</li>
+      <li><code>auth/validate_test.go</code>: table test over every row of the validation table, plus the 12-rune emoji password and leading spaces kept.</li>
+    </ul></li>
+  <li><strong>Go store tests</strong> against a temp SQLite file with the migrations applied:
+    <ul>
+      <li><code>auth/users_test.go</code>: <code>TestCreateFirstAdmin</code>, <code>TestCreateFirstAdminTwiceReturnsErrAlreadySetUp</code>, <code>TestCreateFirstAdminConcurrent</code> (20 goroutines → 1 success, 19 <code>ErrAlreadySetUp</code>, <code>COUNT(*) = 1</code>), <code>TestOneAdminIndex</code> (a direct second <code>is_admin=1</code> insert fails), <code>TestAny</code>.</li>
+      <li><code>auth/sessions_test.go</code>: <code>TestCreateStoresHashNotToken</code>, <code>TestCreateSetsSevenDayExpiry</code>, <code>TestDeleteUserCascadesSessions</code>.</li>
+    </ul></li>
+  <li><strong>Go handler tests</strong>, <code>httpapi/setup_test.go</code>, with <code>httptest</code> and the real stores:
+    <ul>
+      <li><code>TestGetSetupRequired</code> and <code>TestGetSetupNotRequired</code> (AC 1 backend).</li>
+      <li><code>TestPostSetupCreatesAdminAndSession</code> (AC 2): 201, the body shape, cookie attributes <code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Path=/</code>, <code>Max-Age=604800</code>, one session row whose hash matches the cookie, and <code>is_admin=1</code>.</li>
+      <li><code>TestPostSetupShortPassword</code> and <code>TestPostSetupMismatch</code> (AC 3): 400 with <code>fields</code> and zero user rows.</li>
+      <li><code>TestPostSetupAfterAdminExists</code> (AC 4): 409.</li>
+      <li><code>TestPostSetupConcurrent</code> (AC 5): 20 parallel requests → exactly one 201.</li>
+      <li><code>TestPostSetupRejectsNonJSON</code> (415), <code>TestPostSetupBodyTooLarge</code> (413), <code>TestPostSetupUnknownField</code> (400).</li>
+      <li><code>TestCookieSecureAuto</code>: no TLS → no Secure; <code>X-Forwarded-Proto: https</code> → Secure. <code>TestCookieSecureForced</code> covers <code>true</code> and <code>false</code>.</li>
+    </ul></li>
+  <li><strong>Other Go tests</strong>:
+    <ul>
+      <li><code>config_test.go</code>: <code>DCTRI_COOKIE_SECURE</code> parsing, with invalid values producing an error.</li>
+      <li><code>db_test.go</code>: migrating to version 2 is idempotent.</li>
+    </ul></li>
+  <li><strong>Angular tests</strong>:
+    <ul>
+      <li><code>setup.service.spec.ts</code>: <code>load()</code> caches one request; result mapping for 201, 400, 409, 500 and a network error.</li>
+      <li><code>setup.guards.spec.ts</code>: done guard redirects to <code>/setup</code> when required and allows otherwise; pending guard redirects to <code>/login</code> when not required; both allow when the status is <code>null</code>.</li>
+      <li><code>setup-page.spec.ts</code>:
+        <ul>
+          <li>No errors on load. The short-password error appears on blur, and the mismatch error after touching Confirm.</li>
+          <li>An invalid submit sends no request and focuses the first invalid input (AC 3).</li>
+          <li>Submitting shows "Creating account…" and ignores a second click.</li>
+          <li><code>created</code> navigates to <code>/</code>, and <code>already-set-up</code> navigates to <code>/login</code>.</li>
+          <li><code>invalid</code> shows the server messages inline. Unreachable and server errors show the banner and keep the values.</li>
+          <li>The reveal toggle switches <code>type</code> and <code>aria-pressed</code>.</li>
+        </ul></li>
+      <li><code>passwords-match.validator.spec.ts</code> and the code-point length validator spec.</li>
+      <li><code>form-field.spec.ts</code>: <code>aria-describedby</code> links the hint and the error; the error has <code>role="alert"</code>.</li>
+    </ul></li>
+  <li><strong>Smoke test</strong>: <code>scripts/smoke.sh</code> gains a setup step against a fresh container:
+    <ul>
+      <li><code>GET /api/setup</code> → <code>required: true</code>.</li>
+      <li><code>POST</code> → 201 with <code>Set-Cookie</code>.</li>
+      <li><code>GET /api/setup</code> → <code>required: false</code>, and a second <code>POST</code> → 409.</li>
+    </ul></li>
+  <li><strong>Manual verification</strong>, on a fresh <code>compose up</code>:
+    <ol>
+      <li>Open <code>/images</code>: you are redirected to <code>/setup</code>.</li>
+      <li>Submit an 11-character password: inline error, focus on Password.</li>
+      <li>Submit a valid form: you land on <code>/</code>, and DevTools shows an HttpOnly <code>dctri_session</code> cookie.</li>
+      <li>Open <code>/setup</code>: you are redirected to <code>/login</code>.</li>
+      <li>Check the setup page in dark mode and with keyboard only.</li>
+      <li>Behind a TLS proxy, the cookie carries <code>Secure</code>.</li>
+    </ol></li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>The login form, logout, the 401 middleware, sliding session renewal and login lockout (story 003). <code>/login</code> is only a placeholder here.</li>
+  <li><code>GET /api/session</code> ("who am I"), and showing the signed-in user in the UI (story 003).</li>
+  <li>A setup token, CAPTCHA or rate limiting on <code>/api/setup</code>. It is single-use: after one success it always answers 409.</li>
+  <li>Password strength meters, breached-password checks and composition rules.</li>
+  <li>Cleaning up expired sessions (story 003, which owns the session lifecycle).</li>
+  <li>CSRF tokens: SameSite=Lax plus requiring JSON covers it for now. Story 003 revisits this when state-changing authenticated endpoints arrive.</li>
+</ul>
+
+<h2>Changes made during implementation</h2>
+<ul>
+  <li><strong>Validator file name</strong>: the username, code-point length and password-match validators live together in <code>web/src/app/setup/setup-validators.ts</code>, not in a separate <code>passwords-match.validator.ts</code>.</li>
+  <li><strong><code>FormField</code> wiring</strong>: <code>FormField</code> comes with a small <code>FieldControl</code> directive (<code>appFieldControl</code>) placed on the projected input. The directive sets the input's <code>id</code>, <code>aria-describedby</code> and <code>aria-invalid</code> from the field, so pages don't wire the ids by hand.</li>
+  <li><strong>Compose files</strong>: <code>compose.yaml</code> and <code>compose.podman.yaml</code> pass <code>DCTRI_COOKIE_SECURE</code> through to the container (default <code>auto</code>). Without that, setting it in <code>.env</code> would have no effect.</li>
+  <li><strong>Placeholder link colour</strong>: the "Back to status" link on <code>/login</code> sets Material's <code>--mat-button-text-label-text-color</code> to <code>--ink</code>. Material's text button otherwise draws the label in the primary red, which differs from the mockup.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves <code>make test</code> passing.</p>
+<ol>
+  <li>☑ Migration <code>0002_users_sessions.sql</code>, plus a db test that it applies and is idempotent.</li>
+  <li>☑ <code>auth/password.go</code> (argon2id, encoded hash format), adding <code>golang.org/x/crypto</code>, with its tests.</li>
+  <li>☑ <code>auth/validate.go</code>: the validation rules and messages, with a table test.</li>
+  <li>☑ <code>auth/users.go</code> and <code>auth/sessions.go</code>: the stores (conditional insert, <code>ErrAlreadySetUp</code>, hashed session tokens), with store tests including the concurrency test.</li>
+  <li>☑ <code>config</code>: <code>DCTRI_COOKIE_SECURE</code>. <code>auth/cookie.go</code>: <code>SetSessionCookie</code>. Tests for both.</li>
+  <li>☑ <code>httpapi/setup.go</code>: <code>GET</code> and <code>POST /api/setup</code>, with the Deps wiring in <code>server.go</code> and <code>main.go</code> and handler tests for AC 1–5.</li>
+  <li>☑ Angular <code>core/setup</code>: the service, model and guards, plus the route table (with an empty <code>LoginPlaceholderPage</code>), with specs.</li>
+  <li>☑ <code>shared/form-field</code>: <code>FormField</code>, with its spec.</li>
+  <li>☑ <code>SetupPage</code>: the form, validators, reveal toggle, submitting and error states and navigation, built to match the mockups, with specs.</li>
+  <li>☑ <code>LoginPlaceholderPage</code> content, built to match mockup-login-placeholder.</li>
+  <li>☑ <code>scripts/smoke.sh</code> setup step. README and <code>.env.example</code>: the first-run setup section, <code>DCTRI_COOKIE_SECURE</code>, and the advice to finish setup or bind to localhost.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-setup-form" data-screen="setup" data-state="form" data-viewport="desktop" data-fidelity="build">
+  <figcaption>First-run setup — form (filled, Password field focused)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Create the admin account</h3>
+      <p class="muted">No users exist yet. This account manages other users.</p>
+      <form data-component="new:SetupPage">
+        <div class="field" data-component="new:FormField"><label>Username</label><div class="control"><span class="val">admin</span></div><div class="hint">3–32 characters: letters, numbers, dots, dashes or underscores</div></div>
+        <div class="field" data-component="new:FormField"><label>Password</label><div class="control focus"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div><div class="hint">At least 12 characters</div></div>
+        <div class="field" data-component="new:FormField"><label>Confirm password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Create admin and sign in</span>
+      </form>
+    </div></div>
+  </div>
+  <p class="note">The initial state is the same with empty inputs and no focus ring. The hints are always visible.</p>
+</figure>
+
+<figure class="mockup" id="mockup-setup-validation" data-screen="setup" data-state="validation" data-viewport="desktop" data-fidelity="build">
+  <figcaption>First-run setup — validation (after a submit attempt; focus moved to Password)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Create the admin account</h3>
+      <p class="muted">No users exist yet. This account manages other users.</p>
+      <form data-component="new:SetupPage">
+        <div class="field" data-component="new:FormField"><label>Username</label><div class="control"><span class="val">admin</span></div><div class="hint">3–32 characters: letters, numbers, dots, dashes or underscores</div></div>
+        <div class="field" data-component="new:FormField"><label>Password</label><div class="control err focus"><span class="val">•••••••••••</span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Password must be at least 12 characters</div></div>
+        <div class="field" data-component="new:FormField"><label>Confirm password</label><div class="control err"><span class="val">••••••</span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Passwords do not match</div></div>
+        <span class="btn" data-component="MatButton:filled">Create admin and sign in</span>
+      </form>
+    </div></div>
+  </div>
+  <p class="note">When a field has an error, the error replaces its hint. Each error has an icon as well as the red colour, so it doesn't rely on colour alone. The button stays enabled.</p>
+</figure>
+
+<figure class="mockup" id="mockup-setup-submitting" data-screen="setup" data-state="submitting" data-viewport="desktop" data-fidelity="build">
+  <figcaption>First-run setup — submitting</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Create the admin account</h3>
+      <p class="muted">No users exist yet. This account manages other users.</p>
+      <form data-component="new:SetupPage">
+        <div class="field" data-component="new:FormField"><label>Username</label><div class="control off"><span class="val">admin</span></div><div class="hint">3–32 characters: letters, numbers, dots, dashes or underscores</div></div>
+        <div class="field" data-component="new:FormField"><label>Password</label><div class="control off"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div><div class="hint">At least 12 characters</div></div>
+        <div class="field" data-component="new:FormField"><label>Confirm password</label><div class="control off"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div>
+        <span class="btn busy" data-component="MatButton:filled"><span class="spin" aria-hidden="true"></span>Creating account…</span>
+      </form>
+    </div></div>
+  </div>
+  <p class="note">The inputs are read-only and the button has <code>aria-disabled="true"</code>. The spinner doesn't spin under <code>prefers-reduced-motion</code>, which the global rule already handles.</p>
+</figure>
+
+<figure class="mockup" id="mockup-setup-server-error" data-screen="setup" data-state="server-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>First-run setup — server error (unreachable variant; the 5xx wording is below)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Create the admin account</h3>
+      <p class="muted">No users exist yet. This account manages other users.</p>
+      <div class="banner err" data-component="Banner" role="alert"><strong>Couldn’t reach the server.</strong> Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div>
+      <form data-component="new:SetupPage">
+        <div class="field" data-component="new:FormField"><label>Username</label><div class="control"><span class="val">admin</span></div><div class="hint">3–32 characters: letters, numbers, dots, dashes or underscores</div></div>
+        <div class="field" data-component="new:FormField"><label>Password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div><div class="hint">At least 12 characters</div></div>
+        <div class="field" data-component="new:FormField"><label>Confirm password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div>
+        <span class="btn" data-component="MatButton:filled">Create admin and sign in</span>
+      </form>
+    </div></div>
+  </div>
+  <p class="note">5xx wording: <strong>Something went wrong on the server.</strong> Check the logs with <code>docker compose logs dctri</code>, then try again. The banner sits between the subtitle and the form and goes away when the next submit starts.</p>
+</figure>
+
+<figure class="mockup" id="mockup-login-placeholder" data-screen="login" data-state="placeholder" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Login — placeholder (story 002 only; replaced by story 003)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card" data-component="new:LoginPlaceholderPage">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Sign in</h3>
+      <p class="muted">The admin account is already set up.</p>
+      <div class="banner info" data-component="Banner">Sign-in isn’t available in this build yet. It arrives in the next update.</div>
+      <div class="foot"><span class="btn text" data-component="MatButton:text">Back to status</span><span></span></div>
+    </div></div>
+  </div>
+  <p class="note"><code>Banner</code> only has <code>warn</code> and <code>err</code> tones today. This page adds an <code>info</code> tone using the existing <code>--info-bg</code> and <code>--info-st</code> tokens, a one-line change to <code>Banner</code>.</p>
+</figure>
+</section>
+</body>
+</html>
