@@ -25,13 +25,31 @@ type Image struct {
 	Containers int        // containers in any state whose image is ID
 }
 
-// ListTimeout bounds one ListImages call (two engine requests).
+// ListTimeout bounds one list call (ListImages, ListContainers, ImageDetail:
+// two engine requests each).
 const ListTimeout = 10 * time.Second
 
 // ListImages returns the top-level images with the number of containers
 // (running or stopped) using each one. The engine's own count is not used:
 // Docker reports -1 from /images/json unless asked for disk usage.
 func (c *Client) ListImages(ctx context.Context) ([]Image, error) {
+	var images []Image
+	err := c.do(ctx, func(ctx context.Context, api *client.Client) (err error) {
+		images, err = listImages(ctx, api)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return images, nil
+}
+
+// do runs fn on the connected SDK client within ListTimeout. A transport
+// failure on a cached connection that went stale (engine restarted or
+// replaced) detects again and retries fn once before giving up. Errors are
+// passed through fail: transport errors come back as ErrUnavailable, engine
+// answers (HTTP error statuses) unchanged.
+func (c *Client) do(ctx context.Context, fn func(context.Context, *client.Client) error) error {
 	timeout := c.listTimeout
 	if timeout == 0 {
 		timeout = ListTimeout
@@ -41,24 +59,23 @@ func (c *Client) ListImages(ctx context.Context) ([]Image, error) {
 
 	api, fresh, err := c.conn(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	images, err := listImages(ctx, api)
-	if err != nil {
-		err = c.fail(api, err)
-		if fresh || ctx.Err() != nil || !isUnavailable(err) {
-			return nil, err
-		}
-		// The cached connection went stale (engine restarted or replaced):
-		// detect again once before giving up.
-		if api, _, err = c.conn(ctx); err != nil {
-			return nil, err
-		}
-		if images, err = listImages(ctx, api); err != nil {
-			return nil, c.fail(api, err)
-		}
+	err = fn(ctx, api)
+	if err == nil {
+		return nil
 	}
-	return images, nil
+	err = c.fail(api, err)
+	if fresh || ctx.Err() != nil || !isUnavailable(err) {
+		return err
+	}
+	if api, _, err = c.conn(ctx); err != nil {
+		return err
+	}
+	if err = fn(ctx, api); err != nil {
+		return c.fail(api, err)
+	}
+	return nil
 }
 
 func listImages(ctx context.Context, api *client.Client) ([]Image, error) {
@@ -114,10 +131,11 @@ func toImages(imgs []image.Summary, ctrs []container.Summary) []Image {
 }
 
 // parseRepoTag splits "repo:tag" at the last ':' after the last '/', so a
-// registry port stays in the repository. "<none>:<none>", "" and references
-// without a tag report ok=false.
+// registry port stays in the repository. "<none>:<none>", "", references
+// without a tag, and digest references ("repo@sha256:…", which Podman lists
+// in RepoTags for images pulled by digest) report ok=false.
 func parseRepoTag(ref string) (ImageTag, bool) {
-	if ref == "" || ref == "<none>:<none>" {
+	if ref == "" || ref == "<none>:<none>" || strings.Contains(ref, "@") {
 		return ImageTag{}, false
 	}
 	i := strings.LastIndex(ref, ":")

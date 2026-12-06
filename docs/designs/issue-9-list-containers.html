@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="9">
+<meta name="doc:story" content="009">
+<meta name="doc:status" content="implemented">
+<title>Design: List containers and their status (issue #9)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#c23b2f;--red-t:#a8322a;--green:#4e8a4a;--green-t:#417a3d;--yellow:#e2b348;--denim:#3d5a80;--gray:#cfc5b5;--orange:#b8562a;--on-dark:#ffffff;--ink-fixed:#2b2420;
+    --bg:#e8dfcf;--ink:#2b2420;--muted:#6b5a48;--card:#f7f1e4;--input:#fbf7ee;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);
+    --warn-bg:#f1dda6;--warn-st:#9c7420;--err-bg:#f3ccc6;--err-st:#c23b2f;--ok-bg:#d3e5cc;--ok-st:#417a3d;--info-bg:#d2ddeb;--info-st:#3d5a80;
+    --nav:#3d5a80;--nav-ink:#f7f1e4;--nav-muted:#d9e1ec;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1f2c42;--ink:#f2ebdd;--muted:#b9c3d3;--card:#2b3b57;--input:#22314b;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--red-t:#f08a7e;
+    --warn-bg:#4a3b17;--warn-st:#e2b348;--err-bg:#4d2226;--err-st:#f08a7e;--ok-bg:#22402a;--ok-st:#8bc683;--info-bg:#233a5c;--info-st:#8fb0da;
+    --nav:#18233a;--nav-ink:#f2ebdd;--nav-muted:#b9c3d3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem} #mockups figcaption .url{font:12px var(--font-mono);font-weight:400;opacity:.7;margin-left:8px}
+  #mockups .frame{border:6px solid #2b2420;border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center} #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 24px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .top strong{color:var(--ink)} #mockups .host,#mockups .row{display:flex;gap:8px;align-items:center}
+  #mockups .content{padding:20px 24px;flex:1;max-width:1040px}
+  #mockups h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups h4{margin:22px 0 4px;font-size:16px;font-weight:800}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px;font-weight:600}
+  #mockups .sp{justify-content:space-between;flex-wrap:wrap}
+  #mockups a,#mockups .link{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .tablewrap{overflow-x:auto;margin-top:14px;padding:10px 18px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:14px;margin:0}
+  #mockups th,#mockups td{height:48px;border:0;border-bottom:1.5px dashed var(--line);padding:6px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups th{height:38px;color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups tbody tr:last-child td{border-bottom:0}
+  #mockups td.img{white-space:normal;overflow-wrap:anywhere;max-width:280px} #mockups .date{color:var(--muted);font-variant-numeric:tabular-nums}
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .btn{display:inline-block;margin-top:10px;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.sm{margin-top:0;padding:4px 10px;font-size:12px;border-radius:9px;outline-offset:-3px} #mockups .banner .btn.sm{margin-top:10px}
+  #mockups .toggle{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;color:var(--ink)}
+  #mockups .tog{position:relative;display:inline-block;width:36px;height:20px;border-radius:10px;background:var(--gray);outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .tog i{position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  #mockups .tog.on{background:var(--green-t);outline-color:rgba(255,255,255,.6)} #mockups .tog.on i{left:19px}
+  #mockups .card{margin-top:14px;padding:18px 20px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .card.empty{padding:32px 24px;text-align:center} #mockups .card.unavailable{max-width:640px;color:var(--muted)}
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .content>.banner:first-child{margin:0 0 14px}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.45;vertical-align:middle} #mockups .skel.big{height:22px}
+  #mockups .crumbs{margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .facts{display:grid;grid-template-columns:120px 1fr;gap:10px 16px;margin:0;align-items:center}
+  #mockups .facts dt{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em} #mockups .facts dd{margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: List containers and their status (issue #9)</h1>
+<p>Story: <a href="../stories/story-009-list-containers.html">story-009-list-containers</a> · Epic: <a href="../epics/epic-002-list-images-and-containers.html">epic-002-list-images-and-containers</a></p>
+
+<h2>Summary</h2>
+<p><code>engine.Runtime</code> gains <code>ListContainers</code> and <code>Image</code>, built on the moby SDK's <code>ContainerList</code>, <code>ImageList</code> and <code>ImageInspect</code>. Two new protected endpoints serve them: <code>GET /api/containers</code> and <code>GET /api/images/{id}</code>. Both answer 503 <code>runtime_unavailable</code> exactly like <code>GET /api/runtime</code>. In the browser, a new <strong>Containers</strong> page (route <code>/containers</code>, a runtime page) lists every container. A "Show stopped" toggle, on by default, filters the list client-side, and the toggle's state is kept in <code>?stopped=0</code>. Each image that exists locally links to a new minimal <strong>image detail page</strong> (<code>/images/:id</code>), which later stories (012, 014, 016) will extend with tabs.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given containers exist, when I open Containers, then I see name, image (repo:tag), state (running/exited/paused/created), status text, ports, and created date.</td><td><code>GET /api/containers</code> calls <code>ContainerList(All: true)</code>, and each row carries the following fields.
+      <ul>
+        <li><code>name</code>: <code>Names[0]</code> without the leading <code>/</code>.</li>
+        <li><code>image</code>: normalized by <code>displayRef</code>, described below.</li>
+        <li><code>state</code>: the engine's own value. All seven states are shown, not just the four the AC names.</li>
+        <li><code>status</code>: the engine's text, e.g. "Up 3 days".</li>
+        <li><code>ports</code>: published ports formatted on the server as <code>0.0.0.0:80→80</code>.</li>
+        <li><code>created</code>: RFC 3339, displayed as <code>yyyy-MM-dd</code>.</li>
+      </ul>
+      <code>ContainersPage</code> renders one table row per container, with the state as a <code>StatusChip</code> (<a href="#mockup-containers-content">mockup</a>).</td></tr>
+    <tr><td>Given "Show stopped" is off (default on), when I view the list, then only running, paused, and restarting containers are shown (like <code>docker ps</code> without <code>-a</code>).</td><td>The toggle is a <code>MatSlideToggle</code>, on by default, and filters in the browser. Turning it off keeps <code>running</code>, <code>paused</code> and <code>restarting</code>, which matches <code>docker ps</code> without <code>-a</code> (decided in planning; see Decisions). It hides <code>exited</code>, <code>created</code>, <code>dead</code> and <code>removing</code>. The state is written to the URL as <code>?stopped=0</code> (absent means on), so a refresh or the back button keeps it (<a href="#mockup-containers-running-only">mockup</a>). If nothing is left after filtering, a filtered-empty card offers a "Show stopped" button (<a href="#mockup-containers-filtered-empty">mockup</a>).</td></tr>
+    <tr><td>Given a container belongs to a compose project, when I view it, then the compose project name is shown (from the <code>com.docker.compose.project</code> label).</td><td>The engine reads <code>Labels["com.docker.compose.project"]</code> into <code>Container.ComposeProject</code>, and the API sends it as <code>composeProject</code> (<code>""</code> when absent). The "Compose project" column shows it, or a muted "—". Podman sets the same label when <code>podman compose</code> runs with the docker-compose provider. Other providers may not set it, and the column then shows "—".</td></tr>
+    <tr><td>Given I click a container's image, when the image exists locally, then I navigate to that image's detail page.</td><td>The engine lists local images once per request and sets <code>imageExists</code> when the container's normalized <code>ImageID</code> is among them. If it is, the image cell is a <code>routerLink</code> to <code>/images/&lt;64-hex id&gt;</code>. If not, it shows the short ID as plain text with "not on host". The new <code>ImageDetailPage</code> (decided in planning: no earlier story builds an image page) loads <code>GET /api/images/{id}</code> and shows tags, short ID, size, created date and the containers that use the image (<a href="#mockup-image-detail-content">mockup</a>).</td></tr>
+    <tr><td>Given no containers exist, when I open Containers, then I see an empty state.</td><td>When the list is empty the page shows the empty card: "No containers on this host." with a hint to start one. The toggle is hidden, since there is nothing to filter (<a href="#mockup-containers-empty">mockup</a>).</td></tr>
+  </tbody>
+</table>
+
+<h2>Decisions from planning</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>AC 4 needs an "image detail page", but no story builds one</td><td>Story 009 builds a minimal <code>/images/:id</code> page: header, facts card (tags, ID, size, created) and a "Used by" container list. Stories 012, 014 and 016 add tabs to it later.</td><td>It meets AC 4 fully, and the page those later stories need has to exist sooner or later. The extra cost is one endpoint and one page.</td></tr>
+    <tr><td>What "Show stopped" off keeps</td><td>Like <code>docker ps</code>: running, paused and restarting.</td><td>A paused container still holds its image and memory, so it isn't stopped, and it matches the CLI administrators already know.</td></tr>
+    <tr><td>Where filtering happens</td><td>In the browser. The API always returns every container.</td><td>The toggle switches instantly without a request, and container counts on one host are small.</td></tr>
+    <tr><td>Where the toggle state lives</td><td>The <code>stopped</code> query param (<code>?stopped=0</code> = off), written with <code>replaceUrl</code>.</td><td>It survives a refresh, can be bookmarked, and doesn't pile up history entries.</td></tr>
+    <tr><td>Port formatting</td><td>The server formats published ports only (<code>0.0.0.0:80→80</code>, with <code>/udp</code> appended for UDP). It drops a <code>[::]</code> entry that duplicates a <code>0.0.0.0</code> one, sorts by private port, and leaves out exposed but unpublished ports.</td><td>It matches the story sketch (postgres shows "—"). Formatting in Go keeps one tested implementation.</td></tr>
+    <tr><td>Image display name</td><td><code>displayRef</code> strips <code>docker.io/library/</code> and <code>docker.io/</code> (Podman sends fully qualified names) and appends <code>:latest</code> to an untagged reference without a digest. A reference that is a bare image ID (<code>sha256:…</code> or a hex prefix of <code>ImageID</code>) is replaced by the image's first repo tag, or by the 12-character short ID.</td><td>The AC asks for repo:tag, and Docker and Podman then display the same names.</td></tr>
+    <tr><td>Image ID format in URLs and JSON</td><td>The full 64-character lowercase hex ID, without the <code>sha256:</code> prefix. The engine normalizes both Docker's and Podman's forms.</td><td>One ID shape across both engines. The prefix-free form is URL-safe and is what <code>ImageInspect</code> accepts.</td></tr>
+    <tr><td>Row order</td><td>Running, paused and restarting containers come first, then the rest. Each group is sorted by name, case-insensitively.</td><td>The workloads the story is about come to the top, and the order stays stable when the toggle changes.</td></tr>
+    <tr><td>Who can see Containers and image details</td><td>Every signed-in user, like Images. They are not admin-only.</td><td>Read-only inventory. The lifecycle actions in story 019 are where role checks belong.</td></tr>
+    <tr><td>Recovering when the runtime comes back</td><td>Both pages watch <code>RuntimeStatusService.state</code>. When it goes from <code>down</code> to <code>up</code> while the page shows the runtime-down card, the page reloads its data.</td><td>The shell banner already clears on its own (story 007). Without this, the page would stay on "unavailable" until the user navigates away.</td></tr>
+  </tbody>
+</table>
+<p><strong>Drift from the story doc:</strong> AC 2 originally said "only running containers are shown". The story doc and issue #9 now say "only running, paused, and restarting containers are shown" (synced 2026-12-06). AC 1 lists four states, but all seven engine states can appear. AC 4's image detail page is defined by this design.</p>
+
+<h2>Implementation notes</h2>
+<p>Story 008 (image list) merged after this design was approved, and real Podman data turned up a few cases the design hadn't covered. The user agreed to align with 008. What was built differs from the sections above as follows:</p>
+<table>
+  <thead><tr><th>Area</th><th>Design said</th><th>Built</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Engine types</td><td><code>engine.Image</code> for the detail page; <code>withAPI</code> / <code>connectLocked</code></td><td><code>engine.ImageDetail</code> (with <code>Tags []ImageTag</code>). There's a shared <code>Client.do(ctx, fn)</code> helper, extracted from 008's <code>ListImages</code> (connect, run, retry once on a stale connection), on top of 008's <code>conn</code> / <code>fail</code>. <code>ListImages</code>, <code>ListContainers</code> and <code>ImageDetail</code> all use it.</td><td>008 already defined <code>engine.Image</code> and the connection helpers.</td></tr>
+    <tr><td>Image IDs</td><td>64-hex everywhere, with a <code>normalizeID</code> helper</td><td>JSON keeps <code>"sha256:…"</code> as 008 does, and IDs are compared exactly (no <code>normalizeID</code>). Only the route <code>/images/:id</code> and the path <code>GET /api/images/{id}</code> use the bare 64-hex form (<code>imageRouteId</code> in the browser).</td><td>Consistency with <code>GET /api/images</code>.</td></tr>
+    <tr><td><code>GET /api/images/{id}</code> body</td><td><code>repoTags: string[]</code></td><td><code>tags: [{repository, tag}]</code> and <code>created: string | null</code>, the same shapes as <code>GET /api/images</code>.</td><td>Consistency with 008.</td></tr>
+    <tr><td>Engine calls for the detail page</td><td><code>ImageInspect(id)</code> plus <code>ContainerList(ancestor=id)</code></td><td><code>ImageInspect("sha256:"+id)</code>, plus <code>ContainerList(All)</code> filtered by <code>ImageID == image ID</code>.</td><td>Podman answers a bare 64-hex ID for an unknown image with a 500 ("invalid repository name"), not a 404. Its ancestor filter ignores <code>sha256:</code> IDs, and ancestor would also count containers of child images. Matching by ImageID gives the same count as the Images page.</td></tr>
+    <tr><td>Digest references</td><td>Shown as they are</td><td><code>displayRef</code> shows the image's first local tag, or <code>repo@sha256:&lt;12 hex&gt;</code> when it has none (e.g. <code>postgres@sha256:3a4264520e12</code>).</td><td>Podman compose creates containers from digests, and the full 70-character reference was unreadable and isn't repo:tag (AC 1).</td></tr>
+    <tr><td>Story 008's <code>parseRepoTag</code></td><td>—</td><td>Now rejects references containing <code>@</code>.</td><td>Podman lists digest references in <code>RepoTags</code> for images pulled by digest. They were being parsed as repository <code>postgres@sha256</code> with a 64-character tag on the Images page and the detail page. Such images are now untagged, which is what <code>docker images</code> shows.</td></tr>
+    <tr><td>Frontend services</td><td>A new <code>ImagesService</code> and <code>{kind:'failed', reason:'runtime'}</code></td><td><code>get(id)</code> added to 008's <code>ImagesService</code>. Results use 008's shape: <code>{kind:'runtime-down'}</code> and <code>{kind:'failed', reason}</code>. <code>shortId</code> and <code>formatSize</code> are reused from <code>image-rows.ts</code>.</td><td>Consistency with 008.</td></tr>
+    <tr><td>"Show stopped" control</td><td><code>MatSlideToggle</code>, themed in <code>_material.scss</code></td><td>The same native <code>&lt;input type="checkbox" role="switch"&gt;</code> drawn as a stitched toggle as 008's "Show untagged". <code>_material.scss</code> is unchanged.</td><td>Both pages match, and no new Material module.</td></tr>
+    <tr><td>Image not on the host</td><td>Short ID, plain, with "not on host"</td><td>The image reference (e.g. <code>redis:latest</code>), plain, with "not on host".</td><td>More informative, and still repo:tag (AC 1).</td></tr>
+    <tr><td>Layout details</td><td>Mockup: full-width empty cards, tags as <code>StatusChip</code></td><td>Empty and filtered-empty cards use 008's card (max 640px, <code>h2</code> heading). Tags on the detail page are a local pill rather than <code>StatusChip</code>, because a tag is a value, not a status. The Status column wraps and the Image column has <code>min-width: 180px</code>, so real Podman rows fit at 1280px. The summary line only renders while loading or loaded.</td><td>Consistency with the Images page; checked against real data.</td></tr>
+    <tr><td>Containers table columns (after review)</td><td>Separate State and Status columns; the image wraps inside a 180–280px cell</td><td>Six columns: Name, Image, State, Ports, Compose project, Created. The State cell holds the chip with the engine's status text muted underneath. The Image cell shows <code>name:tag</code> (or <code>name@sha256:…</code>) on one unbroken line as the link, with the registry/namespace path (<code>ghcr.io/ggml-org/</code>) muted on a second line; <code>splitImageRef</code> does the split. Cells have 6px vertical padding. Below about 1100px the table scrolls sideways inside its card rather than squeezing the image column.</td><td>With real data the image column collapsed to a few characters and wrapped across up to 10 lines. ui-ux-pro-max guidance (ux: "essential text truncation", "table handling"): distinguishing names stay whole (wrapped at natural boundaries, with the detail page as the full-detail path) and wide tables scroll in a wrapper. Rows are now a uniform two lines.</td></tr>
+    <tr><td>Images page</td><td>Rows don't link anywhere</td><td>The repository cell (or <code>&lt;none&gt;</code> for untagged rows) links to <code>/images/:id</code>, labelled "Open image repo:tag" / "Open untagged image &lt;short ID&gt;".</td><td>So the detail page is reachable from both lists.</td></tr>
+  </tbody>
+</table>
+<p>Implementation screenshots (real Podman 5.7 data, 1280px wide) are in <code>docs/designs/ui/story-009/</code>:</p>
+<ul>
+  <li>Containers: <code>impl-containers-content.jpg</code> (light) and <code>impl-containers-content-dark.jpg</code> (dark).</li>
+  <li><code>impl-containers-filtered-empty.jpg</code> and <code>impl-containers-runtime-down.jpg</code>.</li>
+  <li>Image detail: <code>impl-image-detail-content.jpg</code>, <code>impl-image-detail-untagged.jpg</code> and <code>impl-image-detail-not-found.jpg</code>.</li>
+</ul>
+<p>The loading, empty and error states, and paused, running and created rows, couldn't be reproduced with this host's containers without changing them. They are covered by the component specs.</p>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Routes</strong> (in <code>app.routes.ts</code>, children of <code>AppShell</code>):
+    <ul>
+      <li><code>containers</code>: lazy <code>loadComponent</code> → <code>ContainersPage</code>, <code>title: 'Containers · dctri'</code>, <code>data: { runtime: true }</code>.</li>
+      <li><code>images/:id</code>: lazy → <code>ImageDetailPage</code>, <code>title: 'Image · dctri'</code>, <code>data: { runtime: true }</code>. The existing <code>images</code> route keeps <code>pathMatch</code> on the list.</li>
+    </ul>
+  </li>
+  <li><strong>AppShell sidebar:</strong> a new "Containers" nav item between Images and Users, with a box icon (inline SVG in the mockup), visible to every user. It uses <code>routerLinkActive="on"</code>. The Images item stays active on <code>/images/:id</code> as well, which <code>routerLinkActive</code> gives for free because the link is a prefix.</li>
+  <li><strong>ContainersPage states:</strong>
+    <ul>
+      <li><code>loading</code>: skeleton rows, <code>aria-busy</code>, sr-only "Loading containers…".</li>
+      <li><code>content</code>: the table.</li>
+      <li><code>filtered-empty</code>: a card reading "No running containers." / "Turn on Show stopped to see all N." with a "Show stopped" button.</li>
+      <li><code>empty</code>.</li>
+      <li><code>error</code> (unreachable or server): the Users page's banner with a Try again button.</li>
+      <li><code>runtime-down</code>: a muted card under the shell's runtime banner.</li>
+    </ul>
+  </li>
+  <li><strong>Summary line</strong> under the heading: "N containers, M running." When filtered, it adds " Hiding K stopped." In the empty state it reads "Every container on this host, running or stopped." <code>M</code> counts <code>running</code> only. <code>K</code> is the number hidden by the filter.</li>
+  <li><strong>State chip tones</strong> (<code>StatusChip</code>, label = raw state): <code>running</code> → <code>ok</code>; <code>paused</code>, <code>restarting</code> → <code>warn</code>; <code>exited</code>, <code>dead</code> → <code>bad</code>; <code>created</code>, <code>removing</code> → <code>neutral</code>. The chip icon and text mean color is never the only cue.</li>
+  <li><strong>Image cell:</strong> wraps on long names (<code>overflow-wrap: anywhere</code>, max 280px) rather than truncating, so nothing hides behind a hover-only tooltip. The link has an <code>aria-label</code> of "Open image nginx:1.25.3".</li>
+  <li><strong>ImageDetailPage states:</strong>
+    <ul>
+      <li><code>loading</code>.</li>
+      <li><code>content</code>: breadcrumb "Images › name", <code>h1</code> = first tag or short ID, facts card, "Used by N containers" table, or "No container uses this image.").</li>
+      <li><code>not-found</code>: for 404 or a malformed ID.</li>
+      <li><code>error</code>.</li>
+      <li><code>runtime-down</code>.</li>
+    </ul>
+    Size uses decimal units like the Docker CLI ("187 MB"). An untagged image shows "untagged" next to the heading and "None" for Tags.</li>
+  <li><strong>Focus:</strong> both pages focus their <code>h1</code> after navigation (<code>tabindex="-1"</code>), as every other page does.</li>
+  <li><strong>Components:</strong> reused: <code>AppShell</code>, <code>Banner</code> (err), <code>StatusChip</code> (ok, warn, bad, neutral), <code>MatButton</code> with <code>.stitched</code>, Router <code>routerLink</code>. New from Angular Material, already a dependency: <code>MatSlideToggle</code>, themed through <code>_material.scss</code> with <code>--green-t</code> for the selected track. There are no new app components. Shared table styles (<code>.tablewrap</code>, <code>th</code>/<code>td</code>, <code>.skel</code>) are copied from <code>users-page.scss</code> into each page's SCSS. Extracting a shared partial is left for when a third table page appears.</li>
+  <li><strong>Theme tokens:</strong> none added. The mockups use only <code>_tokens.scss</code> names.</li>
+  <li><strong>ui-ux-pro-max:</strong> ran <code>"data table empty state filter" --domain ux</code>, <code>"toggle switch label" --domain ux</code> and <code>--stack angular</code> (no match). They settled the following points.
+    <ul>
+      <li>Tables get an <code>overflow-x: auto</code> wrapper.</li>
+      <li>Empty states always carry a message plus a next step, with an action button in filtered-empty.</li>
+      <li>The toggle has a visible text label (not icon-only) and a 44px hit area.</li>
+      <li>Status chips are static, never clickable, and never rely on color alone.</li>
+      <li>Long labels wrap rather than clip behind a hover tooltip.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body (open this file in a browser). Each mockup is the build target for its screen and state.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Containers</td><td>content (refines the story's <code>mockup-containers-content</code>)</td><td><a href="#mockup-containers-content">mockup-containers-content</a></td><td>AppShell (+ Containers nav), MatSlideToggle, StatusChip, routerLink</td></tr>
+    <tr><td>Containers</td><td>running-only</td><td><a href="#mockup-containers-running-only">mockup-containers-running-only</a></td><td>MatSlideToggle, StatusChip</td></tr>
+    <tr><td>Containers</td><td>filtered-empty (new)</td><td><a href="#mockup-containers-filtered-empty">mockup-containers-filtered-empty</a></td><td>MatButton.stitched</td></tr>
+    <tr><td>Containers</td><td>empty (refines the story's <code>mockup-containers-empty</code>)</td><td><a href="#mockup-containers-empty">mockup-containers-empty</a></td><td>—</td></tr>
+    <tr><td>Containers</td><td>loading (new)</td><td><a href="#mockup-containers-loading">mockup-containers-loading</a></td><td>—</td></tr>
+    <tr><td>Containers</td><td>error (new)</td><td><a href="#mockup-containers-error">mockup-containers-error</a></td><td>Banner:err, MatButton.stitched</td></tr>
+    <tr><td>Containers</td><td>runtime-down (new)</td><td><a href="#mockup-containers-runtime-down">mockup-containers-runtime-down</a></td><td>AppShell runtime banner, StatusChip:warn</td></tr>
+    <tr><td>Image detail</td><td>content (new screen)</td><td><a href="#mockup-image-detail-content">mockup-image-detail-content</a></td><td>StatusChip</td></tr>
+    <tr><td>Image detail</td><td>untagged-unused</td><td><a href="#mockup-image-detail-untagged-unused">mockup-image-detail-untagged-unused</a></td><td>—</td></tr>
+    <tr><td>Image detail</td><td>loading</td><td><a href="#mockup-image-detail-loading">mockup-image-detail-loading</a></td><td>—</td></tr>
+    <tr><td>Image detail</td><td>not-found</td><td><a href="#mockup-image-detail-not-found">mockup-image-detail-not-found</a></td><td>—</td></tr>
+    <tr><td>Image detail</td><td>error</td><td><a href="#mockup-image-detail-error">mockup-image-detail-error</a></td><td>Banner:err, MatButton.stitched</td></tr>
+    <tr><td>Image detail</td><td>runtime-down</td><td><a href="#mockup-image-detail-runtime-down">mockup-image-detail-runtime-down</a></td><td>AppShell runtime banner</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story sketches:</p>
+<ul>
+  <li>The sidebar shows only the nav items that exist after this story (Images, Containers, Users, Settings).</li>
+  <li>The top bar matches today's shell ("Host: Docker 27.3.1", user and Log out). There is no "Trivy DB", which belongs to story 010.</li>
+  <li>The empty-state copy keeps "No containers on this host." and adds a next-step hint.</li>
+  <li>A summary line, the filtered-empty, loading, error and runtime-down states, the paused row and the "not on host" image are new.</li>
+  <li>The toggle is a real slide toggle with its label on the right.</li>
+</ul>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<pre><code>internal/engine/runtime.go          (Runtime: + ListContainers, Image; ErrImageNotFound; withAPI helper)
+internal/engine/containers.go       (new: Container, Image, ContainerRef; ListContainers, Image; displayRef, formatPorts, normalizeID)
+internal/engine/containers_test.go  (new)
+internal/httpapi/containers.go      (new: GET /api/containers)
+internal/httpapi/images.go          (new: GET /api/images/{id})
+internal/httpapi/containers_test.go (new)
+internal/httpapi/images_test.go     (new)
+internal/httpapi/server.go          (register both routes on the protected mux)
+go.mod                              (github.com/containerd/errdefs: indirect → direct)
+</code></pre>
+<ul>
+  <li><strong><code>internal/engine</code> additions:</strong>
+<pre><code>// ErrImageNotFound means the engine has no image with that ID.
+var ErrImageNotFound = errors.New("image not found")
+
+type Runtime interface {
+	Info(ctx context.Context) (Info, error)
+	ListContainers(ctx context.Context) ([]Container, error)
+	Image(ctx context.Context, id string) (Image, error) // id: 64 lowercase hex
+}
+
+// Container is one row of the Containers page.
+type Container struct {
+	ID             string
+	Name           string    // Names[0] without the leading "/"
+	Image          string    // display reference, see displayRef
+	ImageID        string    // 64 lowercase hex, no "sha256:" prefix
+	ImageExists    bool      // ImageID is among the local images
+	State          string    // created|running|paused|restarting|removing|exited|dead
+	Status         string    // engine text, e.g. "Up 3 days"
+	Ports          []string  // published only: "0.0.0.0:80→80", "127.0.0.1:53→53/udp"
+	ComposeProject string    // com.docker.compose.project label, "" if none
+	Created        time.Time
+}
+
+// Image is the image detail page's data.
+type Image struct {
+	ID         string   // 64 lowercase hex
+	RepoTags   []string // display references; "&lt;none&gt;:&lt;none&gt;" removed
+	Size       int64    // bytes
+	Created    time.Time
+	Containers []ContainerRef // containers using this image (ancestor filter), sorted by name
+}
+
+type ContainerRef struct {
+	ID, Name, State string
+}
+</code></pre>
+  </li>
+  <li><strong><code>withAPI(ctx, fn func(*client.Client) error) error</code></strong> on <code>Client</code> makes sure a connection exists (the same detection path as <code>Info</code>, refactored into an unexported <code>connectLocked</code>) and runs <code>fn</code> with a deadline. The default is 10 s for list calls, because listing is slower than <code>/version</code>. The error from <code>fn</code> is handled as follows.
+    <ul>
+      <li><code>cerrdefs.IsNotFound(err)</code> → <code>ErrImageNotFound</code>, and the connection is kept.</li>
+      <li>Any other error → drop the connection and return <code>fmt.Errorf("%w: %v", ErrUnavailable, err)</code>, the same recovery behaviour as <code>Info</code>.</li>
+    </ul>
+    <code>c.mu</code> is held only while reading or replacing <code>c.api</code>, not during the SDK call, so a slow list doesn't block <code>/api/health</code>.</li>
+  <li><strong><code>ListContainers</code></strong> calls <code>ContainerList(ctx, ContainerListOptions{All: true})</code> and then <code>ImageList(ctx, ImageListOptions{})</code>. It builds <code>map[normalizedID]repoTags</code> from the image list, maps each <code>container.Summary</code>, and sorts by name. The sort is only so the API output is deterministic; the browser applies its own running-first order.</li>
+  <li><strong><code>Image(id)</code></strong> calls <code>ImageInspect(ctx, id)</code>, which gives <code>ErrImageNotFound</code> on 404, then <code>ContainerList(All: true, Filters: ancestor=id)</code>. <code>Created</code> is parsed from the inspect result's RFC 3339 string.</li>
+  <li><strong>Pure helpers</strong>, unit-tested without a socket:
+    <ul>
+      <li><code>normalizeID(s)</code>: lowercases and strips <code>sha256:</code>.</li>
+      <li><code>displayRef(ref, imageID string, tags []string)</code>.</li>
+      <li><code>formatPorts([]container.PortSummary)</code>. An unset <code>IP</code> (<code>!IP.IsValid()</code>) is shown as <code>0.0.0.0</code>, and IPv6 addresses are bracketed (<code>[::1]:80→80</code>).</li>
+    </ul>
+  </li>
+  <li><strong><code>internal/httpapi/containers.go</code>:</strong>
+<pre><code>// ContainerJSON is one element of GET /api/containers.
+type ContainerJSON struct {
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	Image          string    `json:"image"`
+	ImageID        string    `json:"imageId"`
+	ImageExists    bool      `json:"imageExists"`
+	State          string    `json:"state"`
+	Status         string    `json:"status"`
+	Ports          []string  `json:"ports"`          // never null
+	ComposeProject string    `json:"composeProject"`
+	Created        time.Time `json:"created"`        // RFC 3339 UTC
+}
+// 200 {"containers": [...]}  (never null) · 503 runtime_unavailable · 500 internal
+</code></pre>
+  </li>
+  <li><strong><code>internal/httpapi/images.go</code>:</strong> <code>GET /api/images/{id}</code> works as follows.
+    <ol>
+      <li>Validate <code>id</code> against <code>^[0-9a-f]{64}$</code>, else 400 <code>{"error":"invalid_id"}</code>.</li>
+      <li>Call <code>Engine.Image</code>.</li>
+      <li>On <code>ErrImageNotFound</code> → 404 <code>{"error":"not_found"}</code>. On <code>ErrUnavailable</code> → 503 through <code>runtimeErr</code>.</li>
+    </ol>
+<pre><code>// 200 {"image": {"id","repoTags":[],"size":187000000,"created":"…","containers":[{"id","name","state"}]}}
+</code></pre>
+  </li>
+  <li><strong>Routes</strong> in <code>server.go</code>, on <code>protected</code> with no admin check: <code>GET /api/containers</code> and <code>GET /api/images/{id}</code>.</li>
+</ul>
+
+<h3>Frontend (Angular)</h3>
+<pre><code>web/src/app/core/containers/containers.model.ts     (new)
+web/src/app/core/containers/containers.service.ts   (new, + spec)
+web/src/app/core/images/images.model.ts             (new)
+web/src/app/core/images/images.service.ts           (new, + spec)
+web/src/app/containers/containers-page.{ts,html,scss}   (new, + spec)
+web/src/app/containers/container-filters.ts         (new: isLive, sortContainers, stateTone; + spec)
+web/src/app/images/image-detail-page.{ts,html,scss}     (new, + spec)
+web/src/app/shell/app-shell.html                    (Containers nav item)
+web/src/app/app.routes.ts                           (containers, images/:id)
+web/src/styles/_material.scss                       (slide toggle tokens)
+</code></pre>
+<ul>
+  <li><strong>Models:</strong>
+<pre><code>export const CONTAINERS_URL = '/api/containers';
+
+export type ContainerState =
+  'created' | 'running' | 'paused' | 'restarting' | 'removing' | 'exited' | 'dead';
+
+export interface ContainerRow {
+  id: string; name: string; image: string; imageId: string; imageExists: boolean;
+  state: ContainerState; status: string; ports: string[]; composeProject: string;
+  created: string; // RFC 3339
+}
+
+export type LoadFailure = 'unreachable' | 'server' | 'runtime';
+export type ListContainersResult =
+  | { kind: 'ok'; containers: ContainerRow[] }
+  | { kind: 'failed'; reason: LoadFailure };
+
+// core/images/images.model.ts
+export interface ImageDetail {
+  id: string; repoTags: string[]; size: number; created: string;
+  containers: { id: string; name: string; state: ContainerState }[];
+}
+export type GetImageResult =
+  | { kind: 'ok'; image: ImageDetail }
+  | { kind: 'not-found' }                 // 404 not_found or 400 invalid_id
+  | { kind: 'failed'; reason: LoadFailure };
+</code></pre>
+  Services follow <code>UsersService</code>: they never error and validate the body shape (<code>isContainerRow</code>, <code>isImageDetail</code>). A body that fails validation counts as <code>unreachable</code>. <code>isRuntimeUnavailable(status, body)</code> → <code>runtime</code>, and <code>runtimeInterceptor</code> has already called <code>markDown()</code> by then. A status of 0 → <code>unreachable</code>, and any other API error → <code>server</code>.</li>
+  <li><strong>ContainersPage</strong> (OnPush, signals):
+<pre><code>export type ContainersState =
+  | { kind: 'loading' }
+  | { kind: 'content'; containers: ContainerRow[] }   // may be []
+  | { kind: 'error'; reason: 'unreachable' | 'server' }
+  | { kind: 'runtime-down' };
+
+readonly state = signal&lt;ContainersState&gt;({ kind: 'loading' });
+readonly showStopped = toSignal(route.queryParamMap.pipe(map(p =&gt; p.get('stopped') !== '0')), …);
+readonly visible = computed(() =&gt; sortContainers(all().filter(c =&gt; showStopped() || isLive(c.state))));
+readonly counts  = computed(() =&gt; ({ total, running, hidden }));
+setShowStopped(on: boolean): void   // router.navigate([], { queryParams: { stopped: on ? null : '0' }, replaceUrl: true, queryParamsHandling: 'merge' })
+load(): void
+</code></pre>
+  The template chooses between empty and filtered-empty from <code>containers.length</code> and <code>visible().length</code>. An <code>effect</code> calls <code>load()</code> when the runtime state becomes <code>up</code> while <code>state</code> is <code>runtime-down</code>.</li>
+  <li><strong><code>container-filters.ts</code></strong> holds pure functions:
+    <ul>
+      <li><code>isLive(state)</code>: true for running, paused and restarting.</li>
+      <li><code>sortContainers(rows)</code>: live first, then by <code>name.localeCompare(…, {sensitivity:'base'})</code>.</li>
+      <li><code>stateTone(state): ChipTone</code>.</li>
+    </ul>
+  </li>
+  <li><strong>ImageDetailPage</strong> reads <code>:id</code> through <code>input()</code> with <code>withComponentInputBinding</code>, if <code>app.config.ts</code> already enables it, otherwise through <code>ActivatedRoute.paramMap</code>. It reloads when the param changes. Its state is <code>loading | content | not-found | error | runtime-down</code>, with the same runtime-recovery effect as ContainersPage. A malformed ID still calls the API and lands on <code>not-found</code> through the 400, so the client doesn't duplicate the validation.</li>
+  <li><strong>Formatting:</strong> dates use <code>DatePipe 'yyyy-MM-dd'</code>, with a <code>&lt;time datetime&gt;</code> element and a <code>medium</code> title, as on the Users page. Size goes through a small local <code>formatBytes</code> (decimal: B, kB, MB, GB, one decimal place below 10).</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li>No database changes and no migrations: everything is read live from the engine on each request.</li>
+  <li>Endpoints:
+    <ul>
+      <li><code>GET /api/containers</code> returns <code>{containers: ContainerJSON[]}</code>.</li>
+      <li><code>GET /api/images/{id}</code> returns <code>{image: ImageJSON}</code>.</li>
+    </ul>
+    Both are protected (session + password changed) and need no admin role. Errors are 400 <code>invalid_id</code>, 404 <code>not_found</code>, 503 <code>runtime_unavailable</code> and 500 <code>internal</code>.</li>
+  <li>Mapping: <code>container.Summary</code> / <code>image.Summary</code> / <code>ImageInspectResult</code> (SDK) → <code>engine.Container</code> / <code>engine.Image</code> (domain, SDK-free) → <code>ContainerJSON</code> / <code>ImageJSON</code> (HTTP) → <code>ContainerRow</code> / <code>ImageDetail</code> (TS). SDK types never leave <code>internal/engine</code>.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Runtime unreachable</strong> (socket missing, daemon stopped mid-session): the API returns 503 <code>runtime_unavailable</code>. The interceptor marks the runtime down, the shell shows the warn banner and "Host: Not connected", and the page shows "Container list unavailable until the runtime is reachable." / "Image details unavailable until the runtime is reachable." When polling sees the runtime back, the page reloads on its own.</li>
+  <li><strong>dctri server unreachable</strong> (status 0 or bad body): the error banner "Couldn't load containers." / "Couldn't load this image." with the <code>docker compose ps</code> hint and Try again.</li>
+  <li><strong>Server error</strong> (500): the same banner with the <code>docker compose logs dctri</code> hint.</li>
+  <li><strong>Container's image removed or untagged:</strong> Docker keeps an image that a container uses, but <code>rmi -f</code> leaves it untagged. Podman can remove it outright. If it's untagged but present, the image cell shows the short ID as a link. If it's absent, it shows the short ID, plain, with "not on host", and <code>imageExists</code> is false.</li>
+  <li><strong>Image removed between the list and the click:</strong> the detail page gets a 404 and shows "Image not found on this host."</li>
+  <li><strong>Malformed <code>/images/:id</code></strong> (hand-typed URL): 400 <code>invalid_id</code> → the same not-found state.</li>
+  <li><strong>Container created from a digest</strong> (<code>nginx@sha256:…</code>): <code>displayRef</code> keeps the digest reference as is and doesn't append <code>:latest</code>.</li>
+  <li><strong>Container with no name</strong> (shouldn't happen): it falls back to the 12-character short ID.</li>
+  <li><strong>Ports:</strong> host-network containers have no ports and show "—". The same port published on IPv4 and IPv6 shows once. Several mappings stack, one per line.</li>
+  <li><strong>Container in <code>removing</code> state:</strong> a neutral chip, hidden when "Show stopped" is off.</li>
+  <li><strong>Very long image names</strong> (<code>ghcr.io/org/very/long/name:tag</code>): they wrap inside the cell, and the table scrolls horizontally on narrow viewports.</li>
+  <li><strong>A slow engine with many containers:</strong> the list call has a 10 s deadline, and the skeleton shows meanwhile. After a timeout the connection drops and the call returns runtime-unavailable, so the user sees the runtime banner rather than a hang.</li>
+  <li><strong><code>?stopped=</code> with any value other than <code>0</code>:</strong> treated as on.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go, <code>internal/engine/containers_test.go</code></strong> (the fake Docker API on a unix socket from <code>runtime_test.go</code>, extended with <code>/containers/json</code>, <code>/images/json</code> and <code>/images/{id}/json</code>):
+    <ul>
+      <li><code>TestListContainers_MapsFields</code>: name without the slash, state, status, created, compose label.</li>
+      <li><code>TestListContainers_ImageExists</code>: present, untagged-present and absent images, with Docker's <code>sha256:</code> and Podman's prefix-free IDs.</li>
+      <li><code>TestListContainers_Empty</code>: returns a non-nil empty slice.</li>
+      <li><code>TestListContainers_Unavailable</code>: the socket closes mid-call → <code>ErrUnavailable</code> and the connection is dropped (the next call reconnects).</li>
+      <li><code>TestImage_Found</code> (with the ancestor filter sent) and <code>TestImage_NotFound</code> (<code>ErrImageNotFound</code>, the connection is kept).</li>
+      <li>Table tests for the pure helpers:
+        <ul>
+          <li><code>TestDisplayRef</code>: <code>docker.io/library/nginx:1.25</code> → <code>nginx:1.25</code>; <code>nginx</code> → <code>nginx:latest</code>; a digest reference is kept; <code>sha256:…</code> → the first tag; an ID with no tag → the short ID; <code>localhost/app:dev</code> is kept.</li>
+          <li><code>TestFormatPorts</code>: IPv4+IPv6 deduplication, UDP suffix, unpublished ports dropped, sorting, unset IP, a bracketed IPv6 address.</li>
+          <li><code>TestNormalizeID</code>.</li>
+        </ul>
+      </li>
+    </ul>
+  </li>
+  <li><strong>Go, <code>internal/httpapi</code></strong> (fake <code>engine.Runtime</code>):
+    <ul>
+      <li><code>TestContainers_OK</code> (JSON shape, <code>ports</code> never null), <code>TestContainers_RuntimeUnavailable</code> (503 body), <code>TestContainers_RequiresSession</code> (401), <code>TestContainers_NonAdminAllowed</code>.</li>
+      <li><code>TestImage_OK</code>, <code>TestImage_InvalidID</code> (400 for uppercase, short, and <code>sha256:</code>-prefixed IDs), <code>TestImage_NotFound</code> (404), <code>TestImage_RuntimeUnavailable</code> (503).</li>
+    </ul>
+  </li>
+  <li><strong>Angular specs:</strong>
+    <ul>
+      <li><code>containers.service.spec.ts</code> and <code>images.service.spec.ts</code>: ok, a malformed body → unreachable, status 0 → unreachable, 500 → server, 503 runtime_unavailable → runtime, and (images) 404 and 400 → not-found.</li>
+      <li><code>container-filters.spec.ts</code>: <code>isLive</code> for all seven states, sort order (live first, case-insensitive name), and <code>stateTone</code> mapping.</li>
+      <li><code>containers-page.spec.ts</code>:
+        <ul>
+          <li>The loading skeleton, content columns, and the image link present only when <code>imageExists</code>, pointing to <code>/images/&lt;id&gt;</code>.</li>
+          <li>The compose column and "—".</li>
+          <li>The toggle defaults on; toggling off sets <code>?stopped=0</code> with replaceUrl and hides exited and created but keeps paused; <code>?stopped=0</code> on load starts off.</li>
+          <li>Filtered-empty and its "Show stopped" button, the empty state (no toggle), and the error banner with Try again re-requesting.</li>
+          <li>Runtime-down shows the card, and it reloads when the runtime state becomes up.</li>
+          <li>The <code>h1</code> is focused.</li>
+        </ul>
+      </li>
+      <li><code>image-detail-page.spec.ts</code>: content (heading = first tag, facts, used-by rows), untagged (short ID + "untagged", Tags "None"), unused ("No container uses this image."), not-found, error + retry, runtime-down + recovery, and a param change reloading.</li>
+      <li><code>app-shell.spec.ts</code>: the Containers nav item renders for admin and non-admin users. <code>app.routes.spec.ts</code>: <code>containers</code> and <code>images/:id</code> carry <code>data.runtime</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Manual:</strong> run under <code>compose.yaml</code> (Docker) and <code>compose.podman.yaml</code> (rootless Podman) and check the following.
+    <ul>
+      <li>A compose project shows its name.</li>
+      <li><code>docker pause</code> keeps the container visible with the toggle off.</li>
+      <li><code>docker stop</code> hides it.</li>
+      <li>Clicking an image opens its detail page.</li>
+      <li>Stopping the daemon shows the banner and card, and starting it again restores the list without a reload.</li>
+      <li>Light and dark mode both stay readable.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Container actions (start, stop, restart, remove, logs): story 019. Recreating a container on a new image: story 021.</li>
+  <li>The image list itself, search and "Show untagged": story 008. This story only adds <code>/images/:id</code>.</li>
+  <li>Scan results, history and upgrade tabs on the image page: stories 012, 014 and 016.</li>
+  <li>Grouping or filtering rows by compose project, column sorting, text search and pagination.</li>
+  <li>Auto-refreshing the list while the page is open; the data is fresh on each visit or Try again.</li>
+  <li>A container detail page; container names are plain text.</li>
+  <li>Container health (<code>Health</code>) and size columns.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps; each leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☑ <strong>Engine helpers:</strong> <code>normalizeID</code>, <code>displayRef</code> and <code>formatPorts</code> with table tests (<code>internal/engine/containers.go</code>).</li>
+  <li>☑ <strong>Engine connection refactor:</strong> extract <code>connectLocked</code> and add <code>withAPI</code> plus <code>ErrImageNotFound</code>. Existing <code>Info</code> tests stay green. Make <code>containerd/errdefs</code> a direct dependency.</li>
+  <li>☑ <strong>Engine <code>ListContainers</code> and <code>Image</code>:</strong> add them to the <code>Runtime</code> interface and update the fake runtimes in httpapi tests. Extend the fake socket API and write the engine tests.</li>
+  <li>☑ <strong>HTTP endpoints:</strong> <code>GET /api/containers</code> and <code>GET /api/images/{id}</code>, route registration and handler tests.</li>
+  <li>☑ <strong>Frontend data layer:</strong> the containers and images models and services with specs, plus <code>container-filters.ts</code> with its spec.</li>
+  <li>☑ <strong>Containers page:</strong> <code>ContainersPage</code> with every state, the toggle and the query param, the <code>containers</code> route, the shell nav item and <code>MatSlideToggle</code> theming, with specs.</li>
+  <li>☑ <strong>Image detail page:</strong> <code>ImageDetailPage</code> with every state and the <code>images/:id</code> route, with specs.</li>
+  <li>☑ <strong>Polish and verification:</strong> compare against the mockups in light and dark mode, run the manual checks on Docker and Podman, and update the README feature list.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-containers-content" data-screen="containers" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — content (Show stopped on, the default) <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3><span class="toggle" data-component="MatSlideToggle"><span class="tog on"><i></i></span><span>Show stopped</span></span></div><p class="muted">5 containers, 2 running.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th><th scope="col">Status</th><th scope="col">Ports</th><th scope="col">Compose project</th><th scope="col">Created</th></tr></thead><tbody><tr><td><strong>db</strong></td><td class="img"><a class="link" data-component="routerLink">postgres:16.1</a></td><td><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span></td><td>Up 3 days</td><td><span class="muted">—</span></td><td>blog</td><td class="date">2026-12-03</td></tr><tr><td><strong>web</strong></td><td class="img"><a class="link" data-component="routerLink">nginx:1.25.3</a></td><td><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span></td><td>Up 3 days</td><td><code>0.0.0.0:80→80</code><br><code>0.0.0.0:443→443</code></td><td>blog</td><td class="date">2026-12-03</td></tr><tr><td><strong>backup</strong></td><td class="img"><a class="link" data-component="routerLink">restic/restic:0.16.4</a></td><td><span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>paused</span></td><td>Up 5 days (Paused)</td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-01</td></tr><tr><td><strong>homeassistant</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/home-assistant/home-assistant:2024.1</a></td><td><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span></td><td>Exited (1) 2 hours ago</td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-11-20</td></tr><tr><td><strong>old-redis</strong></td><td class="img"><span class="muted" title="Image no longer on this host"><code>3f8a1b2c4d5e</code> <span class="small">not on host</span></span></td><td><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span></td><td>Exited (0) 3 weeks ago</td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-10-02</td></tr></tbody></table></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-containers-running-only" data-screen="containers" data-state="running-only" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — Show stopped off <span class="url">/containers?stopped=0</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3><span class="toggle" data-component="MatSlideToggle"><span class="tog"><i></i></span><span>Show stopped</span></span></div><p class="muted">5 containers, 2 running. Hiding 2 stopped.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th><th scope="col">Status</th><th scope="col">Ports</th><th scope="col">Compose project</th><th scope="col">Created</th></tr></thead><tbody><tr><td><strong>db</strong></td><td class="img"><a class="link" data-component="routerLink">postgres:16.1</a></td><td><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span></td><td>Up 3 days</td><td><span class="muted">—</span></td><td>blog</td><td class="date">2026-12-03</td></tr><tr><td><strong>web</strong></td><td class="img"><a class="link" data-component="routerLink">nginx:1.25.3</a></td><td><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span></td><td>Up 3 days</td><td><code>0.0.0.0:80→80</code><br><code>0.0.0.0:443→443</code></td><td>blog</td><td class="date">2026-12-03</td></tr><tr><td><strong>backup</strong></td><td class="img"><a class="link" data-component="routerLink">restic/restic:0.16.4</a></td><td><span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>paused</span></td><td>Up 5 days (Paused)</td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-01</td></tr></tbody></table></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-containers-filtered-empty" data-screen="containers" data-state="filtered-empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — Show stopped off, nothing running <span class="url">/containers?stopped=0</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3><span class="toggle" data-component="MatSlideToggle"><span class="tog"><i></i></span><span>Show stopped</span></span></div><p class="muted">2 containers, 0 running. Hiding 2 stopped.</p><div class="card empty"><p><strong>No running containers.</strong></p><p class="muted">Turn on Show stopped to see all 2.</p><span class="btn" data-component="MatButton.stitched">Show stopped</span></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-containers-empty" data-screen="containers" data-state="empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — empty <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3></div><p class="muted">Every container on this host, running or stopped.</p><div class="card empty"><p><strong>No containers on this host.</strong></p><p class="muted">Start one with <code>docker run</code> or <code>docker compose up</code>, then reload this page.</p></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-containers-loading" data-screen="containers" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — loading <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3></div><p class="muted"><span class="skel" style="width:160px"></span></p><div class="tablewrap" aria-busy="true"><table><thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th><th scope="col">Status</th><th scope="col">Ports</th><th scope="col">Compose project</th><th scope="col">Created</th></tr></thead><tbody><tr><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:120px"></span></td><td><span class="skel" style="width:64px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:80px"></span></td></tr><tr><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:160px"></span></td><td><span class="skel" style="width:64px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:80px"></span></td></tr><tr><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:200px"></span></td><td><span class="skel" style="width:64px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:80px"></span></td></tr></tbody></table></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-containers-error" data-screen="containers" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — error (server didn’t respond) <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3></div><div class="banner err" data-component="Banner" role="alert"><strong>Couldn’t load containers.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.<div><span class="btn sm" data-component="MatButton.stitched">Try again</span></div></div><p class="muted small">Server error variant: “Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.”</p></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-containers-runtime-down" data-screen="containers" data-state="runtime-down" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — runtime not reachable <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>Not connected</span></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="banner" data-component="Banner" role="status"><strong>Container runtime not reachable.</strong> Mount the Docker or Podman socket into the dctri container. dctri checks again every 10 seconds. <a class="link">Setup docs</a></div><div class="row sp"><h3>Containers</h3></div><div class="card unavailable">Container list unavailable until the runtime is reachable.</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-content" data-screen="image-detail" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — content <span class="url">/images/3f8a1b2c4d5e…(64 hex)</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><p class="crumbs"><a class="link">Images</a> <span aria-hidden="true">›</span> <span>nginx:1.25.3</span></p><h3>nginx:1.25.3</h3><div class="card"><dl class="facts"><dt>Tags</dt><dd><span class="chip neutral" data-component="StatusChip">nginx:1.25.3</span> <span class="chip neutral" data-component="StatusChip">nginx:1.25</span></dd><dt>Image ID</dt><dd><code>3f8a1b2c4d5e</code> <span class="muted small" title="full ID">sha256:3f8a1b2c4d5e…9a0b</span></dd><dt>Size</dt><dd>187 MB</dd><dt>Created</dt><dd class="date">2026-11-28</dd></dl></div><h4>Used by 2 containers</h4><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">State</th></tr></thead><tbody><tr><td><strong>web</strong></td><td><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span></td></tr><tr><td><strong>web-staging</strong></td><td><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span></td></tr></tbody></table></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-untagged-unused" data-screen="image-detail" data-state="untagged-unused" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — untagged, no containers <span class="url">/images/3f8a1b2c4d5e…</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><p class="crumbs"><a class="link">Images</a> <span aria-hidden="true">›</span> <span>3f8a1b2c4d5e</span></p><h3>3f8a1b2c4d5e <span class="muted small">untagged</span></h3><div class="card"><dl class="facts"><dt>Tags</dt><dd class="muted">None</dd><dt>Image ID</dt><dd><code>3f8a1b2c4d5e</code></dd><dt>Size</dt><dd>41 MB</dd><dt>Created</dt><dd class="date">2026-09-14</dd></dl></div><h4>Used by 0 containers</h4><p class="muted">No container uses this image.</p></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-loading" data-screen="image-detail" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — loading <span class="url">/images/…</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><p class="crumbs"><a class="link">Images</a> <span aria-hidden="true">›</span> <span class="skel" style="width:90px"></span></p><h3><span class="skel big" style="width:220px"></span></h3><div class="card" aria-busy="true"><dl class="facts"><dt>Tags</dt><dd><span class="skel" style="width:160px"></span></dd><dt>Image ID</dt><dd><span class="skel" style="width:110px"></span></dd><dt>Size</dt><dd><span class="skel" style="width:60px"></span></dd><dt>Created</dt><dd><span class="skel" style="width:80px"></span></dd></dl></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-not-found" data-screen="image-detail" data-state="not-found" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — not found (404 or malformed ID) <span class="url">/images/…</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><p class="crumbs"><a class="link">Images</a> <span aria-hidden="true">›</span> <span>Not found</span></p><h3>Image not found</h3><div class="card empty"><p><strong>Image not found on this host.</strong></p><p class="muted">It may have been removed. Go back to <a class="link">Images</a> or <a class="link">Containers</a>.</p></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-error" data-screen="image-detail" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — error <span class="url">/images/…</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><p class="crumbs"><a class="link">Images</a> <span aria-hidden="true">›</span> <span>Image</span></p><h3>Image</h3><div class="banner err" data-component="Banner" role="alert"><strong>Couldn’t load this image.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.<div><span class="btn sm" data-component="MatButton.stitched">Try again</span></div></div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-runtime-down" data-screen="image-detail" data-state="runtime-down" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — runtime not reachable <span class="url">/images/…</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg> Host: <span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>Not connected</span></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> admin <span class="btn sm">Log out</span></span></div><div class="content"><div class="banner" data-component="Banner" role="status"><strong>Container runtime not reachable.</strong> Mount the Docker or Podman socket into the dctri container. dctri checks again every 10 seconds. <a class="link">Setup docs</a></div><p class="crumbs"><a class="link">Images</a> <span aria-hidden="true">›</span> <span>Image</span></p><h3>Image</h3><div class="card unavailable">Image details unavailable until the runtime is reachable.</div></div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

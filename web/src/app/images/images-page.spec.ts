@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 
 import { ImageSummary, ListImagesResult } from '../core/images/images.model';
@@ -60,6 +61,7 @@ describe('ImagesPage', () => {
     await TestBed.configureTestingModule({
       imports: [ImagesPage],
       providers: [
+        provideRouter([]),
         { provide: ImagesService, useValue: { list } },
         { provide: RuntimeStatusService, useValue: { state: runtime.asReadonly() } },
       ],
@@ -131,6 +133,22 @@ describe('ImagesPage', () => {
       ['postgres', '16.1', 'd2c94e258dcb', '1'],
     ]);
     expect(text('.count')).toBe('4 images');
+  });
+
+  it('links every row to its image detail page', async () => {
+    await ok(nginx, dangling);
+    toggle().click();
+    await fixture.whenStable();
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('td.repo a')).map((a) => [
+      a.getAttribute('href'),
+      a.getAttribute('aria-label'),
+    ]);
+    const nginxHref = `/images/${NGINX_ID.replace('sha256:', '')}`;
+    expect(links).toEqual([
+      [nginxHref, 'Open image nginx:1.25.3'],
+      [nginxHref, 'Open image nginx:latest'],
+      ['/images/0b1f3c9e77aa0b1f3c9e77aa', 'Open untagged image 0b1f3c9e77aa'],
+    ]);
   });
 
   it('hides untagged images until Show untagged is on (AC 3)', async () => {

@@ -13,8 +13,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
+import { imageRouteId } from '../core/images/images.model';
 import { ImagesService } from '../core/images/images.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { Banner } from '../shared/banner/banner';
@@ -37,7 +39,7 @@ export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
 @Component({
   selector: 'app-images-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, Banner],
+  imports: [DatePipe, MatButton, RouterLink, Banner],
   templateUrl: './images-page.html',
   styleUrl: './images-page.scss',
 })
@@ -82,6 +84,7 @@ export class ImagesPage implements AfterViewInit {
   });
 
   protected readonly formatSize = formatSize;
+  protected readonly imageRouteId = imageRouteId;
 
   constructor() {
     this.load();

@@ -42,6 +42,20 @@ export const routes: Routes = [
             data: { runtime: true }, // shows the runtime banner while the runtime is down
           },
           {
+            path: 'images/:id',
+            loadComponent: () =>
+              import('./images/image-detail-page').then((m) => m.ImageDetailPage),
+            title: 'Image · dctri',
+            data: { runtime: true },
+          },
+          {
+            path: 'containers',
+            loadComponent: () =>
+              import('./containers/containers-page').then((m) => m.ContainersPage),
+            title: 'Containers · dctri',
+            data: { runtime: true },
+          },
+          {
             path: 'users',
             // Admin only, and the one page that needs MatDialog: keep it out of the initial bundle.
             loadComponent: () => import('./users/users-page').then((m) => m.UsersPage),

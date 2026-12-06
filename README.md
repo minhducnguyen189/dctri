@@ -95,6 +95,20 @@ The page calls `GET /api/images` (signed in). It returns one entry per image wit
 
 `tags` is `[]` for an untagged image, and `created` is `null` when the runtime doesn't know it. When the runtime can't be reached it answers `503 {"error":"runtime_unavailable"}`, and the page shows the runtime banner, then reloads on its own once the runtime is back.
 
+## Containers
+
+**Containers** lists every container on the host, running or stopped, read live from the runtime each time you open the page. Columns: name, image, state, status text (as `docker ps` shows it), published ports, compose project (from the `com.docker.compose.project` label) and created date. Running, paused and restarting containers come first.
+
+- **Show stopped** is on by default. Turning it off keeps what `docker ps` (without `-a`) lists: running, paused and restarting. The setting is kept in the URL (`/containers?stopped=0`).
+- The image is shown as `repository:tag`, with `docker.io/library/` left out. A container created from a digest shows its image's tag, or a shortened digest when the image has none.
+- Click an image that's still on the host to open its page (`/images/<id>`): its tags, ID, size, created date and the containers using it.
+
+The pages call `GET /api/containers` and `GET /api/images/{id}` (signed in, `{id}` = the 64 hex characters of the image ID). Both answer `503 {"error":"runtime_unavailable"}` when the runtime can't be reached, and `GET /api/images/{id}` answers `404 {"error":"not_found"}` for an unknown image:
+
+```json
+{"containers":[{"id":"3f1c…","name":"web","image":"nginx:1.25.3","imageId":"sha256:a8758716bb6a…","imageExists":true,"state":"running","status":"Up 3 days","ports":["0.0.0.0:80→80"],"composeProject":"blog","created":"2026-12-03T09:00:00Z"}]}
+```
+
 ## Users
 
 The admin manages accounts under **Users** in the sidebar (other users don't see it). **Create user** takes a username (3–32 letters, numbers, dots, dashes or underscores, unique ignoring case) and an initial password of at least 12 characters. Share that password with the person: the first time they sign in, they have to choose their own before they can use anything else. Until then their row shows **Must change password**.

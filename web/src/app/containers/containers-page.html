@@ -1,0 +1,179 @@
+@let s = state();
+<div class="head">
+  <h1 #heading tabindex="-1">Containers</h1>
+  @if (s.kind === 'ok' && view() !== 'empty') {
+    <label class="switch">
+      <input
+        type="checkbox"
+        role="switch"
+        [checked]="showStopped()"
+        (change)="setShowStopped($any($event.target).checked)"
+      />
+      <span class="tog" aria-hidden="true"></span>
+      Show stopped
+    </label>
+  }
+</div>
+@if (s.kind === 'loading' || s.kind === 'ok') {
+  <p class="muted summary" aria-live="polite" aria-atomic="true">
+    @if (s.kind === 'loading') {
+      <span class="skel" style="width: 160px" aria-hidden="true"></span>
+    } @else {
+      {{ summary() }}
+    }
+  </p>
+}
+
+@switch (s.kind) {
+  @case ('runtime-down') {
+    <p class="card unavailable">Container list unavailable until the runtime is reachable.</p>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load containers.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('loading') {
+    <div class="card tablewrap" aria-busy="true">
+      <span class="sr-only">Loading containers…</span>
+      <table aria-hidden="true">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Image</th>
+            <th>State</th>
+            <th>Ports</th>
+            <th>Compose project</th>
+            <th>Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (
+            w of [
+              [60, 120],
+              [90, 160],
+              [70, 200],
+            ];
+            track $index
+          ) {
+            <tr>
+              <td><span class="skel" [style.width.px]="w[0]"></span></td>
+              <td><span class="skel" [style.width.px]="w[1]"></span></td>
+              <td><span class="skel" style="width: 90px"></span></td>
+              <td><span class="skel" style="width: 70px"></span></td>
+              <td><span class="skel" style="width: 50px"></span></td>
+              <td><span class="skel" style="width: 80px"></span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @case ('ok') {
+    @switch (view()) {
+      @case ('empty') {
+        <div class="card empty">
+          <h2>No containers on this host.</h2>
+          <p class="muted">
+            Start one with <code>docker run</code> or <code>docker compose up</code>, then reload
+            this page.
+          </p>
+        </div>
+      }
+      @case ('filtered-empty') {
+        <div class="card empty">
+          <h2>No running containers.</h2>
+          <p class="muted">Turn on Show stopped to see all {{ all().length }}.</p>
+          <button matButton type="button" class="stitched show" (click)="setShowStopped(true)">
+            Show stopped
+          </button>
+        </div>
+      }
+      @case ('table') {
+        <div class="card tablewrap">
+          <table>
+            <caption class="sr-only">
+              Containers on this host
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Image</th>
+                <th scope="col">State</th>
+                <th scope="col">Ports</th>
+                <th scope="col">Compose project</th>
+                <th scope="col">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of visible(); track c.id) {
+                <tr>
+                  <td class="name">{{ c.name }}</td>
+                  <td class="img">
+                    @let ref = splitImageRef(c.image);
+                    @if (c.imageExists) {
+                      <a
+                        class="ref"
+                        [routerLink]="['/images', imageRouteId(c.imageId)]"
+                        [attr.aria-label]="'Open image ' + c.image"
+                        ><span class="ref-name">{{ ref.name }}</span>
+                        @if (ref.prefix) {
+                          <span class="ref-prefix">{{ ref.prefix }}</span>
+                        }
+                      </a>
+                    } @else {
+                      <span class="ref gone"
+                        ><span class="ref-name">{{ ref.name }}</span>
+                        @if (ref.prefix) {
+                          <span class="ref-prefix">{{ ref.prefix }}</span>
+                        }
+                        <span class="hint">not on host</span>
+                      </span>
+                    }
+                  </td>
+                  <td class="state">
+                    <app-status-chip [tone]="stateTone(c.state)" [label]="c.state" />
+                    <span class="status">{{ c.status }}</span>
+                  </td>
+                  <td class="ports">
+                    @for (p of c.ports; track p) {
+                      <code>{{ p }}</code>
+                    } @empty {
+                      <span class="none" aria-label="None">—</span>
+                    }
+                  </td>
+                  <td>
+                    @if (c.composeProject) {
+                      {{ c.composeProject }}
+                    } @else {
+                      <span class="none" aria-label="None">—</span>
+                    }
+                  </td>
+                  <td class="date">
+                    @if (c.created) {
+                      <time [attr.datetime]="c.created" [title]="c.created | date: 'medium'">{{
+                        c.created | date: 'yyyy-MM-dd'
+                      }}</time>
+                    } @else {
+                      <span class="none" aria-label="Unknown">—</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+}

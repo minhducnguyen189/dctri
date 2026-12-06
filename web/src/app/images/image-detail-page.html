@@ -1,0 +1,148 @@
+@let s = state();
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a routerLink="/images">Images</a>
+  <span aria-hidden="true">›</span>
+  @switch (s.kind) {
+    @case ('loading') {
+      <span class="skel" style="width: 90px" aria-hidden="true"></span>
+    }
+    @case ('ok') {
+      <span aria-current="page">{{ title() }}</span>
+    }
+    @case ('not-found') {
+      <span aria-current="page">Not found</span>
+    }
+    @default {
+      <span aria-current="page">Image</span>
+    }
+  }
+</nav>
+<h1 #heading tabindex="-1">
+  @switch (s.kind) {
+    @case ('loading') {
+      <span class="skel big" style="width: 220px" aria-hidden="true"></span>
+      <span class="sr-only">Loading image…</span>
+    }
+    @case ('ok') {
+      {{ title() }}
+      @if (s.image.tags.length === 0) {
+        <span class="untagged">untagged</span>
+      }
+    }
+    @case ('not-found') {
+      Image not found
+    }
+    @default {
+      Image
+    }
+  }
+</h1>
+
+@switch (s.kind) {
+  @case ('loading') {
+    <div class="card facts-card" aria-hidden="true">
+      <dl class="facts">
+        @for (
+          f of [
+            ['Tags', 160],
+            ['Image ID', 110],
+            ['Size', 60],
+            ['Created', 80],
+          ];
+          track $index
+        ) {
+          <dt>{{ f[0] }}</dt>
+          <dd><span class="skel" [style.width.px]="f[1]"></span></dd>
+        }
+      </dl>
+    </div>
+  }
+  @case ('ok') {
+    <div class="card facts-card">
+      <dl class="facts">
+        <dt>Tags</dt>
+        <dd>
+          @for (t of s.image.tags; track t.repository + ':' + t.tag) {
+            <span class="tagpill">{{ t.repository }}:{{ t.tag }}</span>
+          } @empty {
+            <span class="muted">None</span>
+          }
+        </dd>
+        <dt>Image ID</dt>
+        <dd>
+          <code>{{ shortId(s.image.id) }}</code>
+          <span class="fullid">{{ s.image.id }}</span>
+        </dd>
+        <dt>Size</dt>
+        <dd>{{ formatSize(s.image.size) }}</dd>
+        <dt>Created</dt>
+        <dd class="date">
+          @if (s.image.created) {
+            <time [attr.datetime]="s.image.created" [title]="s.image.created | date: 'medium'">{{
+              s.image.created | date: 'yyyy-MM-dd'
+            }}</time>
+          } @else {
+            <span class="muted">Unknown</span>
+          }
+        </dd>
+      </dl>
+    </div>
+
+    <h2>
+      Used by {{ s.image.containers.length }}
+      {{ s.image.containers.length === 1 ? 'container' : 'containers' }}
+    </h2>
+    @if (s.image.containers.length === 0) {
+      <p class="muted">No container uses this image.</p>
+    } @else {
+      <div class="card tablewrap">
+        <table>
+          <caption class="sr-only">
+            Containers using this image
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">State</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of s.image.containers; track c.id) {
+              <tr>
+                <td class="name">{{ c.name }}</td>
+                <td><app-status-chip [tone]="stateTone(c.state)" [label]="c.state" /></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+  @case ('not-found') {
+    <div class="card empty">
+      <h2>Image not found on this host.</h2>
+      <p class="muted">
+        It may have been removed. Go back to <a routerLink="/images">Images</a> or
+        <a routerLink="/containers">Containers</a>.
+      </p>
+    </div>
+  }
+  @case ('runtime-down') {
+    <p class="card unavailable">Image details unavailable until the runtime is reachable.</p>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load this image.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+}

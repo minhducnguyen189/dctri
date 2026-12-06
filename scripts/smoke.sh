@@ -8,12 +8,14 @@
 #
 # Default mode: compose up → healthy → UI + /api/health (runtime matches the engine) →
 #   first-run setup (201 + cookie, then 409) → /api/runtime (200, engine + version) →
-#   /api/images (lists the dctri image itself) → session, logout, login (401 then 200) →
+#   /api/images (lists the dctri image itself) → /api/containers (the dctri container, running,
+#   compose project dctri-smoke) → /api/images/{id} (its image, used by it; unknown id 404) →
+#   session, logout, login (401 then 200) →
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
 #   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable,
-#   /api/runtime and /api/images 503 runtime_unavailable once signed in.
+#   /api/runtime, /api/images and /api/containers 503 runtime_unavailable once signed in.
 # Everything runs under the compose project "dctri-smoke" and is removed at the end.
 set -euo pipefail
 
@@ -96,7 +98,9 @@ if [[ $MODE == --no-socket ]]; then
   [[ $RT == *'"error":"runtime_unavailable"'*' 503' ]] || fail "/api/runtime should be 503 runtime_unavailable: $RT"
   IMGS=$(curl -sS -b "$JAR" -w ' %{http_code}' "$BASE/api/images")
   [[ $IMGS == *'"error":"runtime_unavailable"'*' 503' ]] || fail "/api/images should be 503 runtime_unavailable: $IMGS"
-  echo "PASS: no socket → healthy, UI served, runtime: unavailable, /api/runtime and /api/images 503"
+  CTRS=$(curl -sS -b "$JAR" -w ' %{http_code}' "$BASE/api/containers")
+  [[ $CTRS == *'"error":"runtime_unavailable"'*' 503' ]] || fail "/api/containers should be 503 runtime_unavailable: $CTRS"
+  echo "PASS: no socket → healthy, UI served, runtime: unavailable, /api/runtime, /api/images and /api/containers 503"
   exit 0
 fi
 
@@ -138,6 +142,21 @@ IMG_REPO=${DCTRI_IMAGE%:*} IMG_TAG=${DCTRI_IMAGE##*:}
 [[ $IMGS == *"\"repository\":\"$IMG_REPO\",\"tag\":\"$IMG_TAG\""* ]] ||
   fail "/api/images does not list $DCTRI_IMAGE: ${IMGS:0:300}"
 echo "images: $DCTRI_IMAGE listed"
+
+step "container list and image detail"
+CTRS=$(curl -fsS -b "$JAR" "$BASE/api/containers") || fail "GET /api/containers failed"
+[[ $CTRS == '{"containers":['* ]] || fail "/api/containers body: ${CTRS:0:200}"
+# The dctri container itself: running, in the smoke compose project, its image on the host.
+[[ $CTRS == *'"imageExists":true,"state":"running"'*"\"composeProject\":\"$PROJECT\""* ]] ||
+  fail "/api/containers does not list the running dctri container: ${CTRS:0:400}"
+CID=$(container_id)
+IMG_HEX=$("$ENGINE" inspect --format '{{.Image}}' "$CID" | sed 's/^sha256://')
+DETAIL=$(curl -fsS -b "$JAR" "$BASE/api/images/$IMG_HEX") || fail "GET /api/images/$IMG_HEX failed"
+[[ $DETAIL == *"\"tag\":\"$IMG_TAG\""*'"state":"running"'* ]] ||
+  fail "/api/images/$IMG_HEX should show $DCTRI_IMAGE used by the running container: ${DETAIL:0:400}"
+MISSING=$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" "$BASE/api/images/$(printf '0%.0s' {1..64})")
+[[ $MISSING == 404 ]] || fail "unknown image should be 404, got $MISSING"
+echo "containers: dctri listed; image detail ok; unknown image 404"
 
 step "login and logout"
 api_code() { # <method> <path> [json body]; uses and updates the cookie jar

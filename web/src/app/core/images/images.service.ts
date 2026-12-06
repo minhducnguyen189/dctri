@@ -3,7 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
 
 import { isRuntimeUnavailable } from '../runtime/runtime.model';
-import { IMAGES_URL, ImageSummary, ListImagesResult } from './images.model';
+import { isContainerState } from '../containers/containers.model';
+import {
+  GetImageResult,
+  IMAGES_URL,
+  ImageDetail,
+  ImageSummary,
+  ImageTag,
+  ListImagesResult,
+} from './images.model';
 
 /** The host's images, read live from the container runtime. Never errors: every outcome maps to a result. */
 @Injectable({ providedIn: 'root' })
@@ -21,9 +29,33 @@ export class ImagesService {
       catchError((err: unknown) => of(toResult(err))),
     );
   }
+
+  /** GET /api/images/{id}. id is the 64-hex route form (see imageRouteId). */
+  get(id: string): Observable<GetImageResult> {
+    return this.http.get<{ image?: unknown }>(`${IMAGES_URL}/${encodeURIComponent(id)}`).pipe(
+      map((b): GetImageResult =>
+        isImageDetail(b?.image)
+          ? { kind: 'ok', image: b.image }
+          : { kind: 'failed', reason: 'unreachable' },
+      ),
+      catchError((err: unknown) => of(toGetResult(err))),
+    );
+  }
 }
 
-function toResult(err: unknown): ListImagesResult {
+function toGetResult(err: unknown): GetImageResult {
+  if (err instanceof HttpErrorResponse) {
+    const code = (err.error as { error?: unknown } | null)?.error;
+    if (
+      (err.status === 404 && code === 'not_found') ||
+      (err.status === 400 && code === 'invalid_id')
+    )
+      return { kind: 'not-found' };
+  }
+  return toResult(err);
+}
+
+function toResult(err: unknown): Extract<ListImagesResult, { kind: 'runtime-down' | 'failed' }> {
   if (!(err instanceof HttpErrorResponse) || err.status === 0) {
     return { kind: 'failed', reason: 'unreachable' };
   }
@@ -32,19 +64,45 @@ function toResult(err: unknown): ListImagesResult {
   return { kind: 'failed', reason: apiError ? 'server' : 'unreachable' };
 }
 
+function isImageTag(t: unknown): t is ImageTag {
+  return (
+    typeof t === 'object' &&
+    t !== null &&
+    typeof (t as Record<string, unknown>)['repository'] === 'string' &&
+    typeof (t as Record<string, unknown>)['tag'] === 'string'
+  );
+}
+
+function isImageDetail(v: unknown): v is ImageDetail {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r['id'] === 'string' &&
+    Array.isArray(r['tags']) &&
+    r['tags'].every(isImageTag) &&
+    typeof r['size'] === 'number' &&
+    (r['created'] === null || typeof r['created'] === 'string') &&
+    Array.isArray(r['containers']) &&
+    r['containers'].every((c) => {
+      const x = c as Record<string, unknown> | null;
+      return (
+        typeof x === 'object' &&
+        x !== null &&
+        typeof x['id'] === 'string' &&
+        typeof x['name'] === 'string' &&
+        isContainerState(x['state'])
+      );
+    })
+  );
+}
+
 function isImageSummary(v: unknown): v is ImageSummary {
   if (typeof v !== 'object' || v === null) return false;
   const r = v as Record<string, unknown>;
   return (
     typeof r['id'] === 'string' &&
     Array.isArray(r['tags']) &&
-    r['tags'].every(
-      (t) =>
-        typeof t === 'object' &&
-        t !== null &&
-        typeof (t as Record<string, unknown>)['repository'] === 'string' &&
-        typeof (t as Record<string, unknown>)['tag'] === 'string',
-    ) &&
+    r['tags'].every(isImageTag) &&
     typeof r['size'] === 'number' &&
     (r['created'] === null || typeof r['created'] === 'string') &&
     typeof r['containers'] === 'number'

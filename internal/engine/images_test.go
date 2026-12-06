@@ -238,6 +238,7 @@ func TestParseRepoTag(t *testing.T) {
 		{"localhost:5000/app", ImageTag{}, false},
 		{"nginx:", ImageTag{}, false},
 		{"<none>:1", ImageTag{}, false},
+		{"docker.io/library/postgres@sha256:3a42", ImageTag{}, false}, // Podman: digest in RepoTags
 	}
 	for _, tt := range tests {
 		got, ok := parseRepoTag(tt.in)
