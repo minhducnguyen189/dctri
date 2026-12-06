@@ -3,6 +3,8 @@ export interface User {
   id: number;
   username: string;
   isAdmin: boolean;
+  /** Set on accounts the admin created, until they choose their own password. */
+  mustChangePassword: boolean;
 }
 
 /** POST /api/login request. */

@@ -24,6 +24,11 @@ const (
 	MsgPasswordTooLong  = "Password must be at most 256 characters"
 	MsgConfirmRequired  = "Confirm the password"
 	MsgConfirmMismatch  = "Passwords do not match"
+
+	MsgUsernameTaken           = "Username already taken"
+	MsgCurrentPasswordRequired = "Enter your current password"
+	MsgCurrentPasswordWrong    = "Current password is incorrect"
+	MsgPasswordSameAsCurrent   = "Choose a password different from the current one"
 )
 
 // SetupInput is the POST /api/setup request body.
@@ -31,6 +36,20 @@ type SetupInput struct {
 	Username        string `json:"username"`
 	Password        string `json:"password"`
 	PasswordConfirm string `json:"passwordConfirm"`
+}
+
+// CreateUserInput is the POST /api/users request body.
+type CreateUserInput struct {
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	PasswordConfirm string `json:"passwordConfirm"`
+}
+
+// ChangePasswordInput is the POST /api/me/password request body.
+type ChangePasswordInput struct {
+	CurrentPassword    string `json:"currentPassword"`
+	NewPassword        string `json:"newPassword"`
+	NewPasswordConfirm string `json:"newPasswordConfirm"`
 }
 
 // FieldErrors maps a JSON field name to its message. Empty means valid.
@@ -42,23 +61,66 @@ func NormalizeUsername(s string) string { return strings.TrimSpace(s) }
 
 // ValidateSetup checks the setup form. Passwords are never trimmed.
 func ValidateSetup(in SetupInput) FieldErrors {
+	return validateNewAccount(in.Username, in.Password, in.PasswordConfirm)
+}
+
+// ValidateCreateUser checks the admin's Create user form: the same rules and
+// messages as setup. Uniqueness is checked by the database.
+func ValidateCreateUser(in CreateUserInput) FieldErrors {
+	return validateNewAccount(in.Username, in.Password, in.PasswordConfirm)
+}
+
+// ValidatePasswordChange checks the change-password form. Whether the current
+// password is right is checked by the handler against the stored hash.
+func ValidatePasswordChange(in ChangePasswordInput) FieldErrors {
 	errs := FieldErrors{}
-	switch u := NormalizeUsername(in.Username); {
-	case u == "":
-		errs["username"] = MsgUsernameRequired
-	case !usernamePattern.MatchString(u):
-		errs["username"] = MsgUsernameInvalid
+	if in.CurrentPassword == "" {
+		errs["currentPassword"] = MsgCurrentPasswordRequired
 	}
-	if msg := validatePassword(in.Password); msg != "" {
-		errs["password"] = msg
+	switch msg := validatePassword(in.NewPassword); {
+	case msg != "":
+		errs["newPassword"] = msg
+	case in.CurrentPassword != "" && in.NewPassword == in.CurrentPassword:
+		errs["newPassword"] = MsgPasswordSameAsCurrent
 	}
-	switch {
-	case in.PasswordConfirm == "":
-		errs["passwordConfirm"] = MsgConfirmRequired
-	case in.PasswordConfirm != in.Password:
-		errs["passwordConfirm"] = MsgConfirmMismatch
+	if msg := validateConfirm(in.NewPassword, in.NewPasswordConfirm); msg != "" {
+		errs["newPasswordConfirm"] = msg
 	}
 	return errs
+}
+
+func validateNewAccount(username, password, confirm string) FieldErrors {
+	errs := FieldErrors{}
+	if msg := validateUsername(username); msg != "" {
+		errs["username"] = msg
+	}
+	if msg := validatePassword(password); msg != "" {
+		errs["password"] = msg
+	}
+	if msg := validateConfirm(password, confirm); msg != "" {
+		errs["passwordConfirm"] = msg
+	}
+	return errs
+}
+
+func validateUsername(s string) string {
+	switch u := NormalizeUsername(s); {
+	case u == "":
+		return MsgUsernameRequired
+	case !usernamePattern.MatchString(u):
+		return MsgUsernameInvalid
+	}
+	return ""
+}
+
+func validateConfirm(password, confirm string) string {
+	switch {
+	case confirm == "":
+		return MsgConfirmRequired
+	case confirm != password:
+		return MsgConfirmMismatch
+	}
+	return ""
 }
 
 func validatePassword(pw string) string {

@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 
 import { User } from './auth.model';
-import { authGuard, guestGuard } from './auth.guards';
+import { adminGuard, authGuard, guestGuard, mustChangePasswordGuard, passwordChangedGuard } from './auth.guards';
 import { AuthService } from './auth.service';
 
 @Component({ template: 'page' })
@@ -18,10 +18,14 @@ describe('auth guards', () => {
         provideRouter([
           { path: 'login', component: Page, canActivate: [guestGuard] },
           { path: 'status', component: Page },
+          { path: 'change-password', component: Page, canActivate: [authGuard, mustChangePasswordGuard] },
           {
             path: '',
-            canActivateChild: [authGuard],
-            children: [{ path: 'images', component: Page }],
+            canActivateChild: [authGuard, passwordChangedGuard],
+            children: [
+              { path: 'images', component: Page },
+              { path: 'users', component: Page, canActivate: [adminGuard] },
+            ],
           },
         ]),
         { provide: AuthService, useValue: { user: signal(user), loadSession: () => of(user) } },
@@ -30,7 +34,7 @@ describe('auth guards', () => {
     return RouterTestingHarness.create();
   }
 
-  const admin = { id: 1, username: 'admin', isAdmin: true };
+  const admin = { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false };
 
   it('signed out: /images redirects to /login with a returnUrl', async () => {
     const h = await harness(null);
@@ -48,6 +52,39 @@ describe('auth guards', () => {
     const h = await harness(admin);
     await h.navigateByUrl('/login');
     expect(TestBed.inject(Router).url).toBe('/images');
+  });
+
+  const alice = { id: 2, username: 'alice', isAdmin: false, mustChangePassword: false };
+  const bob = { id: 3, username: 'bob', isAdmin: false, mustChangePassword: true };
+
+  it('adminGuard: the admin reaches /users (story 004 AC 1)', async () => {
+    const h = await harness(admin);
+    await h.navigateByUrl('/users');
+    expect(TestBed.inject(Router).url).toBe('/users');
+  });
+
+  it('adminGuard: a non-admin opening /users goes to /images (story 004 AC 4)', async () => {
+    const h = await harness(alice);
+    await h.navigateByUrl('/users');
+    expect(TestBed.inject(Router).url).toBe('/images');
+  });
+
+  it('passwordChangedGuard: a flagged user goes to /change-password with a returnUrl', async () => {
+    const h = await harness(bob);
+    await h.navigateByUrl('/images?q=1');
+    expect(TestBed.inject(Router).url).toBe('/change-password?returnUrl=%2Fimages%3Fq%3D1');
+  });
+
+  it('mustChangePasswordGuard: an unflagged user opening /change-password goes to /images', async () => {
+    const h = await harness(alice);
+    await h.navigateByUrl('/change-password');
+    expect(TestBed.inject(Router).url).toBe('/images');
+  });
+
+  it('mustChangePasswordGuard: signed out goes to /login', async () => {
+    const h = await harness(null);
+    await h.navigateByUrl('/change-password');
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fchange-password');
   });
 
   it('signed out: /login and /status are reachable', async () => {

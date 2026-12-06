@@ -40,3 +40,52 @@ func TestValidateSetup(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateCreateUser(t *testing.T) {
+	const good = "twelve chars"
+	tests := []struct {
+		name string
+		in   CreateUserInput
+		want FieldErrors
+	}{
+		{"valid", CreateUserInput{"bob", good, good}, FieldErrors{}},
+		{"username empty", CreateUserInput{"", good, good}, FieldErrors{"username": MsgUsernameRequired}},
+		{"username invalid", CreateUserInput{"b", good, good}, FieldErrors{"username": MsgUsernameInvalid}},
+		{"password empty", CreateUserInput{"bob", "", ""}, FieldErrors{"password": MsgPasswordRequired, "passwordConfirm": MsgConfirmRequired}},
+		{"password short", CreateUserInput{"bob", "short", "short"}, FieldErrors{"password": MsgPasswordTooShort}},
+		{"password long", CreateUserInput{"bob", strings.Repeat("x", 257), strings.Repeat("x", 257)}, FieldErrors{"password": MsgPasswordTooLong}},
+		{"confirm empty", CreateUserInput{"bob", good, ""}, FieldErrors{"passwordConfirm": MsgConfirmRequired}},
+		{"confirm mismatch", CreateUserInput{"bob", good, good + "?"}, FieldErrors{"passwordConfirm": MsgConfirmMismatch}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ValidateCreateUser(tt.in); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidatePasswordChange(t *testing.T) {
+	const cur, next = "initial password", "my own password"
+	tests := []struct {
+		name string
+		in   ChangePasswordInput
+		want FieldErrors
+	}{
+		{"valid", ChangePasswordInput{cur, next, next}, FieldErrors{}},
+		{"all empty", ChangePasswordInput{"", "", ""}, FieldErrors{"currentPassword": MsgCurrentPasswordRequired, "newPassword": MsgPasswordRequired, "newPasswordConfirm": MsgConfirmRequired}},
+		{"new short", ChangePasswordInput{cur, "short", "short"}, FieldErrors{"newPassword": MsgPasswordTooShort}},
+		{"new too long", ChangePasswordInput{cur, strings.Repeat("x", 257), strings.Repeat("x", 257)}, FieldErrors{"newPassword": MsgPasswordTooLong}},
+		{"same as current", ChangePasswordInput{cur, cur, cur}, FieldErrors{"newPassword": MsgPasswordSameAsCurrent}},
+		{"confirm mismatch", ChangePasswordInput{cur, next, next + "!"}, FieldErrors{"newPasswordConfirm": MsgConfirmMismatch}},
+		{"current empty, new fine", ChangePasswordInput{"", next, next}, FieldErrors{"currentPassword": MsgCurrentPasswordRequired}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ValidatePasswordChange(tt.in); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

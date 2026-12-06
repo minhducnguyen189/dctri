@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="4">
+<meta name="doc:story" content="004">
+<meta name="doc:status" content="implemented">
+<title>Design: Admin creates a user (issue #4)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names mirror web/src/styles/_tokens.scss; component styles mirror the existing Angular components (copied from the issue-3 design). */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  /* CenteredCardLayout (existing) */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:600px;padding:20px}
+  #mockups .card{width:100%;max-width:440px;padding:26px 28px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .link{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+  /* FormField (existing) */
+  #mockups form{margin-top:16px}
+  #mockups .field{margin-bottom:14px}
+  #mockups .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .control{display:flex;align-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink)}
+  #mockups .control .val{flex:1;padding:0 12px;font-size:14px}
+  #mockups .control.focus{outline:3px solid var(--ink);outline-offset:2px}
+  #mockups .control.err{border:2px solid var(--red)}
+  #mockups .control.off{opacity:.6}
+  #mockups .reveal{align-self:stretch;display:flex;align-items:center;min-width:56px;justify-content:center;padding:0 12px;border-left:1.5px dashed var(--line);font-size:12.5px;font-weight:800;color:var(--muted)}
+  #mockups .errtext{display:flex;gap:5px;align-items:center;color:var(--red-t);font-size:12.5px;font-weight:800;margin-top:4px}
+  #mockups .errtext svg{flex:none}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;margin:0;padding:0 14px;background:var(--card);color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.text.busy{opacity:.7}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn.text .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+  /* new:AppShell */
+  #mockups .app{display:flex;min-height:600px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:700}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .content{padding:22px 26px;flex:1}
+  #mockups .content .banner{max-width:640px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+  /* Banner: new ok tone (existing tokens --ok-bg / --ok-st) */
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)}
+  /* StatusChip (existing) */
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px;margin-left:8px;vertical-align:middle}
+  #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  /* new:UsersPage */
+  #mockups .head{display:flex;justify-content:space-between;align-items:center;max-width:760px;margin-bottom:6px}
+  #mockups .head h3{margin:0}
+  #mockups .btn.pri{width:auto;display:inline-flex;margin:0;padding:0 18px}
+  #mockups .tablewrap{max-width:760px;overflow-x:auto;margin-top:14px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;padding:10px 18px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:14px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:0 8px;height:48px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px;height:38px}
+  #mockups td.date{font-variant-numeric:tabular-nums;color:var(--muted)}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.45}
+  #mockups .content .banner .btn.text{margin-top:10px}
+  /* MatDialog with fabric overrides (new override in _material.scss) */
+  #mockups .scrim{position:relative;min-height:600px;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:100%;max-width:460px;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog form{margin-top:14px}
+  #mockups .hint{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+  #mockups .actions .btn{width:auto;margin:0;padding:0 18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Admin creates a user (issue #4)</h1>
+<p>Story: <a href="../stories/story-004-create-user.html">story-004-create-user</a> · Epic: <a href="../epics/epic-001-set-up-platform-and-auth.html">epic-001-set-up-platform-and-auth</a></p>
+
+<h2>Summary</h2>
+<p>The admin gets a <code>/users</code> page listing every account, plus a <strong>Create user</strong> dialog. The dialog takes a username, an initial password and a confirm field, and posts to the new admin-only <code>POST /api/users</code>. Every account the admin creates is flagged <code>must_change_password</code>. The server blocks such an account from everything except its session, logout and <code>POST /api/me/password</code>. The client sends the user to a <code>/change-password</code> card until they pick their own password. Non-admins don't see the Users nav item, are redirected away from <code>/users</code>, and get 403 from both user endpoints.</p>
+
+<blockquote>
+<p><strong>Scope change agreed in planning — docs to re-sync.</strong> In the brainstorm the user chose to force a password change at first login and to build the shared change-password core here. That goes beyond the story-004 doc and issue #4 as written, and it takes part of story 006 (#6). Story 004 and #4 should gain a criterion for the forced change. Story 006 and #6 shrink to adding a "Settings → Password" entry to the shell and signing out the user's other sessions on change. Run grill-me-html's "Keeping docs and issues in sync" for both. This design doesn't edit the story docs.</p>
+</blockquote>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given I am the admin, when I open Users, then I see a list of all users with username and created date.</td><td>The admin sees the <strong>Users</strong> nav item, which links to <code>/users</code> (guarded by <code>authGuard</code> + new <code>adminGuard</code>). <code>UsersPage</code> calls <code>GET /api/users</code> (behind <code>requireSession</code> + new <code>requireAdmin</code>). That returns <code>{"users":[{id, username, isAdmin, mustChangePassword, createdAt}]}</code>, sorted by <code>created_at</code> then <code>id</code>, from the new <code>UserStore.List</code>. Each row shows the username, an <em>admin</em> chip on the admin, a <em>Must change password</em> chip while that flag is set, and the created date as <code>yyyy-MM-dd</code> in local time. The full timestamp goes in a <code>&lt;time datetime&gt;</code> title. States: loading, content, load error (<a href="#mockup-users-loading">loading</a>, <a href="#mockup-users-list">list</a>, <a href="#mockup-users-error">error</a>).</td></tr>
+    <tr><td>AC 2: Given I am the admin, when I create a user with a unique username and a valid password, then the user appears in the list and can log in.</td><td><code>CreateUserDialog</code> posts <code>{username, password, passwordConfirm}</code> to <code>POST /api/users</code>. The server validates with the same rules and messages as setup (<code>auth.ValidateCreateUser</code>), hashes with <code>auth.HashPassword</code>, and inserts a non-admin row with <code>must_change_password = 1</code> (<code>UserStore.Create</code>). It answers <code>201 {"user":{…}}</code>. The dialog closes with the new user, the page reloads the list and shows the ok banner (<a href="#mockup-users-created">created</a>). The new user signs in through the existing <code>POST /api/login</code>. Because the flag is set, they're sent to <code>/change-password</code> first (<a href="#mockup-change-password-form">form</a>) and then reach the app.</td></tr>
+    <tr><td>AC 3: Given the username already exists, when I submit, then I see "Username already taken" and nothing is created.</td><td>The column is already <code>COLLATE NOCASE UNIQUE</code>, so "Alice" clashes with "alice". <code>UserStore.Create</code> maps the unique violation to <code>auth.ErrUsernameTaken</code>. The handler answers <code>409 {"error":"username_taken","fields":{"username":"Username already taken"}}</code>. There's no pre-check, so two concurrent creates can't both succeed. The dialog shows the field error on Username, keeps both passwords, and moves focus to Username (<a href="#mockup-create-user-taken">taken</a>).</td></tr>
+    <tr><td>AC 4: Given I am a non-admin user, when I open Users or call <code>POST /api/users</code>, then the menu entry is hidden and the API returns 403.</td><td>UI: <code>AppShell</code> renders the Users nav item only when <code>user().isAdmin</code> (<a href="#mockup-nav-non-admin">non-admin</a>). <code>adminGuard</code> sends a non-admin who opens <code>/users</code> by URL to <code>/images</code>. API: <code>requireAdmin</code> wraps both <code>GET</code> and <code>POST /api/users</code> and answers <code>403 {"error":"forbidden"}</code> when <code>auth.UserFrom(ctx).IsAdmin</code> is false. It runs after <code>requireSession</code>, so a signed-out caller still gets 401 first.</td></tr>
+    <tr><td>Agreed in planning (not yet in the issue): a user the admin created must choose their own password at first sign-in.</td><td>Server: new <code>requirePasswordChanged</code> middleware inside <code>requireSession</code>. While the flag is set it answers <code>403 {"error":"password_change_required"}</code> for every protected route except <code>GET /api/session</code>, <code>POST /api/logout</code> and <code>POST /api/me/password</code>. Client: <code>LoginPage</code>, a new <code>passwordChangedGuard</code> on the shell, and the <code>authInterceptor</code> (on that 403) all send the user to <code>/change-password?returnUrl=…</code>. <code>POST /api/me/password</code> checks the current password, stores the new hash and clears the flag in one statement (<a href="#mockup-change-password-errors">errors</a>).</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li>Routes in <code>app.routes.ts</code>. New entries are marked with <code>// new</code>:
+<pre><code>{
+  path: '',
+  canActivateChild: [setupDoneGuard],
+  children: [
+    { path: 'login', component: LoginPage, canActivate: [guestGuard], title: 'Sign in · dctri' },
+    { path: 'status', component: StatusPage, title: 'Status · dctri' },
+    {                                                                       // new
+      path: 'change-password',
+      component: ChangePasswordPage,
+      canActivate: [authGuard, mustChangePasswordGuard],
+      title: 'Choose a new password · dctri',
+    },
+    {
+      path: '',
+      component: AppShell,
+      canActivate: [authGuard, passwordChangedGuard],                       // + passwordChangedGuard
+      canActivateChild: [authGuard, passwordChangedGuard],
+      children: [
+        { path: '', pathMatch: 'full', redirectTo: 'images' },
+        { path: 'images', component: ImagesPlaceholderPage, title: 'Images · dctri' },
+        { path: 'users', component: UsersPage, canActivate: [adminGuard], title: 'Users · dctri' }, // new
+      ],
+    },
+  ],
+},</code></pre>
+    <ul>
+      <li><code>passwordChangedGuard</code>: if the user is flagged, it redirects to <code>/change-password?returnUrl=&lt;state.url&gt;</code>.</li>
+      <li><code>mustChangePasswordGuard</code>: if the user is <em>not</em> flagged, it redirects to <code>/images</code>. Story 006 replaces this with its Settings route.</li>
+      <li><code>adminGuard</code>: if the user is not an admin, it redirects to <code>/images</code>.</li>
+      <li>All three read <code>AuthService.loadSession()</code>, so they share one session request with <code>authGuard</code>.</li>
+      <li><code>safeReturnUrl</code> also rejects <code>/change-password</code>, so it can't loop.</li>
+    </ul>
+  </li>
+  <li>States in <code>UsersPage</code>:
+    <ul>
+      <li>loading: three skeleton rows with <code>aria-busy="true"</code>.</li>
+      <li>content: the table.</li>
+      <li>load error: an err banner with Try again, and no table.</li>
+      <li>created: the content table with the ok banner above it.</li>
+    </ul>
+    There's no empty state, because the admin always exists. The banner clears on the next Create click or when the user navigates away.</li>
+  <li>States in <code>CreateUserDialog</code>:
+    <ul>
+      <li>form</li>
+      <li>validation</li>
+      <li>taken</li>
+      <li>submitting: fields read-only, Create shows "Creating…" with <code>aria-disabled</code>, and Cancel and Esc are disabled.</li>
+      <li>server error: an err banner inside the dialog, with an unreachable and a 5xx wording, the same as setup.</li>
+    </ul>
+    A <code>403 forbidden</code> (the admin flag was lost mid-session) shows the 5xx wording. A 401 goes through the interceptor as usual.</li>
+  <li>States in <code>ChangePasswordPage</code>:
+    <ul>
+      <li>form</li>
+      <li>validation/errors</li>
+      <li>wrong current password</li>
+      <li>locked: 429, with the login wording "Too many failed attempts. Try again in N minutes."</li>
+      <li>submitting: "Saving…"</li>
+      <li>server error, with the same two wordings as setup.</li>
+    </ul>
+    On success, <code>AuthService</code> sets <code>mustChangePassword = false</code> on the cached user and navigates to <code>safeReturnUrl(returnUrl)</code> with <code>replaceUrl</code>.</li>
+  <li>Form rules, the same as setup and login:
+    <ul>
+      <li>Inline errors appear after the first submit attempt and clear as soon as the field is valid.</li>
+      <li>Every password field has the Show/Hide toggle (<code>aria-pressed</code>, a 44×44 target).</li>
+      <li>Autocomplete: <code>username</code> on Username, <code>new-password</code> on new and initial passwords, <code>current-password</code> on Current password. Username also gets <code>autocapitalize="none"</code> and <code>spellcheck="false"</code>.</li>
+      <li>Server field errors (400 <code>validation</code>, 409 <code>username_taken</code>) map onto the same inline slots. Focus moves to the first field with an error.</li>
+    </ul>
+  </li>
+  <li>Dialog behaviour:
+    <ul>
+      <li>It opens with <code>MatDialog.open(CreateUserDialog, {autoFocus: 'first-tabbable', restoreFocus: true, ariaLabelledBy: 'create-user-title'})</code>.</li>
+      <li><code>MatDialog</code> already traps focus and closes on Esc. During submit it sets <code>disableClose</code>.</li>
+      <li>Cancel closes with <code>undefined</code>, success closes with the created <code>User</code>.</li>
+      <li>The dialog title is an <code>&lt;h2 id="create-user-title"&gt;</code>.</li>
+    </ul>
+  </li>
+  <li>Sidebar: Users goes after Images, with a two-person icon. It uses the same <code>routerLinkActive</code> + <code>aria-current</code> pattern, wrapped in <code>@if (user()?.isAdmin)</code>. Like story 003, the sidebar lists only built pages. The story sketch's other items arrive with their stories.</li>
+  <li>Reused components: <code>AppShell</code>, <code>CenteredCardLayout</code>, <code>FormField</code> + <code>FieldControl</code>, <code>Banner</code>, <code>StatusChip</code> (tones neutral and warn), and the Material <code>matButton="filled"</code> and text-button overrides.</li>
+  <li>New components:
+    <ul>
+      <li><code>new:UsersPage</code></li>
+      <li><code>new:CreateUserDialog</code></li>
+      <li><code>new:ChangePasswordPage</code></li>
+      <li>A new <code>ok</code> tone on <code>Banner</code>, using the existing <code>--ok-bg</code> and <code>--ok-st</code> tokens.</li>
+      <li>A <code>.mat-mdc-dialog-surface</code> override in <code>_material.scss</code>: card background, felt texture, a stitch outline at -7px, <code>--radius-md</code>. It's the same recipe as the card in <code>CenteredCardLayout</code>.</li>
+    </ul>
+  </li>
+  <li>New theme tokens: none. The table, chips, dialog and banners use existing tokens only.</li>
+  <li>ui-ux-pro-max queries run:
+    <ul>
+      <li>ux: "modal dialog focus trap" → a visible focus ring on every control inside the modal. The existing <code>:focus-within</code> 3px outline applies.</li>
+      <li>ux: "data table accessible" → wrap the table in an <code>overflow-x:auto</code> container.</li>
+      <li>ux: "password change form" → Show/Hide toggle on every password field, and loading then success or error feedback on submit.</li>
+      <li>stack angular: "dialog form validation" → don't show errors on load. The project's after-submit timing satisfies this.</li>
+    </ul>
+    The pre-delivery checklist was run on the mockups: 44px targets, visible labels, error icons as well as colour, a text label on every chip, and contrast checked in both schemes.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body, in light and dark through <code>prefers-color-scheme</code>. Each mockup is the build target for its screen and state. The copy is final.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Users</td><td>list</td><td><a href="#mockup-users-list">mockup-users-list</a></td><td>AppShell, StatusChip, MatButton (filled), new:UsersPage</td></tr>
+    <tr><td>Users</td><td>loading</td><td><a href="#mockup-users-loading">mockup-users-loading</a></td><td>new:UsersPage</td></tr>
+    <tr><td>Users</td><td>error</td><td><a href="#mockup-users-error">mockup-users-error</a></td><td>Banner (err), MatButton (text)</td></tr>
+    <tr><td>Users</td><td>created</td><td><a href="#mockup-users-created">mockup-users-created</a></td><td>Banner (new ok tone), StatusChip (warn)</td></tr>
+    <tr><td>Create user dialog</td><td>form</td><td><a href="#mockup-create-user-form">mockup-create-user-form</a></td><td>MatDialog, FormField, MatButton, new:CreateUserDialog</td></tr>
+    <tr><td>Create user dialog</td><td>validation</td><td><a href="#mockup-create-user-validation">mockup-create-user-validation</a></td><td>FormField (error)</td></tr>
+    <tr><td>Create user dialog</td><td>taken</td><td><a href="#mockup-create-user-taken">mockup-create-user-taken</a></td><td>FormField (error)</td></tr>
+    <tr><td>Create user dialog</td><td>submitting</td><td><a href="#mockup-create-user-submitting">mockup-create-user-submitting</a></td><td>MatButton (filled, busy)</td></tr>
+    <tr><td>Create user dialog</td><td>server-error</td><td><a href="#mockup-create-user-server-error">mockup-create-user-server-error</a></td><td>Banner (err)</td></tr>
+    <tr><td>Sidebar</td><td>non-admin</td><td><a href="#mockup-nav-non-admin">mockup-nav-non-admin</a></td><td>AppShell</td></tr>
+    <tr><td>Change password</td><td>form</td><td><a href="#mockup-change-password-form">mockup-change-password-form</a></td><td>CenteredCardLayout, FormField, MatButton, new:ChangePasswordPage</td></tr>
+    <tr><td>Change password</td><td>errors</td><td><a href="#mockup-change-password-errors">mockup-change-password-errors</a></td><td>FormField (error)</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story sketches:</p>
+<ul>
+  <li>Dropped the per-row Delete button and the disabled Delete on the admin row. Story 005 adds the column and its dialog.</li>
+  <li>The sidebar shows only Images and Users (the built pages). The top bar's host and Trivy info still waits for story 007/008, as in story 003.</li>
+  <li>Added a Confirm password field and Show/Hide toggles to the dialog (agreed in the brainstorm), and updated the password hint to mention the forced change.</li>
+  <li>Added the loading, error and created states for Users, the validation, submitting and server-error states for the dialog, and the change-password screen.</li>
+  <li>Kept from the sketches: the title "Users", the button "Create user", the dialog title "Create user", the labels "Username" and "Initial password", the buttons "Cancel" and "Create", and the error "Username already taken".</li>
+</ul>
+
+<h2>Architecture</h2>
+<h3>Go backend</h3>
+<pre><code>internal/db/migrations/0004_must_change_password.sql
+internal/auth/users.go         + User.MustChangePassword; List; Create; ChangePassword; ErrUsernameTaken
+                               ByUsername / sessions Lookup also select must_change_password
+internal/auth/sessions.go      Lookup's user query selects must_change_password
+internal/auth/validate.go      + CreateUserInput, ValidateCreateUser; ChangePasswordInput, ValidatePasswordChange;
+                               validateUsername extracted from ValidateSetup (shared)
+internal/httpapi/middleware.go + requireAdmin(next); requirePasswordChanged(next)
+internal/httpapi/users.go      GET /api/users, POST /api/users            (new)
+internal/httpapi/password.go   POST /api/me/password                      (new)
+internal/httpapi/setup.go      UserStore interface grows; UserJSON + mustChangePassword
+internal/httpapi/server.go     register the new routes; wrap protected in requirePasswordChanged
+internal/httpapi/decode.go     decodeJSON: the content-type / size / unknown-field checks, now shared by setup, login, users, password
+internal/httpapi/login.go      + writeLocked (the 429 body + Retry-After), shared with password change</code></pre>
+<ul>
+  <li>Interfaces, kept with the code that uses them, as in stories 002 and 003:
+<pre><code>// internal/httpapi
+type UserStore interface {
+    Any(ctx context.Context) (bool, error)
+    CreateFirstAdmin(ctx context.Context, username, passwordHash string) (auth.User, error)
+    ByUsername(ctx context.Context, username string) (auth.User, string, error) // auth.ErrNoUser
+    List(ctx context.Context) ([]auth.User, error)                              // created_at, id
+    Create(ctx context.Context, username, passwordHash string) (auth.User, error) // auth.ErrUsernameTaken
+    PasswordHash(ctx context.Context, userID int64) (string, error)              // auth.ErrNoUser
+    ChangePassword(ctx context.Context, userID int64, newHash string) error      // clears must_change_password
+}</code></pre></li>
+  <li><code>UserStore.Create</code> runs <code>INSERT INTO users (username, password_hash, is_admin, must_change_password, created_at) VALUES (?, ?, 0, 1, ?)</code>. A <code>SQLITE_CONSTRAINT_UNIQUE</code> error maps to <code>ErrUsernameTaken</code>. The only unique index it can hit is the username one, because <code>users_one_admin</code> only covers <code>is_admin = 1</code>.</li>
+  <li><code>UserStore.ChangePassword</code> runs <code>UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?</code>. 0 rows affected returns <code>ErrNoUser</code>.</li>
+  <li>Server wiring:
+<pre><code>protected := http.NewServeMux()
+protected.HandleFunc("GET /api/session", login.session)
+protected.HandleFunc("POST /api/logout", login.logout)
+users := &amp;usersHandler{deps: d}
+protected.Handle("GET /api/users", requireAdmin(http.HandlerFunc(users.list)))
+protected.Handle("POST /api/users", requireAdmin(http.HandlerFunc(users.create)))
+pw := &amp;passwordHandler{deps: d}
+protected.HandleFunc("POST /api/me/password", pw.change)
+protected.HandleFunc("/api/", notFoundJSON)
+mux.Handle("/api/", requireSession(d, requirePasswordChanged(protected)))</code></pre></li>
+  <li><code>requirePasswordChanged</code>: if <code>auth.UserFrom(ctx).MustChangePassword</code> is true and <code>r.Method + " " + r.URL.Path</code> isn't one of the three allowed routes, it answers <code>403 {"error":"password_change_required"}</code>. The check runs before routing, so a flagged user can't tell which other routes exist.</li>
+  <li><code>requireAdmin</code>: if the user isn't an admin, it answers <code>403 {"error":"forbidden"}</code>.</li>
+  <li><code>usersHandler.create</code> follows <code>setupHandler.create</code>:
+    <ol>
+      <li>Require <code>application/json</code>.</li>
+      <li>Decode with a 4 KiB limit and <code>DisallowUnknownFields</code>.</li>
+      <li>Run <code>ValidateCreateUser</code> → 400 <code>validation</code>.</li>
+      <li>Hash the password.</li>
+      <li>Call <code>Create</code> with <code>NormalizeUsername</code>. <code>ErrUsernameTaken</code> → 409. Success → log <code>"user created" username=… by=&lt;admin&gt;</code> and return 201.</li>
+    </ol>
+    Passwords never reach the log.</li>
+  <li><code>passwordHandler.change</code>:
+    <ol>
+      <li>Require JSON and decode, as above.</li>
+      <li>Run <code>ValidatePasswordChange</code> → 400.</li>
+      <li>Call <code>Limiter.Check(UsernameKey(user.Username))</code>. Locked → 429 with <code>Retry-After</code>, the same body as login.</li>
+      <li>Verify <code>currentPassword</code> against <code>PasswordHash(user.ID)</code>. Wrong → <code>Limiter.RecordFailure</code>, then 400 <code>{"error":"validation","fields":{"currentPassword":"Current password is incorrect"}}</code>. If this failure started a lock, return the 429 instead.</li>
+      <li>Hash the new password, call <code>ChangePassword</code> and <code>Limiter.Reset</code>, and return 204.</li>
+    </ol>
+    Wrong-current attempts share the login counter, so a stolen session can't be used to brute-force the password. The current session stays alive. Story 006 adds "sign out other sessions".</li>
+</ul>
+<h3>Angular frontend</h3>
+<pre><code>web/src/app/core/auth/auth.model.ts         User + mustChangePassword
+web/src/app/core/auth/auth.service.ts       + passwordChanged(); markMustChangePassword()
+web/src/app/core/auth/auth.guards.ts        + adminGuard, passwordChangedGuard, mustChangePasswordGuard
+web/src/app/core/auth/auth.interceptor.ts   + 403 password_change_required → /change-password
+web/src/app/core/auth/return-url.ts         reject /change-password
+web/src/app/core/users/users.model.ts       UserRow, CreateUserRequest, CreateUserResult   (new)
+web/src/app/core/users/users.service.ts     list(), create()                               (new)
+web/src/app/core/account/account.service.ts changePassword()                               (new; story 006 reuses)
+web/src/app/users/users-page.{ts,html,scss}                                                (new)
+web/src/app/users/create-user-dialog.{ts,html,scss}                                        (new)
+web/src/app/change-password/change-password-page.{ts,html,scss}                            (new)
+web/src/app/shared/form-field/account-validators.ts  setup-validators.ts moved here (username, length, passwordsMatch), shared by all account forms
+web/src/app/shared/form-field/account-messages.ts    ACCOUNT_MESSAGES: every message above; setup's MESSAGES now aliases it
+web/src/app/shell/app-shell.html            Users nav item (@if isAdmin)
+web/src/app/login/login-page.ts             flagged user → /change-password?returnUrl=…
+web/src/app/shared/banner/banner.ts         + tone 'ok'
+web/src/styles/_material.scss               dialog surface override; .mat-mdc-button.stitched (moved from the shell's .logout so Cancel / Try again reuse it)
+web/src/app/app.routes.ts                   /users is lazy-loaded (loadComponent): it alone pulls in MatDialog, which pushed the initial bundle over the 500 kB budget</code></pre>
+<pre><code>// core/users/users.model.ts
+export interface UserRow { id: number; username: string; isAdmin: boolean; mustChangePassword: boolean; createdAt: string; }
+export interface CreateUserRequest { username: string; password: string; passwordConfirm: string; }
+export type CreateUserFieldErrors = Partial&lt;Record&lt;keyof CreateUserRequest, string&gt;&gt;;
+export type CreateUserResult =
+  | { kind: 'ok'; user: UserRow }
+  | { kind: 'field-errors'; fields: CreateUserFieldErrors } // 400 validation, 409 username_taken
+  | { kind: 'server-error' }                                 // 5xx, 403, 413, 415, 400 bad_request
+  | { kind: 'unreachable' };                                 // network error or non-JSON body
+
+// users-page.ts
+type UsersState =
+  | { kind: 'loading' }
+  | { kind: 'content'; users: UserRow[] }
+  | { kind: 'error'; reason: 'unreachable' | 'server' };
+readonly created = signal&lt;string | null&gt;(null); // separate, so it survives a failed reload (see edge cases)
+
+// core/account/account.service.ts
+export interface ChangePasswordRequest { currentPassword: string; newPassword: string; newPasswordConfirm: string; }
+export type ChangePasswordResult =
+  | { kind: 'ok' }
+  | { kind: 'field-errors'; fields: Partial&lt;Record&lt;keyof ChangePasswordRequest, string&gt;&gt; }
+  | { kind: 'locked'; retryAfterSec: number }
+  | { kind: 'server-error' }
+  | { kind: 'unreachable' };</code></pre>
+<ul>
+  <li>Like <code>AuthService.login</code>, the services never throw: every outcome maps to a result union, so the components just <code>@switch</code> on <code>kind</code>.</li>
+  <li><code>UsersPage.openCreate()</code> opens the dialog. When <code>afterClosed()</code> returns a user, it reloads the list and sets <code>created</code> to that username. Reloading, rather than inserting the row locally, keeps the sort order and server timestamps correct.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li>Migration <code>0004_must_change_password.sql</code>:
+<pre><code>-- Accounts the admin creates must choose their own password at first sign-in (story 004).
+ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0
+  CHECK (must_change_password IN (0, 1));</code></pre>
+    It only adds a column, so existing rows (the admin) get 0 and nothing else changes. Forward-only, like the existing migrations.</li>
+  <li><code>GET /api/users</code> → <code>200 {"users":[{"id":1,"username":"admin","isAdmin":true,"mustChangePassword":false,"createdAt":"2026-12-06T09:12:03.120Z"}, …]}</code>. Admin only.</li>
+  <li><code>POST /api/users</code> with <code>{"username","password","passwordConfirm"}</code>. Admin only.
+    <ul>
+      <li>Success: <code>201 {"user":{…same shape…}}</code>.</li>
+      <li>Invalid input: <code>400 {"error":"validation","fields":{…}}</code>.</li>
+      <li>Name already used: <code>409 {"error":"username_taken","fields":{"username":"Username already taken"}}</code>.</li>
+      <li>Other: <code>400 bad_request</code>, <code>413</code>, <code>415</code>, <code>403 forbidden</code>.</li>
+    </ul>
+  </li>
+  <li><code>POST /api/me/password</code> with <code>{"currentPassword","newPassword","newPasswordConfirm"}</code>. Any signed-in user.
+    <ul>
+      <li>Success: <code>204</code>.</li>
+      <li>Invalid input or wrong current password: <code>400 validation</code>.</li>
+      <li>Locked: <code>429 {"error":"locked","retryAfter":n}</code>.</li>
+    </ul>
+  </li>
+  <li><code>GET /api/session</code> and <code>POST /api/login</code>: the user object gains <code>mustChangePassword</code>.</li>
+  <li>Validation messages, shared Go constants that the Angular forms show verbatim:
+    <table>
+      <thead><tr><th>Field</th><th>Rule</th><th>Message</th></tr></thead>
+      <tbody>
+        <tr><td>username</td><td>empty / pattern</td><td>"Enter a username" / "Use 3–32 letters, numbers, dots, dashes or underscores" (existing)</td></tr>
+        <tr><td>username</td><td>exists (any case)</td><td>"Username already taken" (new <code>MsgUsernameTaken</code>)</td></tr>
+        <tr><td>password, newPassword</td><td>empty / &lt;12 / &gt;256</td><td>"Enter a password" / "Password must be at least 12 characters" / "Password must be at most 256 characters" (existing)</td></tr>
+        <tr><td>passwordConfirm, newPasswordConfirm</td><td>empty / mismatch</td><td>"Confirm the password" / "Passwords do not match" (existing)</td></tr>
+        <tr><td>currentPassword</td><td>empty</td><td>"Enter your current password" (new)</td></tr>
+        <tr><td>currentPassword</td><td>wrong (server only)</td><td>"Current password is incorrect" (new)</td></tr>
+        <tr><td>newPassword</td><td>equals currentPassword</td><td>"Choose a password different from the current one" (new)</td></tr>
+      </tbody>
+    </table>
+  </li>
+  <li>Mapping: <code>auth.User</code> → <code>UserJSON</code> (session/login, no timestamp) and → <code>UserRowJSON</code> (list/create, with <code>createdAt</code> in RFC 3339 UTC, milliseconds). The client formats <code>createdAt</code> with <code>DatePipe</code> as <code>yyyy-MM-dd</code> in the browser's time zone.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Same name, different case</strong> ("Alice" vs "alice"): the database rejects it, so the dialog shows "Username already taken".</li>
+  <li><strong>Two admins submit the same name at once</strong>: there's only one admin, but two tabs could do this. The unique index lets exactly one through, and the other tab gets the taken error.</li>
+  <li><strong>Leading or trailing spaces in the username</strong>: trimmed by <code>NormalizeUsername</code> on the server, the same as setup. Passwords are never trimmed.</li>
+  <li><strong>Non-admin calls the APIs or opens <code>/users</code></strong>: 403 <code>forbidden</code> from the API, and a redirect to <code>/images</code> in the UI with no error shown.</li>
+  <li><strong>Signed-out caller</strong>: 401 from <code>requireSession</code> before any admin check, as in story 003.</li>
+  <li><strong>Flagged user deep-links to <code>/images</code></strong>: <code>passwordChangedGuard</code> redirects to <code>/change-password?returnUrl=/images</code>. A direct API call gets 403 <code>password_change_required</code>.</li>
+  <li><strong>The flag is set while the user is in the app</strong>: today nothing sets it on an existing account, but a future admin "reset password" might. The interceptor catches the 403, calls <code>markMustChangePassword()</code> and navigates to <code>/change-password</code>.</li>
+  <li><strong>Wrong current password, repeatedly</strong>: each attempt counts towards the login lockout for that username. The 10th within 15 minutes locks both login and password change for 15 minutes, and the page shows the locked banner.</li>
+  <li><strong>New password equals the current one</strong>: 400 with "Choose a password different from the current one". Without this, a user could clear the flag by "changing" to the initial password.</li>
+  <li><strong>Flagged user wants to leave</strong>: the change-password card has a Log out link (<code>POST /api/logout</code> is allowed while flagged).</li>
+  <li><strong>Network down or 5xx</strong>, in any form: the setup wordings, "Couldn’t reach the server. Check that the dctri container is running with <code>docker compose ps</code>, then try again." and "Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.". The dialog stays open with the input kept.</li>
+  <li><strong>The users list fails to load</strong>: an err banner with the matching wording and a Try again button that reloads.</li>
+  <li><strong>The list reload fails after a successful create</strong>: the user exists. The page shows the load error banner and still shows the ok "created" banner above it, so the admin isn't misled into creating the user again.</li>
+  <li><strong>The session expires while the dialog is open</strong>: the 401 goes through the interceptor to <code>/login?reason=expired</code>, and <code>MatDialog</code> closes all dialogs on navigation (<code>closeOnNavigation</code>, the default).</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li>Go, <code>internal/auth</code>:
+    <ul>
+      <li><code>TestUserStore_Create_NonAdminFlagged</code></li>
+      <li><code>TestUserStore_Create_TakenCaseInsensitive</code></li>
+      <li><code>TestUserStore_List_OrderedByCreated</code></li>
+      <li><code>TestUserStore_ChangePassword_ClearsFlag</code></li>
+      <li><code>TestUserStore_ChangePassword_UnknownUser</code></li>
+      <li><code>TestSessionStore_Lookup_ReturnsMustChangePassword</code></li>
+      <li><code>TestValidateCreateUser</code> (table-driven over every message above)</li>
+      <li><code>TestValidatePasswordChange</code> (including same-as-current)</li>
+      <li><code>TestMigrate_0004_ExistingAdminNotFlagged</code></li>
+    </ul>
+  </li>
+  <li>Go, <code>internal/httpapi</code>:
+    <ul>
+      <li><code>TestUsersList_Admin</code></li>
+      <li><code>TestUsersCreate_Created</code>: the created user can then <code>POST /api/login</code>, and the response has <code>mustChangePassword: true</code>.</li>
+      <li><code>TestUsersCreate_Validation</code></li>
+      <li><code>TestUsersCreate_Taken409</code>: the user count is unchanged.</li>
+      <li><code>TestUsersCreate_RequiresJSON</code></li>
+      <li><code>TestUsersEndpoints_NonAdmin403</code> (GET and POST)</li>
+      <li><code>TestUsersEndpoints_SignedOut401</code></li>
+      <li><code>TestRequirePasswordChanged_Matrix</code>: a flagged user gets 200/204 on the three allowed routes and 403 on <code>/api/users</code>, <code>/api/unknown</code> and others. An unflagged user passes.</li>
+      <li><code>TestChangePassword_OK_ClearsFlag</code></li>
+      <li><code>TestChangePassword_WrongCurrent_CountsFailure</code></li>
+      <li><code>TestChangePassword_Locked429</code></li>
+      <li><code>TestChangePassword_SameAsCurrent400</code></li>
+      <li><code>TestChangePassword_CrossOrigin403</code></li>
+    </ul>
+  </li>
+  <li>Angular:
+    <ul>
+      <li><code>users.service.spec</code>: maps 201, 400, 409, 403, 5xx and status 0.</li>
+      <li><code>account.service.spec</code>: 204, 400, 429 with Retry-After, 5xx and 0.</li>
+      <li><code>auth.guards.spec</code>: <code>adminGuard</code> allows admins and redirects others. <code>passwordChangedGuard</code> redirects flagged users with <code>returnUrl</code>. <code>mustChangePasswordGuard</code> redirects unflagged users. Uses <code>RouterTestingHarness</code>.</li>
+      <li><code>auth.interceptor.spec</code>: a 403 <code>password_change_required</code> navigates to <code>/change-password</code>. A 403 <code>forbidden</code> passes through.</li>
+      <li><code>return-url.spec</code>: <code>/change-password</code> falls back.</li>
+      <li><code>users-page.spec</code>:
+        <ul>
+          <li>Renders loading, content (chips, date) and error, and Try again reloads.</li>
+          <li>Closing the dialog with a user reloads the list and shows the created banner.</li>
+          <li>Cancel changes nothing.</li>
+        </ul>
+      </li>
+      <li><code>create-user-dialog.spec</code>:
+        <ul>
+          <li>No errors before submit. Errors after an empty submit.</li>
+          <li>Mismatch shows "Passwords do not match".</li>
+          <li>A 409 shows "Username already taken" on Username and moves focus there.</li>
+          <li>While submitting: busy, close disabled.</li>
+          <li>Server error shows the banner and keeps the input.</li>
+          <li>Success closes with the user.</li>
+        </ul>
+      </li>
+      <li><code>change-password-page.spec</code>:
+        <ul>
+          <li>Errors appear after submit.</li>
+          <li>A wrong current password shows the field error and clears Current.</li>
+          <li>Locked shows the minutes.</li>
+          <li>Success clears the flag and navigates to the safe <code>returnUrl</code>.</li>
+          <li>Log out works.</li>
+        </ul>
+      </li>
+      <li><code>login-page.spec</code>: a flagged user goes to <code>/change-password?returnUrl=…</code>.</li>
+      <li><code>app-shell.spec</code>: Users is shown for an admin and hidden otherwise.</li>
+    </ul>
+  </li>
+  <li>Manual, against <code>docker compose up</code>:
+    <ol>
+      <li>As admin, create "bob". Check the row shows the chip and the banner appears.</li>
+      <li>Try "BOB" and check the taken error appears.</li>
+      <li>Log out and sign in as bob. Check you land on Choose a new password, and that <code>/images</code> and <code>curl /api/users</code> (with bob's cookie) give the redirect and 403.</li>
+      <li>Change the password and check you land on Images with no Users item. Open <code>/users</code> and check it redirects.</li>
+      <li>As admin, check bob's chip is gone.</li>
+      <li>Check every screen in dark mode and at 200% zoom.</li>
+    </ol>
+  </li>
+</ul>
+
+<h2>Implementation notes</h2>
+<p>Changes from this design made while building it, all small and kept within scope:</p>
+<ul>
+  <li>The shared validators and messages went into <code>shared/form-field/account-validators.ts</code> and <code>account-messages.ts</code>, not a single <code>password-match.ts</code>. The dialog and change-password page also need the username and length validators.</li>
+  <li>The success banner's username lives in its own <code>created</code> signal instead of inside <code>UsersState</code>, so the "a failed reload after create" edge case can show both banners.</li>
+  <li><code>/users</code> is lazy-loaded to stay within the 500 kB initial-bundle budget. The initial bundle is 445 kB with it.</li>
+  <li>The JSON body checks and the 429 response were extracted into <code>decodeJSON</code> and <code>writeLocked</code> instead of being copied a third and fourth time.</li>
+  <li>Prettier was run on the new frontend files only. The existing files weren't Prettier-clean on <code>main</code>, so they were left alone to keep the diff focused.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Deleting users and the Delete column (story 005).</li>
+  <li>A voluntary "Settings → Password" entry and signing out other sessions on a password change (story 006, which reuses <code>POST /api/me/password</code>, <code>AccountService</code> and the form).</li>
+  <li>The admin resetting another user's password, generating a random initial password, or copy-to-clipboard.</li>
+  <li>Editing usernames, more admins, roles (epic out of scope).</li>
+  <li>Pagination or search on the users list. A self-hosted tool has a handful of users.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves the project compiling and its tests green:</p>
+<ol>
+  <li>☑ Migration <code>0004_must_change_password.sql</code>. <code>User.MustChangePassword</code> read in <code>ByUsername</code> and <code>SessionStore.Lookup</code>. <code>mustChangePassword</code> in <code>UserJSON</code>. Migration and store tests.</li>
+  <li>☑ <code>UserStore.List</code>, <code>Create</code>, <code>PasswordHash</code>, <code>ChangePassword</code>, <code>ErrUsernameTaken</code>. <code>ValidateCreateUser</code> and <code>ValidatePasswordChange</code> with the new messages, and a shared <code>validateUsername</code>. Unit tests.</li>
+  <li>☑ <code>requireAdmin</code>, <code>GET</code> and <code>POST /api/users</code>, route wiring. Handler tests (admin, non-admin 403, signed-out 401, 400, 409).</li>
+  <li>☑ <code>requirePasswordChanged</code> and <code>POST /api/me/password</code> with limiter integration. Matrix and handler tests.</li>
+  <li>☑ Angular auth plumbing: <code>User.mustChangePassword</code>, <code>AuthService</code> helpers, <code>adminGuard</code>, <code>passwordChangedGuard</code>, <code>mustChangePasswordGuard</code>, the interceptor 403 branch, <code>safeReturnUrl</code>, the <code>LoginPage</code> redirect. Specs.</li>
+  <li>☑ <code>AccountService</code> and <code>ChangePasswordPage</code> plus the <code>/change-password</code> route, matching the mockups. Move <code>passwordsMatch</code> into <code>shared/form-field</code>. Specs.</li>
+  <li>☑ <code>Banner</code> ok tone, <code>UsersService</code>, <code>UsersPage</code> (loading, content, error, created), the <code>/users</code> route, and the Users nav item behind <code>isAdmin</code>. Specs.</li>
+  <li>☑ <code>CreateUserDialog</code> and the <code>_material.scss</code> dialog surface override, wired to <code>UsersPage</code>. Specs.</li>
+  <li>☑ Polish: compare every screen with the mockups in light and dark, run the manual steps above, extend <code>scripts/smoke.sh</code> with create user → 201, duplicate → 409, non-admin → 403, and update the README's "Users" section.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-users-list" data-screen="users" data-state="list" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Users — list (admin)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a></nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content"><div class="head"><h3>Users</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create user</span></div><p class="muted" style="max-width:760px">People who can sign in to dctri. Only you can add users.</p><div class="tablewrap"><table data-component="new:UsersPage"><thead><tr><th scope="col">Username</th><th scope="col">Created</th></tr></thead><tbody><tr><td><strong>admin</strong><span class="chip" data-component="StatusChip:neutral">admin</span></td><td class="date"><time title="2026-12-06T09:12:03Z">2026-12-06</time></td></tr><tr><td><strong>alice</strong></td><td class="date"><time title="2026-12-07T09:12:03Z">2026-12-07</time></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Sorted oldest first. Created is <code>yyyy-MM-dd</code> in local time; hovering shows the full timestamp. No Delete column until story 005.</p>
+</figure>
+<figure class="mockup" id="mockup-users-loading" data-screen="users" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Users — loading</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a></nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content"><div class="head"><h3>Users</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create user</span></div><p class="muted" style="max-width:760px">People who can sign in to dctri. Only you can add users.</p><div class="tablewrap" aria-busy="true"><table><thead><tr><th>Username</th><th>Created</th></tr></thead><tbody><tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:80px"></span></td></tr><tr><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:80px"></span></td></tr><tr><td><span class="skel" style="width:140px"></span></td><td><span class="skel" style="width:80px"></span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Skeleton rows hold the table’s height so nothing jumps when the data arrives. The table is <code>aria-busy="true"</code> and has a visually hidden “Loading users…” label.</p>
+</figure>
+<figure class="mockup" id="mockup-users-error" data-screen="users" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Users — error (server unreachable)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a></nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content"><div class="head"><h3>Users</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create user</span></div><p class="muted" style="max-width:760px">People who can sign in to dctri. Only you can add users.</p><div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t load users.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.<br><span class="btn text" data-component="MatButton:text">Try again</span></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">5xx wording: “<strong>Couldn’t load users.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.”</p>
+</figure>
+<figure class="mockup" id="mockup-users-created" data-screen="users" data-state="created" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Users — created (after the dialog closes)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a></nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content"><div class="head"><h3>Users</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create user</span></div><p class="muted" style="max-width:760px">People who can sign in to dctri. Only you can add users.</p><div class="banner ok" role="status" data-component="Banner:ok"><strong>User bob created.</strong> Share the initial password with them — they’ll choose their own when they first sign in.</div><div class="tablewrap"><table data-component="new:UsersPage"><thead><tr><th scope="col">Username</th><th scope="col">Created</th></tr></thead><tbody><tr><td><strong>admin</strong><span class="chip" data-component="StatusChip:neutral">admin</span></td><td class="date"><time title="2026-12-06T09:12:03Z">2026-12-06</time></td></tr><tr><td><strong>alice</strong></td><td class="date"><time title="2026-12-07T09:12:03Z">2026-12-07</time></td></tr><tr><td><strong>bob</strong><span class="chip warn" data-component="StatusChip:warn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>Must change password</span></td><td class="date"><time title="2026-12-08T09:12:03Z">2026-12-08</time></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The banner clears on the next Create user click or on navigation. The chip goes away once bob changes the password.</p>
+</figure>
+<figure class="mockup" id="mockup-create-user-form" data-screen="create-user" data-state="form" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Create user dialog — form (filled, focus on Username)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-user-title" data-component="MatDialog new:CreateUserDialog">
+      <h3 id="create-user-title">Create user</h3>
+      <p class="muted">They’ll sign in with these details and choose their own password.</p>
+      <form><div class="field" data-component="FormField"><label>Username</label><div class="control focus"><span class="val">bob</span></div><div class="hint">3–32 characters: letters, numbers, dots, dashes or underscores</div></div><div class="field" data-component="FormField"><label>Initial password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div><div class="hint">At least 12 characters. Share it with them — they’ll change it at first sign-in.</div></div><div class="field" data-component="FormField"><label>Confirm password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="actions"><span class="btn text" data-component="MatButton:text">Cancel</span><span class="btn pri" data-component="MatButton:filled">Create</span></div></form>
+    </div></div>
+  </div>
+  <p class="note">Opened from Create user over a dimmed Users page. Focus starts on Username and goes back to Create user on close. Esc and Cancel close it without saving.</p>
+</figure>
+<figure class="mockup" id="mockup-create-user-validation" data-screen="create-user" data-state="validation" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Create user dialog — validation (after submit)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-user-title" data-component="MatDialog new:CreateUserDialog">
+      <h3 id="create-user-title">Create user</h3>
+      <p class="muted">They’ll sign in with these details and choose their own password.</p>
+      <form><div class="field" data-component="FormField"><label>Username</label><div class="control err focus"><span class="val">b</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Use 3–32 letters, numbers, dots, dashes or underscores</div></div><div class="field" data-component="FormField"><label>Initial password</label><div class="control err"><span class="val">•••••</span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Password must be at least 12 characters</div></div><div class="field" data-component="FormField"><label>Confirm password</label><div class="control err"><span class="val">••••</span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Passwords do not match</div></div><div class="actions"><span class="btn text" data-component="MatButton:text">Cancel</span><span class="btn pri" data-component="MatButton:filled">Create</span></div></form>
+    </div></div>
+  </div>
+  <p class="note">Errors appear only after the first submit attempt and clear as soon as the field is valid. No request is sent. Focus moves to the first field with an error.</p>
+</figure>
+<figure class="mockup" id="mockup-create-user-taken" data-screen="create-user" data-state="taken" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Create user dialog — taken (409)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-user-title" data-component="MatDialog new:CreateUserDialog">
+      <h3 id="create-user-title">Create user</h3>
+      <p class="muted">They’ll sign in with these details and choose their own password.</p>
+      <form><div class="field" data-component="FormField"><label>Username</label><div class="control err focus"><span class="val">Alice</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Username already taken</div></div><div class="field" data-component="FormField"><label>Initial password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="field" data-component="FormField"><label>Confirm password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="actions"><span class="btn text" data-component="MatButton:text">Cancel</span><span class="btn pri" data-component="MatButton:filled">Create</span></div></form>
+    </div></div>
+  </div>
+  <p class="note">Comparison ignores case, so “Alice” clashes with “alice”. Both passwords are kept and focus moves to Username. Nothing is created.</p>
+</figure>
+<figure class="mockup" id="mockup-create-user-submitting" data-screen="create-user" data-state="submitting" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Create user dialog — submitting</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-user-title" data-component="MatDialog new:CreateUserDialog">
+      <h3 id="create-user-title">Create user</h3>
+      <p class="muted">They’ll sign in with these details and choose their own password.</p>
+      <form><div class="field" data-component="FormField"><label>Username</label><div class="control off"><span class="val">bob</span></div></div><div class="field" data-component="FormField"><label>Initial password</label><div class="control off"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="field" data-component="FormField"><label>Confirm password</label><div class="control off"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="actions"><span class="btn text" style="opacity:.5" data-component="MatButton:text">Cancel</span><span class="btn pri busy" data-component="MatButton:filled"><span class="spin" aria-hidden="true"></span>Creating…</span></div></form>
+    </div></div>
+  </div>
+  <p class="note">Fields are read-only. Create has <code>aria-disabled</code>. Cancel, Esc and clicking the backdrop are disabled until the request finishes.</p>
+</figure>
+<figure class="mockup" id="mockup-create-user-server-error" data-screen="create-user" data-state="server-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Create user dialog — server error (5xx)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-user-title" data-component="MatDialog new:CreateUserDialog">
+      <h3 id="create-user-title">Create user</h3>
+      <p class="muted">They’ll sign in with these details and choose their own password.</p><div class="banner err" role="alert" data-component="Banner:err"><strong>Something went wrong on the server.</strong> Check the logs with <code>docker compose logs dctri</code>, then try again.</div>
+      <form><div class="field" data-component="FormField"><label>Username</label><div class="control"><span class="val">bob</span></div></div><div class="field" data-component="FormField"><label>Initial password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="field" data-component="FormField"><label>Confirm password</label><div class="control"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="actions"><span class="btn text" data-component="MatButton:text">Cancel</span><span class="btn pri" data-component="MatButton:filled">Create</span></div></form>
+    </div></div>
+  </div>
+  <p class="note">Unreachable wording: “<strong>Couldn’t reach the server.</strong> Check that the dctri container is running with <code>docker compose ps</code>, then try again.” Input is kept.</p>
+</figure>
+<figure class="mockup" id="mockup-nav-non-admin" data-screen="nav" data-state="non-admin" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Sidebar — non-admin (Users hidden)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a></nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>alice</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content"><h3>Images</h3><div class="banner info" data-component="Banner:info">The image list arrives in the next update.</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">No Users item. Opening <code>/users</code> by URL redirects to <code>/images</code>. The API answers 403.</p>
+</figure>
+<figure class="mockup" id="mockup-change-password-form" data-screen="change-password" data-state="form" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Change password — form (first sign-in)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card" data-component="new:ChangePasswordPage">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Choose a new password</h3>
+      <p class="muted">Signed in as <strong>bob</strong>. Your account was set up with an initial password — replace it with one only you know.</p>
+      <form><div class="field" data-component="FormField"><label>Current password</label><div class="control focus"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div></div><div class="field" data-component="FormField"><label>New password</label><div class="control"><span class="val"></span><span class="reveal">Show</span></div><div class="hint">At least 12 characters</div></div><div class="field" data-component="FormField"><label>Confirm new password</label><div class="control"><span class="val"></span><span class="reveal">Show</span></div></div><span class="btn" data-component="MatButton:filled">Change password and continue</span></form>
+      <div class="foot"><span>Not you?</span><a class="link">Log out</a></div>
+    </div></div>
+  </div>
+  <p class="note">Users the admin creates land here after signing in, and from any deep link until they change the password. Submitting shows “Saving…”. Success goes to the <code>returnUrl</code>, or <code>/images</code>.</p>
+</figure>
+<figure class="mockup" id="mockup-change-password-errors" data-screen="change-password" data-state="errors" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Change password — errors (wrong current password; new password problems)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="center" data-component="CenteredCardLayout"><div class="card" data-component="new:ChangePasswordPage">
+      <div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div>
+      <h3>Choose a new password</h3>
+      <p class="muted">Signed in as <strong>bob</strong>. Your account was set up with an initial password — replace it with one only you know.</p>
+      <form><div class="field" data-component="FormField"><label>Current password</label><div class="control err focus"><span class="val"></span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Current password is incorrect</div></div><div class="field" data-component="FormField"><label>New password</label><div class="control err"><span class="val">••••••••••••••</span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Choose a password different from the current one</div></div><div class="field" data-component="FormField"><label>Confirm new password</label><div class="control err"><span class="val">•••••••••••</span><span class="reveal">Show</span></div><div class="errtext"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Passwords do not match</div></div><span class="btn" data-component="MatButton:filled">Change password and continue</span></form>
+      <div class="foot"><span>Not you?</span><a class="link">Log out</a></div>
+    </div></div>
+  </div>
+  <p class="note">All three messages are shown together for reference. In practice “Current password is incorrect” comes from the server on its own, clears the field, and moves focus there. Locked (429) shows the login banner: “Too many failed attempts. Try again in N minutes.” Server errors use the setup wording.</p>
+</figure>
+</section>
+</body>
+</html>

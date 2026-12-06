@@ -58,7 +58,7 @@ describe('SetupService', () => {
     const r = http.expectOne(SETUP_URL);
     expect(r.request.method).toBe('POST');
     expect(r.request.body).toEqual(req);
-    r.flush({ user: { id: 1, username: 'admin', isAdmin: true } }, { status: 201, statusText: 'Created' });
+    r.flush({ user: { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false } }, { status: 201, statusText: 'Created' });
     expect(await p).toEqual({ kind: 'created' });
   });
 

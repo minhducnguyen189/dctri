@@ -51,8 +51,8 @@ func TestMigrate_FreshDBAppliesAll(t *testing.T) {
 	if installed == "" {
 		t.Fatal("installed_at is empty")
 	}
-	if v, _ := CurrentVersion(ctx, conn); v != 3 {
-		t.Fatalf("CurrentVersion = %d, want 3", v)
+	if v, _ := CurrentVersion(ctx, conn); v != 4 {
+		t.Fatalf("CurrentVersion = %d, want 4", v)
 	}
 	for _, table := range []string{"users", "sessions", "login_failures", "login_lockouts"} {
 		var n int
@@ -86,8 +86,8 @@ func TestMigrate_IsIdempotentOnReopen(t *testing.T) {
 	if first != second {
 		t.Fatalf("installed_at changed: %q -> %q", first, second)
 	}
-	if v, _ := CurrentVersion(ctx, again); v != 3 {
-		t.Fatalf("CurrentVersion after reopen = %d, want 3", v)
+	if v, _ := CurrentVersion(ctx, again); v != 4 {
+		t.Fatalf("CurrentVersion after reopen = %d, want 4", v)
 	}
 }
 

@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="004">
 <meta name="doc:epic" content="001">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="4">
 <title>Story 004: Admin creates a user</title>
 <style>
@@ -92,10 +92,11 @@
 <p>As the admin, I want to create additional user accounts, so that other people can use the app with their own login.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given I am the admin, when I open Users, then I see a list of all users with username and created date.</li>
-  <li>☐ Given I am the admin, when I create a user with a unique username and a valid password, then the user appears in the list and can log in.</li>
-  <li>☐ Given the username already exists, when I submit, then I see "Username already taken" and nothing is created.</li>
-  <li>☐ Given I am a non-admin user, when I open Users or call <code>POST /api/users</code>, then the menu entry is hidden and the API returns 403.</li>
+  <li>☑ Given I am the admin, when I open Users, then I see a list of all users with username and created date.</li>
+  <li>☑ Given I am the admin, when I create a user with a unique username and a valid password, then the user appears in the list and can log in.</li>
+  <li>☑ Given the username already exists, when I submit, then I see "Username already taken" and nothing is created.</li>
+  <li>☑ Given I am a non-admin user, when I open Users or call <code>POST /api/users</code>, then the menu entry is hidden and the API returns 403.</li>
+  <li>☑ Given the admin created my account, when I sign in for the first time, then I must choose my own password before I can use anything else (added in planning, see <a href="../designs/issue-4-create-user.html">the design</a>).</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-003</p>
@@ -113,6 +114,7 @@
 </table>
 <h2>Notes</h2>
 <p>All non-admin users have full access to everything else (by design — decided in interview). Only user management is admin-only.</p>
+<p>The forced first-sign-in password change (last criterion) and <code>POST /api/me/password</code> were added in planning and built here, so story-006 now only adds the Settings → Password entry and signing out other sessions.</p>
 </main>
 <section id="mockups">
 <h2>UI mockups</h2>

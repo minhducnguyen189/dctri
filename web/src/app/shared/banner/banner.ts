@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-export type BannerTone = 'warn' | 'err' | 'info';
+export type BannerTone = 'warn' | 'err' | 'info' | 'ok';
 
-/** Stitched notice box for warnings and errors. Content is projected. */
+/** Stitched notice box for warnings, errors, info and success. Content is projected. */
 @Component({
   selector: 'app-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.err]': 'tone() === "err"', '[class.info]': 'tone() === "info"' },
+  host: { '[class.err]': 'tone() === "err"', '[class.info]': 'tone() === "info"', '[class.ok]': 'tone() === "ok"' },
   template: `<ng-content />`,
   styles: `
     :host {
@@ -16,6 +16,7 @@ export type BannerTone = 'warn' | 'err' | 'info';
     }
     :host(.err) { background: var(--err-bg); outline-color: var(--err-st); }
     :host(.info) { background: var(--info-bg); outline-color: var(--info-st); }
+    :host(.ok) { background: var(--ok-bg); outline-color: var(--ok-st); }
   `,
 })
 export class Banner {

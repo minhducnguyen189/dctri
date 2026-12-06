@@ -92,21 +92,6 @@
 }
 
 .logout {
-  --mat-button-text-label-text-color: var(--ink);
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 12px;
-  background: var(--card);
-  font-weight: 800;
-  outline: 1.5px dashed var(--stitch);
-  outline-offset: -4px;
-  box-shadow: 0 2px 0 rgba(43, 36, 32, 0.12);
-
-  &.cdk-keyboard-focused {
-    outline: 3px solid var(--ink);
-    outline-offset: 2px;
-  }
-
   &.busy {
     opacity: 0.7;
     cursor: progress;

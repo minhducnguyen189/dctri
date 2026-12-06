@@ -1,0 +1,100 @@
+<div class="head">
+  <h1 #heading tabindex="-1">Users</h1>
+  <button matButton="filled" type="button" class="create" (click)="openCreate()">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      aria-hidden="true"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+    Create user
+  </button>
+</div>
+<p class="muted">People who can sign in to dctri. Only you can add users.</p>
+
+@if (created(); as name) {
+  <app-banner tone="ok" role="status">
+    <strong>User {{ name }} created.</strong>
+    Share the initial password with them — they’ll choose their own when they first sign in.
+  </app-banner>
+}
+
+@let s = state();
+@switch (s.kind) {
+  @case ('loading') {
+    <div class="tablewrap" aria-busy="true">
+      <span class="sr-only">Loading users…</span>
+      <table aria-hidden="true">
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (w of [110, 80, 140]; track $index) {
+            <tr>
+              <td><span class="skel" [style.width.px]="w"></span></td>
+              <td><span class="skel" style="width: 80px"></span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load users.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('content') {
+    <div class="tablewrap">
+      <table>
+        <caption class="sr-only">
+          Users
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Username</th>
+            <th scope="col">Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of s.users; track u.id) {
+            <tr>
+              <td>
+                <strong>{{ u.username }}</strong>
+                @if (u.isAdmin) {
+                  <app-status-chip label="admin" />
+                }
+                @if (u.mustChangePassword) {
+                  <app-status-chip tone="warn" label="Must change password" />
+                }
+              </td>
+              <td class="date">
+                <time [attr.datetime]="u.createdAt" [title]="u.createdAt | date: 'medium'">{{
+                  u.createdAt | date: 'yyyy-MM-dd'
+                }}</time>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

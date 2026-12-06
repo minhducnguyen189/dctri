@@ -74,6 +74,16 @@ export class AuthService {
     this.user.set(undefined);
   }
 
+  /** The user chose their own password: lift the first-sign-in restriction. */
+  passwordChanged(): void {
+    this.user.update((u) => (u ? { ...u, mustChangePassword: false } : u));
+  }
+
+  /** The server says this user must change their password first. */
+  markMustChangePassword(): void {
+    this.user.update((u) => (u ? { ...u, mustChangePassword: true } : u));
+  }
+
   /** The session ended (logout, or a 401 mid-use). */
   signedOut(): void {
     this.user.set(null);

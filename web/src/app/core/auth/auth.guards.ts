@@ -20,6 +20,39 @@ export const authGuard: CanActivateFn & CanActivateChildFn = (_route, state) => 
     );
 };
 
+/**
+ * For the signed-in area: a user who still has the admin's initial password
+ * goes to /change-password first, then comes back. Runs after authGuard.
+ */
+export const passwordChangedGuard: CanActivateFn & CanActivateChildFn = (_route, state) => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .loadSession()
+    .pipe(
+      map((user) =>
+        user?.mustChangePassword
+          ? router.createUrlTree(['/change-password'], { queryParams: { returnUrl: state.url } })
+          : true,
+      ),
+    );
+};
+
+/** For /change-password (story 004): only users who must change it. Story 006 opens it to everyone. */
+export const mustChangePasswordGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .loadSession()
+    .pipe(map((user) => (user?.mustChangePassword ? true : router.parseUrl(DEFAULT_AFTER_LOGIN))));
+};
+
+/** For user management: everyone but the admin goes to the default page. */
+export const adminGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .loadSession()
+    .pipe(map((user) => (user?.isAdmin ? true : router.parseUrl(DEFAULT_AFTER_LOGIN))));
+};
+
 /** For /login: a signed-in user goes straight to the app. */
 export const guestGuard: CanActivateFn = () => {
   const router = inject(Router);

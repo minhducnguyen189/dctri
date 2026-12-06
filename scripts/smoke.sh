@@ -8,6 +8,7 @@
 #
 # Default mode: compose up → healthy → UI + /api/health (runtime available) →
 #   first-run setup (201 + cookie, then 409) → session, logout, login (401 then 200) →
+#   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable.
 # Everything runs under the compose project "dctri-smoke" and is removed at the end.
@@ -129,6 +130,28 @@ LOGIN_BAD='{"username":"smoke-admin","password":"wrong password"}'
 [[ $(api_code POST /api/login "$LOGIN_OK") == 200 ]] || fail "login did not return 200"
 [[ $(api_code GET /api/session) == 200 ]] || fail "no session after login"
 echo "auth: session 200 → logout 204 → 401 → bad login 401 → login 200 → session 200"
+
+step "user management"
+NEW_USER='{"username":"smoke-user","password":"smoke user password","passwordConfirm":"smoke user password"}'
+DUP_USER='{"username":"SMOKE-USER","password":"smoke user password","passwordConfirm":"smoke user password"}'
+[[ $(api_code GET /api/users) == 200 ]] || fail "admin GET /api/users did not return 200"
+[[ $(api_code POST /api/users "$NEW_USER") == 201 ]] || fail "admin POST /api/users did not return 201"
+[[ $(api_code POST /api/users "$DUP_USER") == 409 ]] || fail "duplicate username (other case) did not return 409"
+USER_JAR=$(mktemp)
+user_code() { # <method> <path> [json body]; as smoke-user
+  local args=(-sS -o /dev/null -w '%{http_code}' -b "$USER_JAR" -c "$USER_JAR" -X "$1")
+  [[ -n ${3:-} ]] && args+=(-H 'Content-Type: application/json' -d "$3")
+  curl "${args[@]}" "$BASE$2"
+}
+[[ $(user_code POST /api/login '{"username":"smoke-user","password":"smoke user password"}') == 200 ]] \
+  || fail "new user cannot log in"
+[[ $(user_code GET /api/nope) == 403 ]] || fail "user with initial password not restricted"
+[[ $(user_code POST /api/me/password '{"currentPassword":"smoke user password","newPassword":"smoke user own password","newPasswordConfirm":"smoke user own password"}') == 204 ]] \
+  || fail "POST /api/me/password did not return 204"
+[[ $(user_code GET /api/users) == 403 ]] || fail "non-admin GET /api/users did not return 403"
+[[ $(user_code POST /api/users "$NEW_USER") == 403 ]] || fail "non-admin POST /api/users did not return 403"
+rm -f "$USER_JAR"
+echo "users: list 200 → create 201 → duplicate 409 → new user restricted 403 → password changed 204 → non-admin 403"
 
 step "Trivy binary"
 "$ENGINE" run --rm --entrypoint /usr/local/bin/trivy "$DCTRI_IMAGE" --version | grep -q "Version: ${TRIVY_VERSION}" \

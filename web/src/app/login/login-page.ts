@@ -84,11 +84,15 @@ export class LoginPage implements AfterViewInit {
     const { username, password } = this.form.getRawValue();
     this.auth.login({ username: username.trim(), password }).subscribe((result) => {
       switch (result.kind) {
-        case 'ok':
-          void this.router.navigateByUrl(safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')), {
-            replaceUrl: true,
-          });
+        case 'ok': {
+          const target = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
+          if (result.user.mustChangePassword) {
+            void this.router.navigate(['/change-password'], { queryParams: { returnUrl: target }, replaceUrl: true });
+          } else {
+            void this.router.navigateByUrl(target, { replaceUrl: true });
+          }
           return;
+        }
         case 'invalid':
           this.clearPassword();
           this.state.set({ kind: 'invalid' });

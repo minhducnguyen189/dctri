@@ -14,18 +14,25 @@ import (
 // ErrAlreadySetUp means a user already exists, so first-run setup is closed.
 var ErrAlreadySetUp = errors.New("already set up")
 
-// ErrNoUser means no account has the requested username.
+// ErrNoUser means no account has the requested username or id.
 var ErrNoUser = errors.New("no such user")
+
+// ErrUsernameTaken means another account already has this username (compared
+// case-insensitively).
+var ErrUsernameTaken = errors.New("username taken")
 
 // timeLayout matches strftime('%Y-%m-%dT%H:%M:%fZ') used in SQL defaults.
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
 // User is an account. The password hash never leaves this package.
 type User struct {
-	ID        int64
-	Username  string
-	IsAdmin   bool
-	CreatedAt time.Time
+	ID       int64
+	Username string
+	IsAdmin  bool
+	// MustChangePassword is set on accounts the admin creates, until their
+	// owner chooses their own password.
+	MustChangePassword bool
+	CreatedAt          time.Time
 }
 
 // UserStore reads and writes the users table.
@@ -59,8 +66,8 @@ func (s *UserStore) ByUsername(ctx context.Context, username string) (User, stri
 		created string
 	)
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT id, username, is_admin, created_at, password_hash FROM users WHERE username = ?`,
-		username).Scan(&u.ID, &u.Username, &u.IsAdmin, &created, &hash)
+		`SELECT id, username, is_admin, must_change_password, created_at, password_hash FROM users WHERE username = ?`,
+		username).Scan(&u.ID, &u.Username, &u.IsAdmin, &u.MustChangePassword, &created, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, "", ErrNoUser
 	}
@@ -101,6 +108,86 @@ func (s *UserStore) CreateFirstAdmin(ctx context.Context, username, passwordHash
 		return User{}, fmt.Errorf("create admin: %w", err)
 	}
 	return User{ID: id, Username: username, IsAdmin: true, CreatedAt: created}, nil
+}
+
+// List returns every account, oldest first.
+func (s *UserStore) List(ctx context.Context) ([]User, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT id, username, is_admin, must_change_password, created_at FROM users ORDER BY created_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+	users := []User{}
+	for rows.Next() {
+		var (
+			u       User
+			created string
+		)
+		if err := rows.Scan(&u.ID, &u.Username, &u.IsAdmin, &u.MustChangePassword, &created); err != nil {
+			return nil, fmt.Errorf("list users: %w", err)
+		}
+		if u.CreatedAt, err = time.Parse(timeLayout, created); err != nil {
+			return nil, fmt.Errorf("list users: %w", err)
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	return users, nil
+}
+
+// Create inserts a regular (non-admin) account that must change its password
+// at first sign-in. A clash with an existing username, ignoring case, returns
+// ErrUsernameTaken; the unique index decides, so concurrent creates are safe.
+func (s *UserStore) Create(ctx context.Context, username, passwordHash string) (User, error) {
+	created := s.now().Truncate(time.Millisecond)
+	res, err := s.DB.ExecContext(ctx, `
+		INSERT INTO users (username, password_hash, is_admin, must_change_password, created_at)
+		VALUES (?, ?, 0, 1, ?)`,
+		username, passwordHash, created.Format(timeLayout))
+	if err != nil {
+		if isUniqueViolation(err) {
+			return User{}, ErrUsernameTaken
+		}
+		return User{}, fmt.Errorf("create user: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, fmt.Errorf("create user: %w", err)
+	}
+	return User{ID: id, Username: username, MustChangePassword: true, CreatedAt: created}, nil
+}
+
+// PasswordHash returns the stored hash for the account, or ErrNoUser.
+func (s *UserStore) PasswordHash(ctx context.Context, userID int64) (string, error) {
+	var hash string
+	err := s.DB.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id = ?`, userID).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoUser
+	}
+	if err != nil {
+		return "", fmt.Errorf("read password hash: %w", err)
+	}
+	return hash, nil
+}
+
+// ChangePassword stores a new hash and clears must_change_password.
+func (s *UserStore) ChangePassword(ctx context.Context, userID int64, newHash string) error {
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`, newHash, userID)
+	if err != nil {
+		return fmt.Errorf("change password: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("change password: %w", err)
+	}
+	if n == 0 {
+		return ErrNoUser
+	}
+	return nil
 }
 
 func isUniqueViolation(err error) bool {

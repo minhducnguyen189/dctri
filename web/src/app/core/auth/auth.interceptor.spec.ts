@@ -24,7 +24,7 @@ describe('authInterceptor', () => {
     http = TestBed.inject(HttpClient);
     ctrl = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthService);
-    auth.user.set({ id: 1, username: 'admin', isAdmin: true });
+    auth.user.set({ id: 1, username: 'admin', isAdmin: true, mustChangePassword: false });
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 
@@ -53,6 +53,22 @@ describe('authInterceptor', () => {
       expect(navigate).not.toHaveBeenCalled();
     },
   );
+
+  it('a 403 password_change_required marks the user and goes to /change-password', async () => {
+    const p = firstValueFrom(http.get('/api/images')).catch((e: unknown) => e);
+    ctrl.expectOne('/api/images').flush({ error: 'password_change_required' }, { status: 403, statusText: 'x' });
+    expect(await p).toBeTruthy();
+    expect(auth.user()?.mustChangePassword).toBe(true);
+    expect(navigate).toHaveBeenCalledWith(['/change-password'], { queryParams: { returnUrl: '/' } });
+  });
+
+  it('leaves a 403 forbidden to its caller', async () => {
+    const p = firstValueFrom(http.get('/api/users')).catch((e: unknown) => e);
+    ctrl.expectOne('/api/users').flush({ error: 'forbidden' }, { status: 403, statusText: 'x' });
+    await p;
+    expect(auth.user()?.mustChangePassword).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 
   it('ignores other statuses', async () => {
     await fail('/api/images', 500);

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
-import { authGuard, guestGuard } from './core/auth/auth.guards';
+import { ChangePasswordPage } from './change-password/change-password-page';
+import { adminGuard, authGuard, guestGuard, mustChangePasswordGuard, passwordChangedGuard } from './core/auth/auth.guards';
 import { setupDoneGuard, setupPendingGuard } from './core/setup/setup.guards';
 import { ImagesPlaceholderPage } from './images/images-placeholder-page';
 import { LoginPage } from './login/login-page';
@@ -22,13 +23,26 @@ export const routes: Routes = [
       },
       { path: 'status', component: StatusPage, title: 'Status · dctri' },
       {
+        path: 'change-password',
+        component: ChangePasswordPage,
+        canActivate: [authGuard, mustChangePasswordGuard],
+        title: 'Choose a new password · dctri',
+      },
+      {
         path: '',
         component: AppShell,
-        canActivate: [authGuard],
-        canActivateChild: [authGuard],
+        canActivate: [authGuard, passwordChangedGuard],
+        canActivateChild: [authGuard, passwordChangedGuard],
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'images' },
           { path: 'images', component: ImagesPlaceholderPage, title: 'Images · dctri' },
+          {
+            path: 'users',
+            // Admin only, and the one page that needs MatDialog: keep it out of the initial bundle.
+            loadComponent: () => import('./users/users-page').then((m) => m.UsersPage),
+            canActivate: [adminGuard],
+            title: 'Users · dctri',
+          },
         ],
       },
     ],

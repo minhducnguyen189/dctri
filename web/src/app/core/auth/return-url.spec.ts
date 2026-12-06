@@ -17,6 +17,8 @@ describe('safeReturnUrl', () => {
     '/login',
     '/login?x=1',
     '/setup',
+    '/change-password',
+    '/change-password?returnUrl=%2Fimages',
   ])('falls back to /images for %s', (raw) => {
     expect(safeReturnUrl(raw)).toBe('/images');
   });
