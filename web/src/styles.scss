@@ -1,0 +1,51 @@
+@use 'styles/tokens';
+@use 'styles/material';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image: var(--tex);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--code);
+  color: var(--ink);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+a {
+  color: inherit;
+  font-weight: 800;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

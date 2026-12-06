@@ -1,0 +1,77 @@
+// dctri "fabric" theme tokens. The names match the story/design mockups
+// (docs/designs/*.html #mockups), so mockup CSS maps 1:1 onto these.
+:root {
+  // Fixed palette
+  --red: #c23b2f;
+  --red-t: #a8322a;
+  --green: #4e8a4a;
+  --green-t: #417a3d;
+  --yellow: #e2b348;
+  --denim: #3d5a80;
+  --gray: #cfc5b5;
+  --orange: #b8562a;
+  --on-dark: #ffffff;
+  --ink-fixed: #2b2420;
+
+  // Surfaces and text (light)
+  --bg: #e8dfcf;
+  --ink: #2b2420;
+  --muted: #6b5a48;
+  --card: #f7f1e4;
+  --input: #fbf7ee;
+  --stitch: rgba(43, 36, 32, 0.38);
+  --line: rgba(107, 90, 72, 0.5);
+  --code: rgba(107, 90, 72, 0.14);
+
+  // Status surfaces: background + stitch (outline) pairs
+  --warn-bg: #f1dda6;
+  --warn-st: #9c7420;
+  --err-bg: #f3ccc6;
+  --err-st: #c23b2f;
+  --ok-bg: #d3e5cc;
+  --ok-st: #417a3d;
+  --info-bg: #d2ddeb;
+  --info-st: #3d5a80;
+
+  // Textures
+  --tex: repeating-linear-gradient(0deg, rgba(90, 70, 50, 0.07) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(90, 70, 50, 0.06) 0 1px, transparent 1px 3px);
+  --felt: radial-gradient(rgba(60, 40, 20, 0.05) 1px, transparent 1.2px);
+
+  // Shape and spacing
+  --radius-md: 14px;
+  --space-2: 8px;
+  --space-4: 16px;
+
+  --font-body: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1f2c42;
+    --ink: #f2ebdd;
+    --muted: #b9c3d3;
+    --card: #2b3b57;
+    --input: #22314b;
+    --stitch: rgba(226, 179, 72, 0.75);
+    --line: rgba(226, 179, 72, 0.4);
+    --code: rgba(226, 179, 72, 0.14);
+    --red-t: #f08a7e;
+    --warn-bg: #4a3b17;
+    --warn-st: #e2b348;
+    --err-bg: #4d2226;
+    --err-st: #f08a7e;
+    --ok-bg: #22402a;
+    --ok-st: #8bc683;
+    --info-bg: #233a5c;
+    --info-st: #8fb0da;
+    --tex: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 5px);
+    --felt: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.2px);
+
+    color-scheme: dark;
+  }
+}

@@ -1,0 +1,68 @@
+// Package config loads runtime settings from environment variables.
+package config
+
+import (
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Config holds every setting the server needs at startup.
+type Config struct {
+	Addr          string     // DCTRI_ADDR, listen address
+	DataDir       string     // DCTRI_DATA_DIR, holds the SQLite database
+	TrivyCacheDir string     // TRIVY_CACHE_DIR, Trivy DB and cache
+	RuntimeSocket string     // DCTRI_RUNTIME_SOCKET, Docker-compatible API socket
+	LogLevel      slog.Level // DCTRI_LOG_LEVEL: debug | info | warn | error
+}
+
+// Defaults used when an environment variable is unset or empty.
+const (
+	DefaultAddr          = ":8080"
+	DefaultDataDir       = "/data"
+	DefaultTrivyCacheDir = "/cache/trivy"
+	DefaultRuntimeSocket = "/var/run/docker.sock"
+)
+
+// Load reads the configuration from the environment.
+func Load() (Config, error) {
+	return load(os.Getenv)
+}
+
+func load(getenv func(string) string) (Config, error) {
+	get := func(key, def string) string {
+		if v := strings.TrimSpace(getenv(key)); v != "" {
+			return v
+		}
+		return def
+	}
+
+	cfg := Config{
+		Addr:          get("DCTRI_ADDR", DefaultAddr),
+		DataDir:       get("DCTRI_DATA_DIR", DefaultDataDir),
+		TrivyCacheDir: get("TRIVY_CACHE_DIR", DefaultTrivyCacheDir),
+		RuntimeSocket: get("DCTRI_RUNTIME_SOCKET", DefaultRuntimeSocket),
+	}
+
+	if _, _, err := net.SplitHostPort(cfg.Addr); err != nil {
+		return Config{}, fmt.Errorf("DCTRI_ADDR %q: %w", cfg.Addr, err)
+	}
+	if err := cfg.LogLevel.UnmarshalText([]byte(get("DCTRI_LOG_LEVEL", "info"))); err != nil {
+		return Config{}, fmt.Errorf("DCTRI_LOG_LEVEL: %w", err)
+	}
+	return cfg, nil
+}
+
+// DBPath is the SQLite database file inside DataDir.
+func (c Config) DBPath() string {
+	return filepath.Join(c.DataDir, "dctri.db")
+}
+
+// HealthURL is the local URL the healthcheck subcommand calls.
+func (c Config) HealthURL() string {
+	_, port, _ := net.SplitHostPort(c.Addr)
+	return "http://127.0.0.1:" + port + "/api/health"
+}

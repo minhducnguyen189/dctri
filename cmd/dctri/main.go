@@ -1,0 +1,132 @@
+// Command dctri is the dctri server.
+//
+// Usage:
+//
+//	dctri [serve]     start the HTTP server (default)
+//	dctri healthcheck exit 0 if the local server's /api/health returns 200
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/minhducnguyen189/dctri/internal/config"
+	"github.com/minhducnguyen189/dctri/internal/db"
+	"github.com/minhducnguyen189/dctri/internal/engine"
+	"github.com/minhducnguyen189/dctri/internal/httpapi"
+	"github.com/minhducnguyen189/dctri/internal/version"
+	"github.com/minhducnguyen189/dctri/internal/web"
+)
+
+const (
+	shutdownTimeout    = 10 * time.Second
+	healthcheckTimeout = 4 * time.Second
+)
+
+func main() {
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dctri:", err)
+		os.Exit(2)
+	}
+
+	switch cmd {
+	case "serve":
+		logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+		slog.SetDefault(logger)
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		if err := serve(ctx, cfg, logger); err != nil {
+			logger.Error("dctri stopped", "err", err)
+			os.Exit(1)
+		}
+	case "healthcheck":
+		os.Exit(healthcheck(cfg.HealthURL(), healthcheckTimeout, os.Stderr))
+	case "version", "--version":
+		fmt.Println(version.Version)
+	default:
+		fmt.Fprintf(os.Stderr, "dctri: unknown command %q (want serve, healthcheck or version)\n", cmd)
+		os.Exit(2)
+	}
+}
+
+func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	logger.Info("starting dctri", "version", version.Version, "addr", cfg.Addr, "data_dir", cfg.DataDir)
+
+	if err := os.MkdirAll(cfg.TrivyCacheDir, 0o750); err != nil {
+		return fmt.Errorf("create trivy cache dir %s: %w", cfg.TrivyCacheDir, err)
+	}
+
+	conn, err := db.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := db.Migrate(ctx, conn, db.Migrations); err != nil {
+		return err
+	}
+	schema, _ := db.CurrentVersion(ctx, conn)
+	logger.Info("database ready", "path", cfg.DBPath(), "schema_version", schema)
+
+	prober := engine.NewSocketProber(cfg.RuntimeSocket)
+	if status, err := prober.Probe(ctx); err != nil {
+		logger.Warn("container runtime unavailable; the UI still works", "socket", cfg.RuntimeSocket, "reason", err.Error())
+	} else {
+		logger.Info("container runtime "+string(status), "socket", cfg.RuntimeSocket)
+	}
+
+	srv := &http.Server{
+		Addr: cfg.Addr,
+		Handler: httpapi.NewServer(httpapi.Deps{
+			DB: conn, Engine: prober, Version: version.Version,
+			SPA: web.Handler(web.Dist), Logger: logger,
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+
+	select {
+	case err := <-errc:
+		return fmt.Errorf("listen on %s: %w", cfg.Addr, err)
+	case <-ctx.Done():
+	}
+
+	logger.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	return nil
+}
+
+// healthcheck returns the process exit code: 0 when url answers 200.
+func healthcheck(url string, timeout time.Duration, stderr io.Writer) int {
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Get(url)
+	if err != nil {
+		fmt.Fprintln(stderr, "healthcheck:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(stderr, "healthcheck: HTTP", resp.StatusCode)
+		return 1
+	}
+	return 0
+}
