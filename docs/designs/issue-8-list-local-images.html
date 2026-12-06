@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="8">
+<meta name="doc:story" content="008">
+<meta name="doc:status" content="planned">
+<title>Design: List all container images on the host (issue #8)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .note{font-size:13px;color:inherit;opacity:.8;margin:.5rem 0 0}
+  #mockups .frame{border:6px solid #2B2420;border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups a.lnk{color:var(--ink);font-weight:800;text-decoration:underline}
+  /* AppShell */
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;font-size:18px;font-weight:800;margin:0 0 14px}
+  #mockups .brand svg{color:var(--red)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);font-weight:700}
+  #mockups .top-right{display:flex;align-items:center;gap:14px}
+  #mockups .host{display:flex;align-items:center;gap:8px;color:var(--muted)} #mockups .host strong{color:var(--ink);font-weight:800}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:12px;font-weight:800;color:var(--ink);background:var(--card);background-image:var(--felt);background-size:3px 3px;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18)}
+  #mockups .content{flex:1;padding:22px 26px}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  /* Banner */
+  #mockups .banner{display:block;max-width:640px;margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .content > .banner.runtime{margin:0 0 16px}
+  /* Card */
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .unavail{max-width:640px;margin-top:14px;padding:18px 20px;color:var(--muted)}
+  /* StatusChip */
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  /* Status page */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:520px;padding:20px}
+  #mockups .status-card{width:100%;max-width:440px;padding:26px 28px}
+  #mockups .srows{margin:16px 0 4px;padding:0;list-style:none}
+  #mockups .srow{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);min-height:44px;padding:8px 2px;font-weight:700}
+  #mockups .srow + .srow{border-top:1.5px dashed var(--line)}
+  #mockups .foot{display:flex;justify-content:space-between;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+
+  /* Images list (story 008) */
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:9px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups tbody tr:last-child td{border-bottom:0}
+  #mockups .head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px} #mockups .head h3{margin:0}
+  #mockups .toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0 10px}
+  #mockups .search{display:flex;align-items:center;gap:8px;width:300px;height:38px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--muted)}
+  #mockups .search.filled{color:var(--ink)} #mockups .search .x{margin-left:auto;color:var(--muted);font-weight:800}
+  #mockups .switch{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-weight:700}
+  #mockups .tog{display:inline-block;position:relative;width:34px;height:18px;border-radius:9px;background:var(--gray);outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .tog::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  #mockups .tog.on{background:var(--green-t);outline-color:rgba(255,255,255,.6)} #mockups .tog.on::after{left:18px}
+  #mockups .count{margin-left:auto;color:var(--muted);font-size:12.5px;font-weight:700}
+  #mockups .tablewrap{padding:6px 14px 10px} #mockups .tablewrap table td.num,#mockups .tablewrap table th.num{text-align:right}
+  #mockups td.repo{max-width:360px;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+  #mockups td .none{color:var(--muted);font-style:italic;font-weight:600}
+  #mockups tr.untagged td{color:var(--muted)}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.5}
+  #mockups .empty{max-width:640px;margin-top:14px;padding:26px 24px;text-align:center}
+  #mockups .empty b{display:block;font-size:16px;font-weight:800;margin-bottom:4px;color:var(--ink)}
+  #mockups .empty .btn{margin-top:12px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner .btn{margin-top:10px}
+  #mockups .refresh{display:inline-flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: List all container images on the host (issue #8)</h1>
+<p>Story: <a href="../stories/story-008-list-local-images.html">story-008-list-local-images</a> · Epic: <a href="../epics/epic-002-list-images-and-containers.html">epic-002-list-images-and-containers</a> · Status: <strong>planned</strong> (not built yet)</p>
+
+<h2>Summary</h2>
+<p>This story replaces the Images placeholder with the real image list. On the server, <code>engine.Runtime</code> gets a second method, <code>ListImages</code>. It makes two SDK calls, <code>ImageList</code> (top-level images, like <code>docker images</code>) and <code>ContainerList(All: true)</code>, and counts containers per image ID itself, because Docker returns <code>Containers: -1</code> from <code>/images/json</code>. A new protected <code>GET /api/images</code> returns one entry per image ID with its <code>tags</code>. It answers 503 <code>runtime_unavailable</code> through the existing <code>runtimeErr</code>, so story 007's banner and polling work without changes. In the browser, a new <code>ImagesPage</code> turns each <code>repository:tag</code> into a row, hides untagged images until "Show untagged" is on, and filters on every keystroke with a <code>computed</code> signal. Everything runs in the client, which keeps 500 images well under the 2 s budget. The page also covers loading, empty, no-match, error and runtime-down states, and reloads by itself when the runtime comes back.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given the runtime has images, when I open Images, then I see each image with repository, tag, image ID (short), size, created date, and number of containers using it.</td><td><code>GET /api/images</code> returns <code>id</code>, <code>tags[]</code>, <code>size</code> (bytes), <code>created</code> (RFC 3339) and <code>containers</code> for each image. <code>ImagesPage</code> renders the six columns: Repository, Tag, Image ID (first 12 hex characters after <code>sha256:</code>, full ID in <code>title</code>), Size (decimal units like the Docker CLI: <code>187 MB</code>, <code>1.6 GB</code>), Created (<code>yyyy-MM-dd</code>, full time in <code>title</code>) and Containers. The server works out <code>containers</code> by counting <code>ContainerList(All: true)</code> by <code>ImageID</code>, so running <em>and</em> stopped containers count, the same on Docker and on Podman (<a href="#mockup-images-content">mockup</a>).</td></tr>
+    <tr><td>Given an image has multiple tags, when I view the list, then each repo:tag is a row sharing the same image ID.</td><td>The API keeps one entry per image ID with every tag in <code>tags</code>. <code>toRows()</code> flattens that into one row per tag, and each row copies the image's ID, size, created date and container count. Rows sort by repository, then tag, so tags of the same repository sit next to each other (<code>nginx:1.25.3</code> and <code>nginx:latest</code> in the mockup).</td></tr>
+    <tr><td>Given dangling images (<code>&lt;none&gt;:&lt;none&gt;</code>), when I view the list, then they are hidden by default and shown when "Show untagged" is toggled.</td><td>The engine treats an image as untagged when <code>RepoTags</code> is empty or holds only <code>&lt;none&gt;:&lt;none&gt;</code>. Docker sends the first and Podman and older Docker APIs send the second, so both are handled. Untagged images come back with <code>tags: []</code> and become a single row flagged <code>untagged</code>. <code>showUntagged</code> is a signal that starts <code>false</code>. The switch (a native checkbox with <code>role="switch"</code>) shows those rows after the tagged ones, with <code>&lt;none&gt;</code> in muted italics (<a href="#mockup-images-untagged-shown">mockup</a>). The count says "1 untagged hidden" so the toggle is easy to find.</td></tr>
+    <tr><td>Given I type in the search box, when the text matches repository or tag, then the list filters immediately.</td><td><code>query</code> is a signal bound to the input's <code>(input)</code> event, and <code>visibleRows = computed(() =&gt; filterRows(rows, query, showUntagged))</code>. The match is a case-insensitive substring test on <code>repository:tag</code>, lower-cased once per row in <code>toRows</code>. There's no debounce and no request, so the list changes on the same keystroke (<a href="#mockup-images-filtered">mockup</a>). No match shows "No images match “…”." with Clear search (<a href="#mockup-images-no-match">mockup</a>).</td></tr>
+    <tr><td>Given the runtime has no images, when I open Images, then I see an empty state "No images found on this host."</td><td>When the API returns <code>images: []</code>, the page shows the empty card with that exact heading, plus a hint to pull an image and select Refresh. Search and toggle are hidden (<a href="#mockup-images-empty">mockup</a>). A host that has only untagged images gets its own state, "No tagged images." (<a href="#mockup-images-only-untagged">mockup</a>), because the list there isn't empty, just hidden.</td></tr>
+    <tr><td>Non-functional: list renders in &lt; 2 s for 500 images.</td><td>One request, two engine calls (each with a 10 s deadline and usually tens of milliseconds), and about 100 bytes of JSON per tag (about 50 KB for 500). Rendering is a plain <code>@for … track row.key</code> over at most a few hundred rows of text, with no virtual scroll and no Material table. Filtering is O(n) over strings that are already lower-cased. A manual check with 500 tags is in the testing plan.</td></tr>
+  </tbody>
+</table>
+
+<h2>Decisions from planning</h2>
+<p>These are proposals made while planning. Each has a recommended choice. Confirm or change them before building (comment on issue #8 or edit this table).</p>
+<table>
+  <thead><tr><th>Question</th><th>Decision (proposed)</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>What "containers using it" counts</td><td>Containers (running and stopped) whose <code>ImageID</code> equals the image's ID. All tags of one image show the same number.</td><td>The story sketch shows <code>nginx:1.25.3</code> = 2 and <code>nginx:latest</code> = 0, which counts by the reference a container was created from. That reference is unreliable: it can be a bare ID, <code>nginx</code> (meaning <code>:latest</code>), or a fully qualified Podman name, and it no longer matches once the tag moves. Counting by ID is exact and matches what the engine itself reports. Story 019/021 can show which container uses which tag.</td></tr>
+    <tr><td>API shape: one entry per image or one per tag</td><td>One entry per image ID with <code>tags: [{repository, tag}]</code>. The client flattens it into rows.</td><td>Story 011 (scan) and story 013 (severity summary) work per image ID. Sending the image once avoids repeating size, created and counts, and keeps the "same image" relationship explicit.</td></tr>
+    <tr><td>Where search and filtering happen</td><td>In the client: one <code>GET /api/images</code>, then signals.</td><td>"Filters immediately" and 500 rows fit easily in memory. A server-side search would add a round trip per keystroke.</td></tr>
+    <tr><td>Containers count source</td><td>Count with <code>ContainerList(All: true)</code> in <code>internal/engine</code>. Ignore <code>Summary.Containers</code>.</td><td>Docker's <code>/images/json</code> sends <code>-1</code> (not computed) unless asked for disk usage, and Podman fills it in. One code path gives the same answer on both.</td></tr>
+    <tr><td>Image names on Podman</td><td>Show <code>RepoTags</code> exactly as the engine reports them (Podman: <code>docker.io/library/nginx</code>, <code>localhost/myapp</code>). No normalizing.</td><td>That's the name the user would type into <code>podman</code>. Search still finds <code>nginx</code> because it's a substring match. Normalizing would hide which registry an image came from, and story 016 (candidate tags) needs that.</td></tr>
+    <tr><td>Scan UI in the sketch (checkboxes, Scan selected, Scan all, Latest scan column, row Scan button)</td><td>Leave all of it out. Story 011 adds the scan actions and story 013 adds the Latest scan column.</td><td>Those stories own the behaviour. Placeholder buttons that do nothing would be confusing.</td></tr>
+    <tr><td>Refresh</td><td>Add a stitched "Refresh" button next to the heading. The list also reloads when the runtime goes from <code>down</code> to <code>up</code>.</td><td>Images change outside dctri (<code>docker pull</code>, <code>docker rmi</code>). Without push updates (out of scope), a button is the cheapest way to see changes without a full page reload. Auto-reload on <code>up</code> keeps story 007's "clears on its own" promise for this page.</td></tr>
+    <tr><td>Show untagged and search state</td><td>Both reset when you leave the page. Not in the URL, not in <code>localStorage</code>.</td><td>The story doesn't ask for persistence. <code>?q=</code> can come later if people ask for shareable filtered views.</td></tr>
+    <tr><td>Toggle control</td><td>Native <code>&lt;input type="checkbox" role="switch"&gt;</code> styled locally to match the sketch's <code>.tog</code>. No <code>MatSlideToggle</code>.</td><td><code>_material.scss</code> only themes buttons and dialogs today. A themed slide toggle would add a component and overrides for one control, and the native switch is accessible by default.</td></tr>
+    <tr><td>Size units</td><td>Decimal (1000), one decimal place below 10, otherwise whole numbers: <code>5.6 kB</code>, <code>187 MB</code>, <code>1.6 GB</code>.</td><td>Matches <code>docker images</code> and <code>podman images</code>, so the numbers line up with the terminal.</td></tr>
+  </tbody>
+</table>
+<p><strong>Drift from the story doc:</strong> the sketch's Containers column counts per tag (2 vs 0 for the two nginx rows). This design counts per image (see above). The sketch's scan controls and Latest scan column are left out (stories 011 and 013). The sidebar shows only the nav items that exist (Images, Users, Settings), and the top bar uses story 007's host label instead of "docker 27.3 · Trivy DB …".</p>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Routes:</strong> no new routes. <code>images</code> in <code>app.routes.ts</code> switches from <code>ImagesPlaceholderPage</code> to <code>ImagesPage</code> and keeps <code>data: { runtime: true }</code> and the title "Images · dctri". It stays eagerly loaded because it's the landing page.</li>
+  <li><strong>Header:</strong> "Images" h1 (gets focus after navigation, as today) with a stitched <code>MatButton</code> "Refresh" on the right. Below it, the muted line "Images on this host. Each tag is its own row."</li>
+  <li><strong>Toolbar</strong> (only when the host has at least one image):
+    <ul>
+      <li>Search: a native input in the existing <code>.control</code> look (<code>_form-controls.scss</code>), 300 px wide, with a search icon, placeholder "Search repository or tag", <code>aria-label</code> with the same text, <code>type="search"</code>, and a × clear button once there's text. <kbd>Esc</kbd> clears it.</li>
+      <li>Show untagged: a switch, off by default.</li>
+      <li>Count, right-aligned and muted, in an <code>aria-live="polite"</code> region: "4 images", "4 images · 1 untagged hidden", "1 of 4 images" while searching. "Images" here means rows (tags).</li>
+    </ul>
+  </li>
+  <li><strong>Table</strong> in a felt card (the Users page's <code>.tablewrap</code>), columns Repository · Tag · Image ID · Size · Created · Containers. Size and Containers are right-aligned. Repository truncates with an ellipsis past 360 px and shows the full name in <code>title</code>. Image ID is a <code>&lt;code&gt;</code> with the full digest in <code>title</code>. Created is a <code>&lt;time datetime&gt;</code>. Untagged rows show <code>&lt;none&gt;</code> in muted italics. The table has a visually hidden <code>&lt;caption&gt;</code> ("Images on this host") and scrolls sideways inside the card on narrow screens.</li>
+  <li><strong>Sort:</strong> fixed order with no clickable headers: repository A→Z, then tag (natural, so <code>1.9</code> comes before <code>1.10</code>, using <code>localeCompare</code> with <code>numeric: true</code>), then untagged rows newest first.</li>
+  <li><strong>States</strong> (<code>ImagesPage.state</code>): <code>loading</code> (skeleton rows, toolbar disabled) · <code>ok</code> → content / untagged-shown / filtered / no-match / only-untagged / empty, all worked out from the rows and signals · <code>error</code> (<code>server</code> | <code>unreachable</code>, err banner with Try again) · <code>runtime-down</code> (story 007's muted card "Image list unavailable until the runtime is reachable." under the shell's banner). During a Refresh the old rows stay and only the button shows a spinner and <code>aria-disabled</code>.</li>
+  <li><strong>Runtime coming back:</strong> an <code>effect</code> watches <code>RuntimeStatusService.state()</code>. When it changes from <code>down</code> to <code>up</code> and the page is in <code>runtime-down</code>, it calls <code>load()</code>. When the runtime goes down while rows are showing (a Refresh gets a 503), the page switches to <code>runtime-down</code> and the shell banner appears.</li>
+  <li><strong>Reused components:</strong> <code>AppShell</code> (banner and host label from story 007), <code>Banner</code> (err), <code>MatButton</code> (stitched), the Users page's skeleton and table styles. <strong>New:</strong> <code>ImagesPage</code> only. The search box and switch are local markup and styles, not shared components (YAGNI until story 009's container list needs the same toolbar; extract it then).</li>
+  <li><strong>Theme tokens:</strong> none added. The design uses <code>--card</code>, <code>--felt</code>, <code>--stitch</code>, <code>--line</code>, <code>--muted</code>, <code>--input</code>, <code>--green-t</code>, <code>--gray</code>, <code>--code</code>, <code>--err-bg</code> and <code>--err-st</code>.</li>
+  <li><strong>Accessibility:</strong> the h1 gets focus on arrival. The search input is labelled. The switch is a real checkbox with <code>role="switch"</code> and a <code>&lt;label&gt;</code>, so it works with <kbd>Space</kbd> and its state is announced. The live count announces how many results are left after filtering, without moving focus. Clear search moves focus back to the input. The skeleton is <code>aria-busy</code> with a "Loading images…" sr-only label. Muted text keeps 4.5:1 contrast in both themes (<code>--muted</code> is already checked). Untagged rows show the text <code>&lt;none&gt;</code>, so they don't depend on color.</li>
+  <li><strong>ui-ux-pro-max</strong>: not run during planning. Run it when building if the toolbar layout raises questions. The page uses existing patterns (Users table, banners, felt cards) in the existing theme.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body (open this file in a browser). Each mockup is the build target for its screen and state.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Images</td><td>content (refines the story's <code>mockup-images-content</code>), AC 1, 2, 3</td><td><a href="#mockup-images-content">mockup-images-content</a></td><td>AppShell, new:ImagesPage, MatButton</td></tr>
+    <tr><td>Images</td><td>untagged-shown, AC 3</td><td><a href="#mockup-images-untagged-shown">mockup-images-untagged-shown</a></td><td>new:ImagesPage</td></tr>
+    <tr><td>Images</td><td>filtered (refines <code>mockup-images-filtered</code>), AC 4</td><td><a href="#mockup-images-filtered">mockup-images-filtered</a></td><td>new:ImagesPage</td></tr>
+    <tr><td>Images</td><td>no-match (new)</td><td><a href="#mockup-images-no-match">mockup-images-no-match</a></td><td>new:ImagesPage, MatButton</td></tr>
+    <tr><td>Images</td><td>only-untagged (new)</td><td><a href="#mockup-images-only-untagged">mockup-images-only-untagged</a></td><td>new:ImagesPage</td></tr>
+    <tr><td>Images</td><td>empty (refines <code>mockup-images-empty</code>), AC 5</td><td><a href="#mockup-images-empty">mockup-images-empty</a></td><td>new:ImagesPage</td></tr>
+    <tr><td>Images</td><td>loading (new)</td><td><a href="#mockup-images-loading">mockup-images-loading</a></td><td>new:ImagesPage (Users-page skeleton)</td></tr>
+    <tr><td>Images</td><td>error (new)</td><td><a href="#mockup-images-error">mockup-images-error</a></td><td>Banner:err, MatButton</td></tr>
+    <tr><td>Images</td><td>runtime-unreachable</td><td>unchanged: <a href="issue-7-connect-to-container-runtime.html#mockup-images-runtime-unreachable">issue 7's mockup-images-runtime-unreachable</a></td><td>AppShell banner, muted card (moves from the placeholder into ImagesPage)</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<pre>internal/engine/runtime.go        (Runtime gains ListImages; connection helper split out of Info)
+internal/engine/images.go         (new: Image, ImageTag, ListImages, toImages, parseRepoTag)
+internal/engine/images_test.go    (new: fake API on a unix socket, table tests for parsing/counting)
+internal/httpapi/images.go        (new: GET /api/images handler and JSON types)
+internal/httpapi/images_test.go   (new)
+internal/httpapi/server.go        (protected.HandleFunc("GET /api/images", img.list))
+internal/httpapi/*_test.go        (fake Runtime grows a ListImages stub)</pre>
+
+<p><code>internal/engine/runtime.go</code>: split the "connect or reuse" part of <code>Info</code> into a helper that both methods use, so <code>ListImages</code> gets the same auto-detect, reconnect and explicit-socket rules:</p>
+<pre>type Runtime interface {
+	Info(ctx context.Context) (Info, error)
+	ListImages(ctx context.Context) ([]Image, error)
+}
+
+// ListTimeout bounds one ListImages call (two engine requests).
+const ListTimeout = 10 * time.Second
+
+// conn returns the connected SDK client, connecting (with detection) if
+// needed. It holds c.mu only while connecting, not during the caller's request.
+func (c *Client) conn(ctx context.Context) (*client.Client, error)
+
+// fail drops api if it's still the current connection and returns err wrapped
+// in ErrUnavailable when it's a transport failure (dial, EOF, timeout) — the
+// next call reconnects. Errors the daemon answered with (HTTP 4xx/5xx) are
+// returned unchanged and keep the connection.
+func (c *Client) fail(api *client.Client, err error) error</pre>
+<p><code>Info</code> keeps its behaviour (and its tests) but uses <code>conn</code>. The lock is not held during the list calls, so a slow <code>/images/json</code> never blocks <code>/api/health</code>. To tell a transport failure from a daemon error, <code>fail</code> checks <code>client.IsErrConnectionFailed(err)</code>, <code>errors.Is(err, context.DeadlineExceeded)</code>, <code>io.EOF</code> and <code>*net.OpError</code>.</p>
+
+<p><code>internal/engine/images.go</code>:</p>
+<pre>// ImageTag is one repository:tag reference of an image.
+type ImageTag struct {
+	Repository string // "nginx", "ghcr.io/home-assistant/home-assistant", "localhost:5000/app"
+	Tag        string // "1.25.3"
+}
+
+// Image is a top-level image on the host (what `docker images` lists).
+type Image struct {
+	ID         string     // "sha256:a8758716bb6a…" (full)
+	Tags       []ImageTag // empty: untagged (dangling)
+	Size       int64      // bytes
+	Created    time.Time  // UTC; zero if the engine didn't say
+	Containers int        // containers (any state) whose ImageID == ID
+}
+
+// ListImages returns the top-level images, with container counts.
+func (c *Client) ListImages(ctx context.Context) ([]Image, error)
+
+// toImages is pure: SDK summaries + containers → []Image. Unit-tested on its own.
+func toImages(imgs []image.Summary, ctrs []container.Summary) []Image
+
+// parseRepoTag splits "repo:tag" at the last ':' after the last '/'.
+// "&lt;none&gt;:&lt;none&gt;" and "" report ok=false.
+func parseRepoTag(ref string) (ImageTag, bool)</pre>
+<ul>
+  <li><code>ListImages</code>: <code>ctx</code> with <code>ListTimeout</code> → <code>api.ImageList(ctx, client.ImageListOptions{})</code> (<code>All: false</code>, so no intermediate layers) → <code>api.ContainerList(ctx, client.ContainerListOptions{All: true})</code> → <code>toImages</code>. Both run in order on the same connection. If either fails, the whole call fails through <code>fail</code>. Partial data (images without counts) would show wrong zeros.</li>
+  <li><code>toImages</code>: build <code>map[imageID]int</code> from containers. If a container's <code>ImageID</code> is empty (very old Podman), fall back to matching its <code>Image</code> field against image IDs. For each summary, parse <code>RepoTags</code> (skipping invalid or <code>&lt;none&gt;</code> entries, and removing duplicates), set <code>Created = time.Unix(s.Created, 0).UTC()</code> when <code>s.Created &gt; 0</code>, and <code>Size = s.Size</code>. If the same ID appears twice (it shouldn't), merge the tags. SDK types never leave the package.</li>
+  <li>Digest-only images (pulled by <code>@sha256:</code>, no tag) have empty <code>RepoTags</code>, so they count as untagged. That matches <code>docker images --filter dangling=true</code> closely enough for this story.</li>
+</ul>
+
+<p><code>internal/httpapi/images.go</code>:</p>
+<pre>type imageTagJSON struct {
+	Repository string `json:"repository"`
+	Tag        string `json:"tag"`
+}
+
+type imageJSON struct {
+	ID         string         `json:"id"`         // full "sha256:…"
+	Tags       []imageTagJSON `json:"tags"`       // always an array; [] when untagged
+	Size       int64          `json:"size"`       // bytes
+	Created    *time.Time     `json:"created"`    // RFC 3339, null if unknown
+	Containers int            `json:"containers"`
+}
+
+type imagesBody struct {
+	Images []imageJSON `json:"images"` // always an array
+}
+
+type imagesHandler struct{ deps Deps }
+
+// list: Engine.ListImages → 200 imagesBody, or runtimeErr (503 / 500).
+func (h *imagesHandler) list(w http.ResponseWriter, r *http.Request)</pre>
+<p>The route sits in <code>protected</code> next to <code>/api/runtime</code>. Any signed-in user can call it (not admin-only), and it passes through <code>requirePasswordChanged</code>. The handler doesn't sort. The client owns display order.</p>
+
+<h3>Frontend (Angular)</h3>
+<pre>web/src/app/core/images/images.model.ts        (new: ImageSummary, ImageTag, ListImagesResult, IMAGES_URL)
+web/src/app/core/images/images.service.ts      (new: list())
+web/src/app/core/images/images.service.spec.ts (new)
+web/src/app/images/image-rows.ts               (new, pure: ImageRow, toRows, filterRows, shortId, formatSize)
+web/src/app/images/image-rows.spec.ts          (new)
+web/src/app/images/images-page.ts|html|scss    (new: replaces the placeholder)
+web/src/app/images/images-page.spec.ts         (new)
+web/src/app/images/images-placeholder-page.*   (deleted)
+web/src/app/app.routes.ts|spec.ts              (images → ImagesPage)</pre>
+<p><code>images.model.ts</code>:</p>
+<pre>export const IMAGES_URL = '/api/images';
+export interface ImageTag { repository: string; tag: string; }
+export interface ImageSummary {
+  id: string;            // "sha256:…"
+  tags: ImageTag[];      // [] = untagged
+  size: number;          // bytes
+  created: string | null; // RFC 3339
+  containers: number;
+}
+export type ListImagesResult =
+  | { kind: 'ok'; images: ImageSummary[] }
+  | { kind: 'runtime-down' }                       // 503 runtime_unavailable (interceptor already marked down)
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };</pre>
+<p><code>ImagesService.list()</code> follows <code>UsersService.list()</code>: it never errors, checks the body shape (<code>isImageSummary</code>), and maps a 503 with <code>error === 'runtime_unavailable'</code> to <code>runtime-down</code>, any other API error to <code>server</code>, and status 0 or a bad body to <code>unreachable</code>.</p>
+<p><code>image-rows.ts</code> (no Angular imports, so it's quick to unit-test):</p>
+<pre>export interface ImageRow {
+  key: string;          // `${id} ${repository}:${tag}`, or id for untagged; used as @for track
+  repository: string;   // '' when untagged
+  tag: string;          // '' when untagged
+  untagged: boolean;
+  id: string;           // full
+  shortId: string;      // 12 hex chars
+  size: number;
+  created: string | null;
+  containers: number;
+  haystack: string;     // `${repository}:${tag}`.toLowerCase()
+}
+export function toRows(images: ImageSummary[]): ImageRow[];              // flatten + sort
+export function filterRows(rows: ImageRow[], query: string, showUntagged: boolean): ImageRow[];
+export function shortId(id: string): string;                             // strip "sha256:", take 12
+export function formatSize(bytes: number): string;                       // 5.6 kB · 187 MB · 1.6 GB</pre>
+<p><code>ImagesPage</code> (OnPush, standalone, imports <code>Banner</code>, <code>MatButton</code>, <code>DatePipe</code>):</p>
+<pre>state = signal&lt;{kind:'loading'} | {kind:'ok'; rows: ImageRow[]} | {kind:'runtime-down'} | {kind:'error'; reason}&gt;
+refreshing = signal(false)          // Refresh in flight while rows are shown
+query = signal('')
+showUntagged = signal(false)
+rows = computed(() =&gt; state().kind === 'ok' ? state().rows : [])
+visibleRows = computed(() =&gt; filterRows(rows(), query(), showUntagged()))
+taggedCount / untaggedCount = computed(…)   // for the count text and the only-untagged state
+load(): void                        // switchMap-style: a new load cancels the previous one</pre>
+<p>On construction it calls <code>load()</code>. An <code>effect</code> on <code>runtime.state()</code> reloads when the state goes from down to up while the page shows <code>runtime-down</code>. <code>ngAfterViewInit</code> focuses the heading, as the placeholder does today.</p>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Schema:</strong> unchanged. No migration. Nothing is stored; the list is read live from the engine on every request. Story 013 will join scan results by image ID.</li>
+  <li><strong><code>GET /api/images</code></strong> (session required, password changed):
+<pre>200 {"images":[
+  {"id":"sha256:a8758716bb6aa4d90071160d27028fe4eaee7ce8166221a97d30440c8eac2be6",
+   "tags":[{"repository":"nginx","tag":"1.25.3"},{"repository":"nginx","tag":"latest"}],
+   "size":187000000,"created":"2024-02-14T10:21:07Z","containers":2},
+  {"id":"sha256:0b1f3c9e77aa…","tags":[],"size":96400000,"created":"2023-12-19T08:00:00Z","containers":0}
+]}
+200 {"images":[]}                         empty host
+503 {"error":"runtime_unavailable"}       engine unreachable (banner)
+500 {"error":"internal"}                  engine answered with an error
+401 / 403                                 no session / must change password</pre></li>
+  <li><strong>Engine API calls:</strong> <code>GET /images/json</code> and <code>GET /containers/json?all=1</code>. Both are part of Podman's Docker-compatible API.</li>
+  <li><strong>Mapping:</strong> SDK <code>image.Summary</code> + <code>container.Summary</code> → <code>engine.Image</code> (in engine) → <code>imageJSON</code> (in httpapi) → <code>ImageSummary</code> → <code>ImageRow[]</code> (in Angular).</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Registry with a port:</strong> <code>localhost:5000/team/app:1.0</code> → repository <code>localhost:5000/team/app</code>, tag <code>1.0</code>. The split happens at the last <code>:</code> after the last <code>/</code>. A reference with no tag after the port (<code>localhost:5000/app</code>) can't show up in <code>RepoTags</code>, but if it does it's treated as invalid and skipped.</li>
+  <li><strong>One image, several repositories</strong> (<code>nginx:latest</code> and <code>registry.local/nginx:prod</code>): two rows with the same ID, sorted apart by repository. Both show the same container count.</li>
+  <li><strong>Untagged formats:</strong> <code>[]</code>, <code>null</code>, <code>["&lt;none&gt;:&lt;none&gt;"]</code> all count as untagged.</li>
+  <li><strong>Podman names:</strong> <code>docker.io/library/nginx</code> and <code>localhost/myapp</code> are shown as given (see Decisions).</li>
+  <li><strong>Created unknown or epoch:</strong> <code>Created ≤ 0</code> → <code>null</code> → shown as "—". Reproducible builds with <code>SOURCE_DATE_EPOCH=0</code> report 1970-01-01. The engine reports 0 for those, which also becomes "—" (better than a misleading 1970).</li>
+  <li><strong>Very long repository names:</strong> ellipsis plus <code>title</code>. Search still matches the full name.</li>
+  <li><strong>Runtime stops between page loads:</strong> <code>/api/images</code> → 503 → the interceptor marks it down → the shell banner and the page's muted card appear → story 007's poll sees <code>up</code> → the page reloads on its own.</li>
+  <li><strong>Engine hangs:</strong> the 10 s <code>ListTimeout</code> turns it into a transport failure → 503 and a dropped connection. <code>/api/health</code> isn't blocked, because <code>conn</code> holds the lock only while connecting.</li>
+  <li><strong>Daemon error</strong> (HTTP 500 from <code>/images/json</code>, for example a broken storage driver): 500 <code>internal</code> → the page's err banner "Something went wrong on the server…". The connection stays (the engine is reachable), so no runtime banner.</li>
+  <li><strong>Image removed between the two engine calls:</strong> its containers are counted against an ID that isn't listed and are ignored. The next Refresh shows the right state.</li>
+  <li><strong>Many images</strong> (thousands): still one request. Rendering is O(rows). If a real host ever goes past about 2,000 rows, add <code>@angular/cdk</code> virtual scroll (already a dependency). Not needed now.</li>
+  <li><strong>Session expires:</strong> 401 → <code>authInterceptor</code> sends the user to <code>/login</code> with the return URL, as on every page.</li>
+  <li><strong>Double Refresh:</strong> the button is <code>aria-disabled</code> while a load is in flight, and <code>load()</code> cancels the previous request anyway.</li>
+  <li><strong>Permissions:</strong> non-admin users see the full list too. The list is read-only host inventory, and the epic gives image visibility to everyone signed in.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<h3>Go</h3>
+<ul>
+  <li><code>internal/engine/images_test.go</code>: reuses story 007's unix-socket fake (same helper, extended with <code>/images/json</code> and <code>/containers/json</code> handlers):
+    <ul>
+      <li><code>TestListImages_Docker</code>: two images (one with two tags, one with <code>RepoTags: []</code>) and three containers (two on image A, one stopped). Expect two <code>Image</code>s, A with two tags and <code>Containers=2</code>, plus the right size and created time.</li>
+      <li><code>TestListImages_PodmanShapes</code>: <code>["&lt;none&gt;:&lt;none&gt;"]</code>, <code>RepoTags: null</code>, fully qualified names, and <code>Containers</code> filled in by the engine but ignored in favour of the count.</li>
+      <li><code>TestListImages_Unavailable</code>: server stopped → <code>errors.Is(err, ErrUnavailable)</code>. Restart on the same path → the next call works (reconnect).</li>
+      <li><code>TestListImages_DaemonError</code>: <code>/images/json</code> returns 500 → the error is <em>not</em> <code>ErrUnavailable</code>, and the connection is kept (the next <code>Info</code> doesn't re-detect).</li>
+      <li><code>TestListImages_Timeout</code>: a slow handler with <code>ListTimeout</code> overridden → <code>ErrUnavailable</code>.</li>
+      <li><code>TestListImages_DoesNotBlockInfo</code>: while a slow list is in flight, <code>Info</code> returns within <code>DefaultTimeout</code>.</li>
+      <li><code>TestParseRepoTag</code> (table): <code>nginx:1.25</code>, <code>localhost:5000/a/b:1</code>, <code>docker.io/library/nginx:latest</code>, <code>&lt;none&gt;:&lt;none&gt;</code>, <code>""</code>, <code>noTag</code>.</li>
+      <li><code>TestToImages</code> (table): counting by <code>ImageID</code>, the empty-<code>ImageID</code> fallback, duplicate tags, <code>Created ≤ 0</code>.</li>
+    </ul>
+  </li>
+  <li><code>internal/httpapi/images_test.go</code>: 200 body shape (<code>tags</code> is <code>[]</code> not <code>null</code>; <code>images: []</code> when empty; <code>created: null</code> for a zero time); <code>ErrUnavailable</code> → 503 <code>runtime_unavailable</code>; another error → 500 <code>internal</code>; no session → 401; must-change-password → 403; non-admin → 200.</li>
+  <li>Existing tests: the fake <code>Runtime</code> in <code>server_test.go</code> and <code>runtime_test.go</code> gets a <code>ListImages</code> stub. The <code>Info</code> tests stay green after the <code>conn</code> refactor (they're the regression suite for it).</li>
+</ul>
+<h3>Angular</h3>
+<ul>
+  <li><code>image-rows.spec.ts</code>: <code>toRows</code> flattens multi-tag images into rows with the same <code>id</code>, sorts naturally (<code>1.9</code> &lt; <code>1.10</code>) and puts untagged rows last, newest first. <code>filterRows</code> hides untagged rows unless asked, ignores case, matches <code>nginx:1.25</code> across the colon, and treats an empty or whitespace query as "everything". <code>shortId</code> handles IDs with and without <code>sha256:</code>. <code>formatSize</code> gives <code>0 B</code>, <code>999 B</code>, <code>5.6 kB</code>, <code>187 MB</code> and <code>1.6 GB</code>.</li>
+  <li><code>images.service.spec.ts</code>: 200 → ok; a bad body → unreachable; 503 runtime_unavailable → runtime-down; 500 → server; status 0 → unreachable.</li>
+  <li><code>images-page.spec.ts</code> (with a stubbed <code>ImagesService</code> and <code>RuntimeStatusService</code>):
+    <ul>
+      <li>loading shows the skeleton and a disabled toolbar. Content shows the six columns and values (<code>a8758716bb6a</code>, <code>187 MB</code>, <code>2024-02-14</code>, <code>2</code>) and the full ID in <code>title</code>.</li>
+      <li>Multi-tag shows two rows with the same short ID. Untagged rows are hidden, the count says "1 untagged hidden", and turning the switch on shows the <code>&lt;none&gt;</code> row last.</li>
+      <li>Typing "postg" leaves one row and the count reads "1 of 4 images" right away (no <code>tick</code>). No match shows the message, and Clear search empties the box and focuses it. <kbd>Esc</kbd> clears.</li>
+      <li>Empty shows "No images found on this host." with no toolbar. Only untagged shows "No tagged images."</li>
+      <li>error/server and error/unreachable show the right copy, and Try again reloads. runtime-down shows the muted card, and the runtime state going down→up calls <code>list()</code> again.</li>
+      <li>Refresh keeps the old rows during the reload and shows the busy button.</li>
+      <li>Performance: rendering 500 tags in the test bed produces 500 <code>tr</code>s. This is a smoke check that nothing is quadratic, not a timing assertion.</li>
+    </ul>
+  </li>
+  <li><code>app.routes.spec.ts</code>: <code>images</code> uses <code>ImagesPage</code> and still has <code>data.runtime === true</code>. Delete <code>images-placeholder-page.spec.ts</code>.</li>
+</ul>
+<h3>End to end and manual</h3>
+<ul>
+  <li><code>scripts/smoke.sh</code>: once signed in, <code>GET /api/images</code> → 200 and the body contains <code>"images":[</code>. The <code>--no-socket</code> path gets 503 <code>runtime_unavailable</code> from <code>/api/images</code> too.</li>
+  <li>Manual on Docker and on Podman: <code>docker pull nginx:1.25.3 &amp;&amp; docker tag nginx:1.25.3 nginx:latest</code>, run one container from it, then compare the page with <code>docker images</code> / <code>podman images</code> (IDs, sizes, dates). Build an image twice so one goes dangling, then check the toggle.</li>
+  <li>Manual performance check: <code>for i in $(seq 500); do docker tag alpine dctri-perf/alpine:$i; done</code> (tags are free), load Images with DevTools Performance open: under 2 s from navigation to the table painting, and typing in search stays smooth. Clean up with <code>docker images --format '{{.Repository}}:{{.Tag}}' | grep ^dctri-perf | xargs docker rmi</code>.</li>
+  <li>Manual: stop the engine while on Images → the banner and muted card appear. Start it again → within 10 s the banner clears and the table comes back without a reload.</li>
+  <li>Screenshots (light, 1280 px, plus one dark) go in <code>docs/designs/ui/story-008/</code> and are compared with the mockups below in an "Implementation evidence" section added when this design is marked <code>implemented</code>.</li>
+</ul>
+
+<h2>Docs</h2>
+<ul>
+  <li>README: a short "Images" section (what's listed, the untagged toggle, that the list is live from the engine, and Refresh), plus the <code>GET /api/images</code> shape next to the other API notes.</li>
+  <li>Story 008 and issue #8: tick the ACs when they're done. If the per-image container count is accepted, add a one-line note to the story's mockup caption saying the counts follow the image ID.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Scanning from this page, selection checkboxes and the Latest scan column (stories 011 and 013).</li>
+  <li>The container list (story 009) and the Containers nav item.</li>
+  <li>Pulling, removing or pruning images (story 020 covers pull; remove and prune aren't planned).</li>
+  <li>Column sorting, pagination, virtual scroll, and persisting the search or toggle in the URL or storage.</li>
+  <li>Live updates from the engine's event stream (SSE or WebSocket). Refresh covers it for now.</li>
+  <li>Showing which containers use an image, intermediate layers (<code>All: true</code>) and shared or unique size breakdowns.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☐ Engine refactor: pull <code>conn</code> and <code>fail</code> out of <code>Client.Info</code>, with no behaviour change. The existing <code>runtime_test.go</code> must stay green.</li>
+  <li>☐ Engine images: <code>images.go</code> (<code>Image</code>, <code>ImageTag</code>, <code>parseRepoTag</code>, <code>toImages</code>, <code>ListImages</code>, <code>ListTimeout</code>) and add <code>ListImages</code> to <code>Runtime</code>. Extend the fake socket server, write <code>images_test.go</code>, and add <code>ListImages</code> stubs to the httpapi fakes so everything compiles.</li>
+  <li>☐ <code>GET /api/images</code>: <code>httpapi/images.go</code>, the route in <code>server.go</code>, and <code>images_test.go</code>.</li>
+  <li>☐ Frontend data layer: <code>images.model.ts</code>, <code>ImagesService</code> plus its spec, and <code>image-rows.ts</code> plus its spec.</li>
+  <li>☐ <code>ImagesPage</code> (template, styles, every state in the mockups, the reload effect, Refresh) plus its spec. Switch the route and delete the placeholder.</li>
+  <li>☐ <code>smoke.sh</code> checks, the README section, manual checks on Docker and Podman including the 500-tag performance check, and screenshots in <code>docs/designs/ui/story-008/</code>. Set <code>doc:status</code> to <code>implemented</code> and add Implementation evidence.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-images-content" data-screen="images" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — content (untagged hidden)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="toolbar"><span class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Search repository or tag</span><label class="switch" data-component="native checkbox role=switch"><span class="tog"></span>Show untagged</label><span class="count" aria-live="polite">4 images · 1 untagged hidden</span></div><div class="card tablewrap"><table><thead><tr><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th></tr></thead><tbody><tr><td class="repo">ghcr.io/home-assistant/home-assistant</td><td>2024.1</td><td><code>5f1e0c7a9d22</code></td><td class="num">1.6 GB</td><td>2024-01-03</td><td class="num">1</td></tr><tr><td class="repo">nginx</td><td>1.25.3</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td></tr><tr><td class="repo">nginx</td><td>latest</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td></tr><tr><td class="repo">postgres</td><td>16.1</td><td><code>d2c94e258dcb</code></td><td class="num">412 MB</td><td>2024-01-09</td><td class="num">1</td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">Rows sort by repository, then tag. Both <code>nginx</code> rows share image ID <code>a8758716bb6a</code> (AC 2), and both show the image&rsquo;s container count, 2. Image ID hover (<code>title</code>) shows the full <code>sha256:…</code>; Created hover shows the full timestamp. The count names hidden untagged images so the toggle is discoverable.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-untagged-shown" data-screen="images" data-state="untagged-shown" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — Show untagged on</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="toolbar"><span class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Search repository or tag</span><label class="switch" data-component="native checkbox role=switch"><span class="tog on"></span>Show untagged</label><span class="count" aria-live="polite">5 images</span></div><div class="card tablewrap"><table><thead><tr><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th></tr></thead><tbody><tr><td class="repo">ghcr.io/home-assistant/home-assistant</td><td>2024.1</td><td><code>5f1e0c7a9d22</code></td><td class="num">1.6 GB</td><td>2024-01-03</td><td class="num">1</td></tr><tr><td class="repo">nginx</td><td>1.25.3</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td></tr><tr><td class="repo">nginx</td><td>latest</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td></tr><tr><td class="repo">postgres</td><td>16.1</td><td><code>d2c94e258dcb</code></td><td class="num">412 MB</td><td>2024-01-09</td><td class="num">1</td></tr><tr class="untagged"><td class="repo"><span class="none">&lt;none&gt;</span></td><td><span class="none">&lt;none&gt;</span></td><td><code>0b1f3c9e77aa</code></td><td class="num">96.4 MB</td><td>2023-12-19</td><td class="num">0</td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">Untagged (dangling) images sort after the tagged ones, newest first, with <code>&lt;none&gt;</code> in muted italics. The toggle is off on every visit (not remembered).</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-filtered" data-screen="images" data-state="filtered" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — filtered by "postg"</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="toolbar"><span class="search filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>postg<span class="x" aria-hidden="true">×</span></span><label class="switch" data-component="native checkbox role=switch"><span class="tog"></span>Show untagged</label><span class="count" aria-live="polite">1 of 4 images</span></div><div class="card tablewrap"><table><thead><tr><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th></tr></thead><tbody><tr><td class="repo">postgres</td><td>16.1</td><td><code>d2c94e258dcb</code></td><td class="num">412 MB</td><td>2024-01-09</td><td class="num">1</td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">Filters on every keystroke, no debounce. Case-insensitive substring match against <code>repository:tag</code>, so <code>nginx:1.25</code> and <code>latest</code> both work. The × clears the search.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-no-match" data-screen="images" data-state="no-match" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — no match</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="toolbar"><span class="search filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>redis<span class="x" aria-hidden="true">×</span></span><label class="switch" data-component="native checkbox role=switch"><span class="tog"></span>Show untagged</label><span class="count" aria-live="polite">0 of 4 images</span></div><div class="card empty"><b>No images match “redis”.</b><span class="muted">Check the spelling, or turn on Show untagged.</span><br><span class="btn">Clear search</span></div></div></div></div>
+  </div>
+  <p class="note">"Clear search" empties the box and puts focus back in it. The "turn on Show untagged" hint only shows while the toggle is off and untagged images exist.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-only-untagged" data-screen="images" data-state="only-untagged" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — only untagged images on the host</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="toolbar"><span class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Search repository or tag</span><label class="switch" data-component="native checkbox role=switch"><span class="tog"></span>Show untagged</label><span class="count" aria-live="polite">0 images · 3 untagged hidden</span></div><div class="card empty"><b>No tagged images.</b><span class="muted">This host has 3 untagged images. Turn on Show untagged to see them.</span></div></div></div></div>
+  </div>
+  <p class="note">Not in the story. Without it, a host with only dangling images would look empty but not show the empty state, which would be confusing.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-empty" data-screen="images" data-state="empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — empty (AC 5)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="card empty"><b>No images found on this host.</b><span class="muted">Pull one with <code>docker pull</code> or <code>podman pull</code>, then select Refresh.</span></div></div></div></div>
+  </div>
+  <p class="note">The search and toggle are hidden: there is nothing to filter. The heading text matches AC 5 exactly.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-loading" data-screen="images" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — loading</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="toolbar"><span class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Search repository or tag</span><label class="switch" data-component="native checkbox role=switch"><span class="tog"></span>Show untagged</label><span class="count" aria-live="polite"></span></div><div class="card tablewrap" aria-busy="true"><table aria-hidden="true"><thead><tr><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th></tr></thead><tbody><tr><td><span class="skel" style="width:220px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:96px"></span></td><td class="num"><span class="skel" style="width:52px"></span></td><td><span class="skel" style="width:80px"></span></td><td class="num"><span class="skel" style="width:18px"></span></td></tr><tr><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:96px"></span></td><td class="num"><span class="skel" style="width:52px"></span></td><td><span class="skel" style="width:80px"></span></td><td class="num"><span class="skel" style="width:18px"></span></td></tr><tr><td><span class="skel" style="width:140px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:96px"></span></td><td class="num"><span class="skel" style="width:52px"></span></td><td><span class="skel" style="width:80px"></span></td><td class="num"><span class="skel" style="width:18px"></span></td></tr><tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:96px"></span></td><td class="num"><span class="skel" style="width:52px"></span></td><td><span class="skel" style="width:80px"></span></td><td class="num"><span class="skel" style="width:18px"></span></td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">Skeleton rows like the Users page. Search and toggle are rendered but disabled until the list arrives. Refresh shows its busy state while a reload is in flight; the old rows stay on screen during a refresh.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-error" data-screen="images" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — load failed (server or network)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell"><nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Docker 27.3.1</strong></span><span class="top-right"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn" data-component="MatButton">Log out</span></span></div><div class="content" data-component="new:ImagesPage"><div class="head"><h3>Images</h3><span class="btn refresh" data-component="MatButton (stitched)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div><p class="muted">Images on this host. Each tag is its own row.</p><div class="banner err" role="alert"><strong>Couldn’t load images.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.<br><span class="btn">Try again</span></div></div></div></div>
+  </div>
+  <p class="note">Same copy pattern as the Users page. For <code>unreachable</code> (status 0): "The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again." A 503 <code>runtime_unavailable</code> is not an error here: see the runtime-unreachable state from story 007.</p>
+</figure>
+</section>
+</body>
+</html>
