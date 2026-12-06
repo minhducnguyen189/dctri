@@ -43,6 +43,20 @@ export const routes: Routes = [
             canActivate: [adminGuard],
             title: 'Users · dctri',
           },
+          {
+            path: 'settings',
+            loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
+            title: 'Settings · dctri',
+            children: [
+              { path: '', pathMatch: 'full', redirectTo: 'password' },
+              {
+                path: 'password',
+                loadComponent: () =>
+                  import('./settings/password-settings-page').then((m) => m.PasswordSettingsPage),
+                title: 'Password · Settings · dctri',
+              },
+            ],
+          },
         ],
       },
     ],

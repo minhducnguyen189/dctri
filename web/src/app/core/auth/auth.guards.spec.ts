@@ -25,6 +25,7 @@ describe('auth guards', () => {
             children: [
               { path: 'images', component: Page },
               { path: 'users', component: Page, canActivate: [adminGuard] },
+              { path: 'settings/password', component: Page },
             ],
           },
         ]),
@@ -75,10 +76,10 @@ describe('auth guards', () => {
     expect(TestBed.inject(Router).url).toBe('/change-password?returnUrl=%2Fimages%3Fq%3D1');
   });
 
-  it('mustChangePasswordGuard: an unflagged user opening /change-password goes to /images', async () => {
+  it('mustChangePasswordGuard: an unflagged user opening /change-password goes to /settings/password (story 006)', async () => {
     const h = await harness(alice);
     await h.navigateByUrl('/change-password');
-    expect(TestBed.inject(Router).url).toBe('/images');
+    expect(TestBed.inject(Router).url).toBe('/settings/password');
   });
 
   it('mustChangePasswordGuard: signed out goes to /login', async () => {

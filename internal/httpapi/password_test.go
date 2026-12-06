@@ -127,3 +127,62 @@ func TestChangePassword_AdminCanUse(t *testing.T) {
 		t.Fatalf("admin change = %d", code)
 	}
 }
+
+// Story 006 AC 1: the session that changed the password keeps working; every
+// other session of the user is signed out.
+func TestChangePassword_OK_EndsOtherSessions(t *testing.T) {
+	e := newAuthServer(t)
+	e.createUser(t, "bob")
+	e.clearFlag(t, "bob")
+	a := sessionCookie(t, e.login("bob", userPass)).Value
+	b := sessionCookie(t, e.login("bob", userPass)).Value
+	admin := e.adminToken(t)
+
+	if code := e.changePassword(a, userPass, newPass); code != http.StatusNoContent {
+		t.Fatalf("change = %d", code)
+	}
+	if rec := e.do(http.MethodGet, "/api/session", "", withCookie(a)); rec.Code != http.StatusOK {
+		t.Fatalf("current session = %d, want 200", rec.Code)
+	}
+	if rec := e.do(http.MethodGet, "/api/session", "", withCookie(b)); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("other session = %d, want 401", rec.Code)
+	}
+	if rec := e.do(http.MethodGet, "/api/session", "", withCookie(admin)); rec.Code != http.StatusOK {
+		t.Fatalf("another user's session = %d, want 200", rec.Code)
+	}
+}
+
+// Story 006 AC 2: a wrong current password changes nothing, sessions included.
+func TestChangePassword_WrongCurrent_KeepsOtherSessions(t *testing.T) {
+	e := newAuthServer(t)
+	e.createUser(t, "bob")
+	e.clearFlag(t, "bob")
+	a := sessionCookie(t, e.login("bob", userPass)).Value
+	b := sessionCookie(t, e.login("bob", userPass)).Value
+
+	if code := e.changePassword(a, "wrong password!", newPass); code != http.StatusBadRequest {
+		t.Fatalf("change = %d, want 400", code)
+	}
+	if rec := e.do(http.MethodGet, "/api/session", "", withCookie(b)); rec.Code != http.StatusOK {
+		t.Fatalf("other session = %d, want 200", rec.Code)
+	}
+	if rec := e.login("bob", userPass); rec.Code != http.StatusOK {
+		t.Fatalf("old password = %d, want still valid", rec.Code)
+	}
+}
+
+// Story 006 AC 3.
+func TestChangePassword_TooShort400(t *testing.T) {
+	e := newAuthServer(t)
+	token := e.createUser(t, "bob")
+	rec := e.do(http.MethodPost, "/api/me/password", changeBody(userPass, "short", "short"), withCookie(token))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code = %d", rec.Code)
+	}
+	if msg := fieldError(t, rec.Body.Bytes(), "newPassword"); msg != "Password must be at least 12 characters" {
+		t.Fatalf("newPassword = %q", msg)
+	}
+	if rec := e.login("bob", userPass); rec.Code != http.StatusOK {
+		t.Fatalf("old password = %d, want still valid", rec.Code)
+	}
+}

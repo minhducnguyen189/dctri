@@ -172,21 +172,43 @@ func (s *UserStore) PasswordHash(ctx context.Context, userID string) (string, er
 	return hash, nil
 }
 
-// ChangePassword stores a new hash and clears must_change_password.
-func (s *UserStore) ChangePassword(ctx context.Context, userID string, newHash string) error {
-	res, err := s.DB.ExecContext(ctx,
+// ChangePassword stores a new hash, clears must_change_password and ends every
+// other session of the user, in one transaction. keepTokenHash is the caller's
+// own session (see HashToken), which stays signed in; nil ends them all. It
+// returns how many sessions it ended, or ErrNoUser for an unknown id.
+func (s *UserStore) ChangePassword(ctx context.Context, userID, newHash string, keepTokenHash []byte) (int64, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("change password: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
+
+	res, err := tx.ExecContext(ctx,
 		`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?`, newHash, userID)
 	if err != nil {
-		return fmt.Errorf("change password: %w", err)
+		return 0, fmt.Errorf("change password: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("change password: %w", err)
+		return 0, fmt.Errorf("change password: %w", err)
 	}
 	if n == 0 {
-		return ErrNoUser
+		return 0, ErrNoUser
 	}
-	return nil
+	// IS NOT, not <>: a nil hash binds as NULL and must match every row.
+	res, err = tx.ExecContext(ctx,
+		`DELETE FROM sessions WHERE user_id = ? AND token_hash IS NOT ?`, userID, keepTokenHash)
+	if err != nil {
+		return 0, fmt.Errorf("change password: end other sessions: %w", err)
+	}
+	ended, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("change password: end other sessions: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("change password: %w", err)
+	}
+	return ended, nil
 }
 
 // Delete removes a non-admin account and, through ON DELETE CASCADE, all its

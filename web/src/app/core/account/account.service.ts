@@ -23,7 +23,7 @@ export type ChangePasswordResult =
   | { kind: 'server-error' } // 5xx, 403, 413, 415, 400 bad_request
   | { kind: 'unreachable' }; // network error or non-JSON response
 
-/** The signed-in user's own account. Story 006 adds its Settings entry on top. */
+/** The signed-in user's own account: used by the forced first-login page and Settings → Password. */
 @Injectable({ providedIn: 'root' })
 export class AccountService {
   private readonly http = inject(HttpClient);

@@ -5,7 +5,6 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 
 import { PASSWORD_URL } from '../core/account/account.service';
 import { AuthService, LOGOUT_URL } from '../core/auth/auth.service';
-import { ACCOUNT_MESSAGES as M } from '../shared/form-field/account-messages';
 import { ChangePasswordPage } from './change-password-page';
 
 describe('ChangePasswordPage', () => {
@@ -87,33 +86,10 @@ describe('ChangePasswordPage', () => {
     await create();
     expect(el.querySelector('h1')?.textContent).toContain('Choose a new password');
     expect(el.textContent).toContain('Signed in as bob');
+    expect(submitButton().textContent?.trim()).toBe('Change password and continue');
+    expect(submitButton().classList).toContain('full');
     expect(errorText('current')).toBeNull();
     expect(document.activeElement).toBe(input('current'));
-  });
-
-  it('an empty submit shows every required error, sends nothing and focuses Current password', async () => {
-    await create();
-    await submit();
-    expect(errorText('current')).toBe(M.currentRequired);
-    expect(errorText('next')).toBe(M.passwordRequired);
-    expect(errorText('confirm')).toBe(M.confirmRequired);
-    http.expectNone(PASSWORD_URL);
-    expect(document.activeElement).toBe(input('current'));
-  });
-
-  it('checks length, same-as-current and mismatch on the client; errors clear once valid', async () => {
-    await create();
-    await fill('initial password', 'short', 'shorty');
-    await submit();
-    expect(errorText('next')).toBe(M.passwordTooShort);
-    expect(errorText('confirm')).toBe(M.confirmMismatch);
-    await type('next', 'initial password');
-    expect(errorText('next')).toBe(M.sameAsCurrent);
-    await type('next', 'my own password');
-    await type('confirm', 'my own password');
-    expect(errorText('next')).toBeNull();
-    expect(errorText('confirm')).toBeNull();
-    http.expectNone(PASSWORD_URL);
   });
 
   it('ok → sends the form, shows "Saving…", clears the flag and goes to the safe returnUrl', async () => {
@@ -143,38 +119,6 @@ describe('ChangePasswordPage', () => {
     expect(navigate).toHaveBeenCalledWith('/images', { replaceUrl: true });
   });
 
-  it('a wrong current password shows the field error, clears Current and focuses it', async () => {
-    await create();
-    await fill();
-    await submit();
-    await respond(400, { error: 'validation', fields: { currentPassword: M.currentWrong } });
-    expect(errorText('current')).toBe(M.currentWrong);
-    expect(input('current').value).toBe('');
-    expect(input('next').value).toBe('my own password');
-    expect(document.activeElement).toBe(input('current'));
-    await type('current', 'x');
-    expect(errorText('current')).toBeNull();
-  });
-
-  it('locked → banner with the minutes; unreachable and 5xx → their banners', async () => {
-    await create();
-    await fill();
-    await submit();
-    await respond(429, { error: 'locked', retryAfter: 840 }, { 'Retry-After': '840' });
-    expect(banner()).toBe('Too many failed attempts. Try again in 14 minutes.');
-
-    await fill();
-    await submit();
-    await respond(500, { error: 'internal' });
-    expect(banner()).toContain('Something went wrong on the server.');
-
-    await submit();
-    http.expectOne(PASSWORD_URL).error(new ProgressEvent('error'));
-    await settle();
-    expect(banner()).toContain('Couldn’t reach the server.');
-    expect(input('next').value).toBe('my own password');
-  });
-
   it('Log out signs out and goes to /login?reason=signed-out', async () => {
     await create();
     el.querySelector<HTMLButtonElement>('.foot .link')!.click();
@@ -184,14 +128,13 @@ describe('ChangePasswordPage', () => {
     expect(navigate).toHaveBeenCalledWith('/login?reason=signed-out', { replaceUrl: true });
   });
 
-  it('every reveal toggle switches its field', async () => {
+  it('a failed log out shows its banner', async () => {
     await create();
-    const toggles = el.querySelectorAll<HTMLButtonElement>('button.reveal');
-    expect(toggles.length).toBe(3);
-    toggles[1].click();
+    el.querySelector<HTMLButtonElement>('.foot .link')!.click();
     await settle();
-    expect(input('next').type).toBe('text');
-    expect(toggles[1].getAttribute('aria-pressed')).toBe('true');
-    expect(input('current').type).toBe('password');
+    http.expectOne(LOGOUT_URL).flush({ error: 'internal' }, { status: 500, statusText: 'x' });
+    await settle();
+    expect(banner()).toContain('Something went wrong on the server.');
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

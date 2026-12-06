@@ -90,7 +90,7 @@ describe('AppShell', () => {
   });
   it('shows the Users nav item to the admin (story 004 AC 1)', () => {
     const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Images', 'Users']);
+    expect(links).toEqual(['Images', 'Users', 'Settings']);
     expect(el().querySelector('nav a[href="/users"]')).not.toBeNull();
   });
 
@@ -98,6 +98,14 @@ describe('AppShell', () => {
     TestBed.inject(AuthService).user.set({ id: '0190a000-0000-7000-8000-000000000002', username: 'alice', isAdmin: false, mustChangePassword: false });
     harness.detectChanges();
     const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Images']);
+    expect(links).toEqual(['Images', 'Settings']);
+  });
+
+  it('shows Settings to every user, linking to /settings (story 006)', () => {
+    TestBed.inject(AuthService).user.set({ id: '0190a000-0000-7000-8000-000000000002', username: 'alice', isAdmin: false, mustChangePassword: false });
+    harness.detectChanges();
+    const link = el().querySelector<HTMLAnchorElement>('nav a[href="/settings"]');
+    expect(link?.textContent?.trim()).toBe('Settings');
+    expect(link?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 });
