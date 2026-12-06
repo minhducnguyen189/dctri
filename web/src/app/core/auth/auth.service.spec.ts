@@ -8,7 +8,7 @@ import { AuthService, LOGIN_URL, LOGOUT_URL, SESSION_URL } from './auth.service'
 describe('AuthService', () => {
   let service: AuthService;
   let http: HttpTestingController;
-  const user = { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false };
+  const user = { id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false };
   const creds = { username: 'admin', password: 'secret' };
 
   beforeEach(() => {

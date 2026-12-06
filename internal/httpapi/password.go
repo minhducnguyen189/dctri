@@ -86,7 +86,7 @@ func (h *passwordHandler) change(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *passwordHandler) verifyCurrent(r *http.Request, userID int64, password string) (bool, error) {
+func (h *passwordHandler) verifyCurrent(r *http.Request, userID string, password string) (bool, error) {
 	if utf8.RuneCountInString(password) > auth.MaxPasswordLen {
 		return false, nil // no stored password is longer; don't spend a hash on it
 	}

@@ -29,7 +29,7 @@ describe('ChangePasswordPage', () => {
       ],
     }).compileComponents();
     auth = TestBed.inject(AuthService);
-    auth.user.set({ id: 3, username: 'bob', isAdmin: false, mustChangePassword: true });
+    auth.user.set({ id: '0190a000-0000-7000-8000-000000000003', username: 'bob', isAdmin: false, mustChangePassword: true });
     navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(ChangePasswordPage);
     http = TestBed.inject(HttpTestingController);

@@ -34,7 +34,7 @@ describe('auth guards', () => {
     return RouterTestingHarness.create();
   }
 
-  const admin = { id: 1, username: 'admin', isAdmin: true, mustChangePassword: false };
+  const admin = { id: '0190a000-0000-7000-8000-000000000001', username: 'admin', isAdmin: true, mustChangePassword: false };
 
   it('signed out: /images redirects to /login with a returnUrl', async () => {
     const h = await harness(null);
@@ -54,8 +54,8 @@ describe('auth guards', () => {
     expect(TestBed.inject(Router).url).toBe('/images');
   });
 
-  const alice = { id: 2, username: 'alice', isAdmin: false, mustChangePassword: false };
-  const bob = { id: 3, username: 'bob', isAdmin: false, mustChangePassword: true };
+  const alice = { id: '0190a000-0000-7000-8000-000000000002', username: 'alice', isAdmin: false, mustChangePassword: false };
+  const bob = { id: '0190a000-0000-7000-8000-000000000003', username: 'bob', isAdmin: false, mustChangePassword: true };
 
   it('adminGuard: the admin reaches /users (story 004 AC 1)', async () => {
     const h = await harness(admin);

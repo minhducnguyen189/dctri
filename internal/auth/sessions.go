@@ -25,7 +25,7 @@ const tokenBytes = 32
 
 // Session is a stored login. The raw token only exists in the cookie.
 type Session struct {
-	UserID    int64
+	UserID    string
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }
@@ -38,7 +38,7 @@ type SessionStore struct {
 
 // Create starts a session for userID. It returns the token for the cookie;
 // only its SHA-256 hash is stored.
-func (s *SessionStore) Create(ctx context.Context, userID int64) (string, Session, error) {
+func (s *SessionStore) Create(ctx context.Context, userID string) (string, Session, error) {
 	raw := make([]byte, tokenBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return "", Session{}, fmt.Errorf("create session: %w", err)

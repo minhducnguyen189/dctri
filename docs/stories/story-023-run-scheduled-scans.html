@@ -25,7 +25,7 @@
 <p>As an administrator, I want enabled schedules to enqueue scans at their time, so that scans happen while I'm not watching.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given an enabled schedule's time arrives, then one scan per image in its scope is enqueued with trigger = <code>schedule:&lt;name&gt;</code>.</li>
+  <li>☐ Given an enabled schedule's time arrives, then one scan per image in its scope is enqueued with trigger = <code>schedule</code> and a reference to the schedule (shown as "schedule: &lt;name&gt;"), and no user (deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule")).</li>
   <li>☐ Given the scope is "all tagged images", then the image list is resolved at run time (new images are included, removed ones skipped).</li>
   <li>☐ Given the app was down at the scheduled time, when it starts, then missed runs are <strong>not</strong> replayed; the next future run is used.</li>
   <li>☐ Given a previous run's jobs are still queued, when the schedule fires again, then duplicate jobs for the same image are not created (story-010 dedup).</li>

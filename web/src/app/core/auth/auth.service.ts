@@ -91,7 +91,12 @@ export class AuthService {
 }
 
 function isUser(u: unknown): u is User {
-  return typeof u === 'object' && u !== null && typeof (u as User).username === 'string';
+  return (
+    typeof u === 'object' &&
+    u !== null &&
+    typeof (u as User).id === 'string' &&
+    typeof (u as User).username === 'string'
+  );
 }
 
 function toLoginResult(err: unknown): LoginResult {

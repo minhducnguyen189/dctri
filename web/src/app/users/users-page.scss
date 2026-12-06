@@ -88,6 +88,17 @@ app-status-chip {
   font-variant-numeric: tabular-nums;
 }
 
+.act {
+  width: 1%;
+  text-align: right;
+}
+
+.selfhint {
+  margin-right: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .skel {
   display: inline-block;
   height: 12px;

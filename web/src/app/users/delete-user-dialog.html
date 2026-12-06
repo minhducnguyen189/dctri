@@ -1,0 +1,52 @@
+@let s = state();
+<h2 id="delete-user-title">Delete user “{{ user.username }}”?</h2>
+<p>
+  {{ user.username }} will be signed out everywhere immediately. Their past scans and actions stay
+  in history.
+</p>
+
+@if (s.kind === 'error') {
+  <app-banner tone="err" role="alert">
+    @switch (s.reason) {
+      @case ('unreachable') {
+        <strong>Couldn’t reach the server.</strong>
+        Check that the dctri container is running with <code>docker compose ps</code>, then try
+        again.
+      }
+      @case ('self') {
+        <strong>You can’t delete your own account.</strong>
+      }
+      @default {
+        <strong>Something went wrong on the server.</strong>
+        Check the logs with <code>docker compose logs dctri</code>, then try again.
+      }
+    }
+  </app-banner>
+}
+
+<div class="actions" [attr.aria-busy]="s.kind === 'deleting' ? 'true' : null">
+  <button
+    matButton
+    type="button"
+    class="stitched cancel"
+    [attr.aria-disabled]="s.kind === 'deleting' ? 'true' : null"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button
+    matButton
+    type="button"
+    class="stitched danger confirm"
+    [class.busy]="s.kind === 'deleting'"
+    [attr.aria-disabled]="s.kind === 'deleting' ? 'true' : null"
+    (click)="confirm()"
+  >
+    @if (s.kind === 'deleting') {
+      <span class="spin" aria-hidden="true"></span>
+      Deleting…
+    } @else {
+      Delete user
+    }
+  </button>
+</div>

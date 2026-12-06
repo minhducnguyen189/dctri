@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="5">
+<meta name="doc:story" content="005">
+<meta name="doc:status" content="implemented">
+<title>Design: Admin deletes a user (issue #5)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names mirror web/src/styles/_tokens.scss; component styles mirror the existing Angular components (copied from the issue-3 design). */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  /* CenteredCardLayout (existing) */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:600px;padding:20px}
+  #mockups .card{width:100%;max-width:440px;padding:26px 28px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .link{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+  /* FormField (existing) */
+  #mockups form{margin-top:16px}
+  #mockups .field{margin-bottom:14px}
+  #mockups .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .control{display:flex;align-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink)}
+  #mockups .control .val{flex:1;padding:0 12px;font-size:14px}
+  #mockups .control.focus{outline:3px solid var(--ink);outline-offset:2px}
+  #mockups .control.err{border:2px solid var(--red)}
+  #mockups .control.off{opacity:.6}
+  #mockups .reveal{align-self:stretch;display:flex;align-items:center;min-width:56px;justify-content:center;padding:0 12px;border-left:1.5px dashed var(--line);font-size:12.5px;font-weight:800;color:var(--muted)}
+  #mockups .errtext{display:flex;gap:5px;align-items:center;color:var(--red-t);font-size:12.5px;font-weight:800;margin-top:4px}
+  #mockups .errtext svg{flex:none}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;margin:0;padding:0 14px;background:var(--card);color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.text.busy{opacity:.7}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn.text .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+  /* new:AppShell */
+  #mockups .app{display:flex;min-height:600px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:700}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .content{padding:22px 26px;flex:1}
+  #mockups .content .banner{max-width:640px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+  /* Banner: new ok tone (existing tokens --ok-bg / --ok-st) */
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)}
+  /* StatusChip (existing) */
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px;margin-left:8px;vertical-align:middle}
+  #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  /* new:UsersPage */
+  #mockups .head{display:flex;justify-content:space-between;align-items:center;max-width:760px;margin-bottom:6px}
+  #mockups .head h3{margin:0}
+  #mockups .btn.pri{width:auto;display:inline-flex;margin:0;padding:0 18px}
+  #mockups .tablewrap{max-width:760px;overflow-x:auto;margin-top:14px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;padding:10px 18px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:14px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:0 8px;height:48px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px;height:38px}
+  #mockups td.date{font-variant-numeric:tabular-nums;color:var(--muted)}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.45}
+  #mockups .content .banner .btn.text{margin-top:10px}
+  /* MatDialog with fabric overrides (new override in _material.scss) */
+  #mockups .scrim{position:relative;min-height:600px;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:100%;max-width:460px;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog form{margin-top:14px}
+  #mockups .hint{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+  #mockups .actions .btn{width:auto;margin:0;padding:0 18px}
+  /* Story 005 additions. All existing tokens; .danger mirrors the new .mat-mdc-button.danger override in _material.scss */
+  #mockups .btn.danger{background:var(--card);color:var(--red-t);outline:2px dashed var(--red);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.sm{width:auto;display:inline-flex;margin:0;min-height:36px;padding:0 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.off{opacity:.45;box-shadow:none;outline-color:var(--line);color:var(--muted)}
+  #mockups .btn.danger.busy{opacity:.75}
+  #mockups .btn.danger .spin{border-color:rgba(194,59,47,.35);border-top-color:var(--red-t)}
+  #mockups td.act{text-align:right;width:1%}
+  #mockups .selfhint{font-size:12px;color:var(--muted);margin-right:8px}
+  #mockups .dialog h3{margin-bottom:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Admin deletes a user (issue #5)</h1>
+<p>Story: <a href="../stories/story-005-delete-user.html">story-005-delete-user</a> · Epic: <a href="../epics/epic-001-set-up-platform-and-auth.html">epic-001-set-up-platform-and-auth</a></p>
+
+<h2>Summary</h2>
+<p>The admin-only <code>DELETE /api/users/{id}</code> hard-deletes a non-admin account. The existing <code>ON DELETE CASCADE</code> on <code>sessions.user_id</code> removes all their sessions in the same statement, so their next request gets 401. The Users page gains a Delete column and a <strong>Delete user</strong> confirm dialog. The admin's own row has Delete disabled, and the API answers 409 if asked anyway. History tables that arrive in later stories keep a deleted user's rows through <code>ON DELETE SET NULL</code> and show them as "(deleted user)". This story fixes that rule and ships the display helper.</p>
+
+<blockquote>
+<p><strong>Decisions from planning:</strong></p>
+<ul>
+<li>Hard delete, not soft delete. A recreated username starts with no history, because the delete nulls every history reference in the same statement.</li>
+<li>Simple confirm, as in the story sketch. No typing the username.</li>
+<li>AC 3 can't be tested yet, because no scan or upgrade table exists. This story records the rule and adds the helper. AC 3 stays ☐ on #5 until story 010/011 builds the first history table and tests it. The story's scan-queue sketch moves to stories 010/011 as their build target.</li>
+</ul>
+<p><strong>Docs to re-sync</strong> (grill-me-html, "Keeping docs and issues in sync"):</p>
+<ul>
+<li>Add a criterion to stories 010, 011 and 021 and their issues: "history rows follow the deleted-user rule in design #5".</li>
+<li>Add a note on #5 that AC 3 is verified there.</li>
+</ul>
+<p>This design doesn't edit the story docs.</p>
+</blockquote>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given I am the admin, when I delete a user and confirm, then the user is removed and all their active sessions are invalidated immediately.</td><td>Delete on a row opens <code>DeleteUserDialog</code> (<a href="#mockup-delete-user-confirm">confirm</a>). <strong>Delete user</strong> calls <code>DELETE /api/users/{id}</code>, which runs <code>UserStore.Delete</code>: <code>DELETE FROM users WHERE id = ? AND is_admin = 0 RETURNING username</code>. <code>foreign_keys(1)</code> is already on, and <code>sessions.user_id</code> is <code>ON DELETE CASCADE</code>, so every session of that user is gone when the statement commits. The deleted user's next request fails <code>SessionStore.Lookup</code>, and <code>requireSession</code> answers 401 and clears the cookie. Their browser goes through the interceptor to <code>/login?reason=expired</code>. The server answers 204, and the page reloads the list with the ok banner (<a href="#mockup-users-deleted">deleted</a>).</td></tr>
+    <tr><td>AC 2: Given I am the admin, when I try to delete my own account, then the delete action is disabled and the API returns 409.</td><td>UI: on the row where <code>u.id === auth.user().id</code>, the Delete button has <code>disabled</code> and a hint, "You can’t delete your own account" (<a href="#mockup-users-list">list</a>). API: the handler compares the path id with <code>auth.UserFrom(ctx).ID</code> before touching the database and answers <code>409 {"error":"cannot_delete_self"}</code>. Only the admin can reach the route, so "self" is always the admin. The store's <code>is_admin = 0</code> condition is a second guard: the admin row can't be deleted even if the handler check were bypassed.</td></tr>
+    <tr><td>AC 3: Given the deleted user had triggered scans or upgrades, when I view history, then those records remain and show the username as "(deleted user)".</td><td><strong>Rule for every history table</strong> (stories 010, 011, 021, 023): <code>triggered_by_user_id TEXT REFERENCES users (id) ON DELETE SET NULL</code> plus <code>trigger TEXT NOT NULL CHECK (trigger IN ('user','schedule','upgrade'))</code> (see Data). Deleting a user nulls the reference, and the row stays. The API sends <code>"triggeredBy": null</code> when <code>trigger</code> is <code>user</code> or <code>upgrade</code> and the id is NULL. The client renders it with the new <code>displayUsername(name)</code>, which returns <code>"(deleted user)"</code> for <code>null</code>/<code>undefined</code>, matching Go's <code>auth.DeletedUserLabel</code>. <strong>In this story:</strong> the helpers and their unit tests, and this rule. <strong>Verified in story 010/011</strong> by a test that deletes a user and reads their scan back. Stays ☐ on #5 until then.</td></tr>
+    <tr><td>AC 4: Given I am a non-admin user, when I call <code>DELETE /api/users/{id}</code>, then the API returns 403.</td><td>The route is registered as <code>requireAdmin(http.HandlerFunc(users.delete))</code>, like the other user routes. A non-admin gets <code>403 {"error":"forbidden"}</code>, and a signed-out caller gets 401 first. Non-admins can't reach <code>/users</code> in the UI (story 004's <code>adminGuard</code>). <code>sameOrigin</code> already covers <code>DELETE</code>, so a cross-site request gets <code>403 cross_origin</code>.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li>No new routes. Everything happens on <code>/users</code>, which is lazy-loaded already.</li>
+  <li>Users table:
+    <ul>
+      <li>A third column with header text "Actions" (visually hidden), right-aligned.</li>
+      <li>Each row has <code>&lt;button matButton class="stitched danger sm" [attr.aria-label]="'Delete user ' + u.username"&gt;Delete&lt;/button&gt;</code>.</li>
+      <li>The signed-in admin's own row gets <code>[disabled]="true"</code> plus a visible muted hint, "You can’t delete your own account", next to the button. The hint is also linked with <code>aria-describedby</code>, because a disabled button can't be focused or show a tooltip.</li>
+      <li>The skeleton rows in the loading state get a third cell, so the layout doesn't jump.</li>
+    </ul>
+  </li>
+  <li><code>UsersPage</code> notice:
+    <ul>
+      <li>The story-004 <code>created</code> signal becomes <code>notice = signal&lt;Notice | null&gt;</code>, with <code>{kind: 'created' | 'deleted' | 'gone'; username}</code>.</li>
+      <li><code>created</code> shows the existing ok copy.</li>
+      <li><code>deleted</code> shows ok: "<strong>User bob deleted.</strong> They’ve been signed out everywhere."</li>
+      <li><code>gone</code> shows info: "<strong>User bob was already deleted.</strong>" This is the 404 case, for example when the user was deleted from another tab.</li>
+      <li>The notice clears on the next Create or Delete click and on navigation, the same as today. It survives a failed reload, as in story 004.</li>
+      <li>After the dialog closes with <code>deleted</code> or <code>gone</code>, focus moves to the page heading (<code>#heading</code>), because the row that opened it no longer exists. <code>restoreFocus</code> is <code>false</code> for this dialog.</li>
+    </ul>
+  </li>
+  <li><code>DeleteUserDialog</code> states:
+    <ul>
+      <li>confirm (<a href="#mockup-delete-user-confirm">mockup</a>)</li>
+      <li>deleting: "Deleting…" with a spinner, <code>aria-disabled</code>, Cancel disabled, <code>disableClose</code> (<a href="#mockup-delete-user-deleting">mockup</a>)</li>
+      <li>error, with the app-wide unreachable and 5xx wordings in an err banner inside the dialog, and both buttons enabled again so the admin can retry (<a href="#mockup-delete-user-error">mockup</a>)</li>
+      <li>self, which only happens if the UI were bypassed: the err banner says "You can’t delete your own account."</li>
+    </ul>
+    It's opened with <code>MatDialog.open(DeleteUserDialog, {data: {user}, autoFocus: 'first-tabbable', restoreFocus: false, ariaLabelledBy: 'delete-user-title', role: 'alertdialog', width: '460px', maxWidth: 'calc(100vw - 32px)'})</code>. Cancel comes first in the DOM, so focus starts on the safe choice. It closes with <code>'deleted' | 'gone' | undefined</code>. A 403 (the admin flag was lost mid-session) gets the 5xx wording, the same as story 004. A 401 goes through the interceptor.</li>
+  <li>Copy, from the story sketch:
+    <ul>
+      <li>Title: "Delete user “bob”?"</li>
+      <li>Body: "bob will be signed out everywhere immediately. Their past scans and actions stay in history."</li>
+      <li>Buttons: "Cancel" and "Delete user"</li>
+    </ul>
+  </li>
+  <li>Reused components: <code>AppShell</code>, <code>Banner</code> (ok, info, err), <code>StatusChip</code>, <code>MatDialog</code> with the story-004 surface override, and <code>matButton</code> with <code>.stitched</code>.</li>
+  <li>New:
+    <ul>
+      <li><code>new:DeleteUserDialog</code></li>
+      <li>A <code>.mat-mdc-button.danger</code> modifier in <code>_material.scss</code>: <code>--mat-button-text-label-text-color: var(--red-t)</code> and <code>outline: 2px dashed var(--red)</code>, layered on <code>.stitched</code>.</li>
+      <li>A <code>.sm</code> size modifier (36px high, 12.5px text) for row actions.</li>
+      <li><code>shared/display-username.ts</code></li>
+    </ul>
+  </li>
+  <li>New theme tokens: none. <code>--red</code> and <code>--red-t</code> already exist, and the dark scheme lightens <code>--red-t</code> to <code>#F08A7E</code> for contrast on the dark card.</li>
+  <li>ui-ux-pro-max: not used. It's one column and one confirm dialog on an existing screen, built in the existing style. The checks that matter were applied by hand:
+    <ul>
+      <li>Destructive actions are visually distinct (red text and red outline, not just colour: the label says "Delete").</li>
+      <li>Focus starts on Cancel.</li>
+      <li>The disabled control has a visible reason.</li>
+      <li>Contrast passes in both schemes: <code>--red-t</code> on <code>--card</code> is about 5.6:1 light and 5.9:1 dark.</li>
+    </ul>
+    The row button is 36px high: this is a desktop admin table, and the button sits in a 48px row.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body, in light and dark through <code>prefers-color-scheme</code>. Each mockup is the build target for its screen and state.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Users</td><td>list (Delete column, own row disabled)</td><td><a href="#mockup-users-list">mockup-users-list</a></td><td>AppShell, StatusChip, MatButton (stitched danger sm), UsersPage</td></tr>
+    <tr><td>Users</td><td>deleted</td><td><a href="#mockup-users-deleted">mockup-users-deleted</a></td><td>Banner (ok)</td></tr>
+    <tr><td>Delete user dialog</td><td>confirm</td><td><a href="#mockup-delete-user-confirm">mockup-delete-user-confirm</a></td><td>MatDialog, MatButton (stitched, stitched danger), new:DeleteUserDialog</td></tr>
+    <tr><td>Delete user dialog</td><td>deleting</td><td><a href="#mockup-delete-user-deleting">mockup-delete-user-deleting</a></td><td>MatButton (danger, busy)</td></tr>
+    <tr><td>Delete user dialog</td><td>error</td><td><a href="#mockup-delete-user-error">mockup-delete-user-error</a></td><td>Banner (err)</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story sketches:</p>
+<ul>
+  <li>The story's "Users — self-delete-disabled" becomes <a href="#mockup-users-list">users-list</a>. It's drawn in the built story-004 page, keeps only the built nav items, and adds the visible "You can’t delete your own account" hint.</li>
+  <li>The story's "Scan queue — deleted-user" is <strong>moved</strong> to stories 010/011, which build that screen. It's not drawn here.</li>
+  <li>Added the deleting and error states for the dialog, and the deleted banner.</li>
+  <li>The page subtitle changes from "Only you can add users." to "Only you can add or delete users."</li>
+  <li>Kept from the sketches: "Delete", "Delete user “bob”?", the dialog body copy, "Cancel", "Delete user", and the red-outline danger style.</li>
+</ul>
+
+<h2>Architecture</h2>
+<h3>Go backend</h3>
+<pre><code>internal/auth/users.go        + Delete(ctx, id) (string, error)  // username; ErrNoUser when none or admin
+internal/auth/display.go      + const DeletedUserLabel = "(deleted user)"   (new; used by later history APIs/logs)
+internal/auth/ids.go          + newID() (uuid.NewV7) and ValidID()       (new; every table's id is a UUIDv7)
+internal/db/migrations/0005_uuid_user_ids.sql  users.id and sessions.user_id become UUIDv7 TEXT (new)
+internal/httpapi/setup.go     UserStore interface + Delete
+internal/httpapi/users.go     + usersHandler.delete
+internal/httpapi/server.go    protected.Handle("DELETE /api/users/{id}", requireAdmin(http.HandlerFunc(users.delete)))</code></pre>
+<ul>
+  <li><code>UserStore.Delete</code>:
+<pre><code>// Delete removes a non-admin account and, through ON DELETE CASCADE, all its
+// sessions. It returns the deleted username. The admin row never matches, so
+// deleting it (or an unknown id) returns ErrNoUser.
+func (s *UserStore) Delete(ctx context.Context, id string) (string, error) {
+    var name string
+    err := s.DB.QueryRowContext(ctx,
+        `DELETE FROM users WHERE id = ? AND is_admin = 0 RETURNING username`, id).Scan(&amp;name)
+    if errors.Is(err, sql.ErrNoRows) { return "", ErrNoUser }
+    if err != nil { return "", fmt.Errorf("delete user: %w", err) }
+    return name, nil
+}</code></pre>
+    modernc.org/sqlite bundles SQLite ≥ 3.35, which supports <code>RETURNING</code>. One statement, so a user can't be half-deleted.</li>
+  <li><code>usersHandler.delete</code>:
+    <ol>
+      <li>If <code>auth.ValidID(r.PathValue("id"))</code> is false (not a canonical UUID), answer 404 <code>{"error":"not_found"}</code>.</li>
+      <li>If <code>id == admin.ID</code>, answer 409 <code>{"error":"cannot_delete_self"}</code>.</li>
+      <li>Call <code>Users.Delete</code>. <code>ErrNoUser</code> → 404 <code>{"error":"not_found"}</code>. Other errors → 500 <code>internal</code>.</li>
+      <li>On success, log <code>"user deleted" username=… by=&lt;admin&gt;</code> and answer <code>204</code> with no body.</li>
+    </ol>
+    There's no request body, so there's no <code>decodeJSON</code>.</li>
+  <li>Login-failure and lockout rows are keyed by username and are left as they are. They expire on their own within the 15-minute window.</li>
+</ul>
+<h3>Angular frontend</h3>
+<pre><code>web/src/app/core/users/users.model.ts        + DeleteUserResult
+web/src/app/core/users/users.service.ts      + delete(id)
+web/src/app/users/delete-user-dialog.{ts,html,scss}   (new)
+web/src/app/users/users-page.{ts,html,scss}  Delete column, notice signal, openDelete()
+web/src/app/shared/display-username.ts       (new) displayUsername + DELETED_USER_LABEL
+web/src/styles/_material.scss                .mat-mdc-button.danger, .mat-mdc-button.sm</code></pre>
+<pre><code>// core/users/users.model.ts
+export type DeleteUserResult =
+  | { kind: 'ok' }            // 204
+  | { kind: 'not-found' }     // 404 not_found
+  | { kind: 'self' }          // 409 cannot_delete_self
+  | { kind: 'server-error' }  // 5xx, 403, other
+  | { kind: 'unreachable' };  // network error or non-JSON error body
+
+// users-page.ts
+export type Notice = { kind: 'created' | 'deleted' | 'gone'; username: string };
+readonly notice = signal&lt;Notice | null&gt;(null);
+readonly me = inject(AuthService).user;   // row.id === me()?.id → Delete disabled
+
+// delete-user-dialog.ts
+export interface DeleteUserDialogData { user: UserRow }
+export type DeleteUserDialogResult = 'deleted' | 'gone' | undefined;
+type DialogState =
+  | { kind: 'confirm' }
+  | { kind: 'deleting' }
+  | { kind: 'error'; reason: 'unreachable' | 'server' | 'self' };
+
+// shared/display-username.ts
+export const DELETED_USER_LABEL = '(deleted user)';
+export function displayUsername(name: string | null | undefined): string {
+  return name ?? DELETED_USER_LABEL;
+}</code></pre>
+<ul>
+  <li>The service never throws, the same as <code>list()</code> and <code>create()</code>.</li>
+  <li><code>UsersPage.openDelete(u)</code>:
+    <ol>
+      <li>Clear <code>notice</code> and open the dialog.</li>
+      <li>On <code>'deleted'</code> or <code>'gone'</code>, set <code>notice</code>, call <code>load()</code>, and focus the heading.</li>
+      <li>On <code>undefined</code> (Cancel), do nothing. Focus goes back to the trigger because <code>MatDialog</code>'s focus trap is released, and the component calls <code>trigger.focus()</code> itself since <code>restoreFocus</code> is <code>false</code>.</li>
+    </ol>
+  </li>
+  <li><code>displayUsername</code> isn't wired into any screen yet. The first history screen (story 011) uses it. It's a plain function rather than a pipe, so templates and services can both call it. Story 011 can wrap it in a pipe if templates need one.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>All ids are UUIDv7 strings</strong> (decided during implementation). Migration <code>0005_uuid_user_ids.sql</code> rebuilds <code>users</code> with <code>id TEXT PRIMARY KEY CHECK (length(id) = 36)</code> and <code>sessions</code> with <code>user_id TEXT … ON DELETE CASCADE</code>:
+    <ul>
+      <li>Existing rows get a v7 UUID built in SQL from their <code>created_at</code>, so ids still sort by creation.</li>
+      <li>Sessions are re-pointed through a temporary old-to-new id map.</li>
+      <li>The old <code>sessions</code> table is dropped before the old <code>users</code> table, so the cascade never fires.</li>
+      <li>Renaming <code>users_new</code> rewrites the sessions foreign key to <code>users</code>.</li>
+      <li>The indexes (<code>users_one_admin</code>, <code>sessions_user_id</code>, <code>sessions_expires_at</code>) are recreated.</li>
+    </ul>
+    New ids come from <code>github.com/google/uuid</code> <code>NewV7</code>. That module was already in <code>go.sum</code> through modernc/sqlite and is now a direct dependency. <strong>Every future table follows this:</strong> <code>id TEXT PRIMARY KEY</code> holding a UUIDv7, and TEXT foreign keys. Natural keys (<code>app_meta.key</code>, <code>login_lockouts.username_key</code>, <code>sessions.token_hash</code>) and <code>schema_migrations.version</code> stay as they are. The API and the Angular models carry ids as strings.</li>
+  <li>The rest of the schema already does what this story needs: <code>sessions.user_id … ON DELETE CASCADE</code>, <code>foreign_keys(1)</code> on every connection (tested by <code>TestOpen_SetsWALAndForeignKeys</code>), and <code>users_one_admin</code>.</li>
+  <li><code>DELETE /api/users/{id}</code>, admin only, same-origin:
+    <ul>
+      <li><code>204</code> — deleted, along with every session of that user.</li>
+      <li><code>404 {"error":"not_found"}</code> — unknown id, or a path id that isn't a canonical UUID.</li>
+      <li><code>409 {"error":"cannot_delete_self"}</code> — the caller's own id.</li>
+      <li><code>403 {"error":"forbidden"}</code> — not the admin. <code>403 {"error":"cross_origin"}</code> — a cross-site request.</li>
+      <li><code>401 {"error":"unauthenticated"}</code> — no session.</li>
+    </ul>
+  </li>
+  <li><strong>Deleted-user rule for future history tables</strong>, which every story that adds one must follow:
+<pre><code>trigger              TEXT    NOT NULL CHECK (trigger IN ('user', 'schedule', 'upgrade')),
+triggered_by_user_id TEXT    REFERENCES users (id) ON DELETE SET NULL,     -- set for 'user' and 'upgrade'; NULL for 'schedule'
+schedule_id          TEXT    REFERENCES schedules (id) ON DELETE SET NULL, -- set for 'schedule' only (story 022/023)
+-- JSON: "trigger": "user" | "schedule" | "upgrade", "triggeredBy": "&lt;username&gt;" | null, "schedule": "&lt;name&gt;" | null
+-- trigger IN ('user','upgrade') AND triggered_by_user_id IS NULL  →  the user was deleted → displayUsername(null) = "(deleted user)"
+-- trigger = 'schedule'  →  the UI shows "schedule: &lt;name&gt;", never "(deleted user)"</code></pre>
+    <p>Who adopts it: scan jobs (story 010), the scan queue screen (story 011, which owns the end-to-end check for AC 3), upgrade records and upgrade-triggered scans (story 021), and scheduled scans (story 023). Widened from <code>'user' | 'schedule'</code> during the doc re-sync, because story 021 already used an <code>upgrade</code> trigger and story 023 used <code>schedule:&lt;name&gt;</code>.</p>
+    The SET NULL runs inside the delete, and a recreated "bob" gets a new UUID, so he never inherits the old bob's history.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>The deleted user is mid-request</strong>: a request that already passed <code>requireSession</code> finishes. Everything after it gets 401. "Immediately" means from their next request. Requests are short (no long-running user-scoped work exists yet), so that's fine.</li>
+  <li><strong>The deleted user has the app open</strong>: their next API call gets 401. The interceptor signs them out locally and shows the login page with the existing "session expired" notice. It doesn't say the account was deleted, so the page doesn't confirm which usernames exist.</li>
+  <li><strong>The deleted user tries to sign in</strong>: <code>ByUsername</code> returns <code>ErrNoUser</code>, so they get the normal "Incorrect username or password" and the attempt counts towards the lockout as for any unknown name.</li>
+  <li><strong>Two tabs delete the same user</strong>: the first gets 204. The second gets 404, and its dialog closes as <code>gone</code> with the info banner "User bob was already deleted." The list reloads either way.</li>
+  <li><strong>A username is recreated after deletion</strong>: allowed, because the unique index is free again. It gets a new UUID, so it has no sessions and no history. A login lockout keyed on the name may still be running for up to 15 minutes. This is accepted, and the new account isn't in use yet anyway.</li>
+  <li><strong>Stale dialog after a delete and recreate</strong>: tab A opens "Delete bob". Tab B deletes bob and recreates him. Tab A's confirm targets the old bob's UUID, gets 404, and closes as <code>gone</code>. The new bob is untouched, because UUIDs never repeat.</li>
+  <li><strong>The admin's own row</strong>: Delete is disabled with a visible reason. A crafted request gets 409. Deleting the admin's id any other way is impossible, because the store requires <code>is_admin = 0</code>.</li>
+  <li><strong>Network down or 5xx while deleting</strong>: the dialog stays open with the err banner, using the same wordings as everywhere else:
+    <ul>
+      <li>"Couldn’t reach the server. Check that the dctri container is running with <code>docker compose ps</code>, then try again."</li>
+      <li>"Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again."</li>
+    </ul>
+    Both buttons are enabled again. A network error after the server committed the delete leaves the user deleted. Retrying gets 404 and closes as <code>gone</code>, which is the truth.</li>
+  <li><strong>The list reload after a delete fails</strong>: the deleted notice stays above the load-error banner, the same pattern as story 004's created case.</li>
+  <li><strong>The session expires while the dialog is open</strong>: the 401 goes through the interceptor to <code>/login?reason=expired</code>. <code>closeOnNavigation</code> closes the dialog.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li>Go, <code>internal/auth</code>:
+    <ul>
+      <li><code>TestUserStore_Delete_RemovesUserAndSessions</code>: create bob, create 2 sessions, delete. <code>ByUsername</code> → <code>ErrNoUser</code>, and both tokens → <code>Lookup</code> <code>ErrNoSession</code>.</li>
+      <li><code>TestUserStore_Delete_AdminNeverDeleted</code>: deleting the admin's id → <code>ErrNoUser</code>, and the admin still exists.</li>
+      <li><code>TestUserStore_Delete_UnknownID</code></li>
+      <li><code>TestUserStore_Delete_UsernameReusableWithNewID</code>: delete bob (with a session), then <code>Create("Bob")</code> succeeds with a different id and no sessions.</li>
+      <li><code>TestNewID_IsUUIDv7AndUnique</code>, <code>TestValidID</code>.</li>
+      <li><code>internal/db</code> <code>TestMigrate_0005_ConvertsUserIDsToUUIDv7</code>: a story-004 database (integer ids, sessions) migrates. Ids are UUIDv7 whose timestamp equals <code>created_at</code>, columns carry over, sessions follow their user, the foreign key still cascades, the one-admin and NOCASE constraints still hold, and <code>foreign_key_check</code> is clean.</li>
+      <li><code>TestUserStore_Delete_SetNullRule</code>: in the test only, create a throwaway <code>history_probe</code> table using the deleted-user rule's columns, insert a row for bob, delete bob. The row stays with <code>triggered_by_user_id IS NULL</code>. This proves the rule works with this schema and pragma before story 010 relies on it.</li>
+    </ul>
+  </li>
+  <li>Go, <code>internal/httpapi</code>:
+    <ul>
+      <li><code>TestUsersDelete_NoContent</code>: then bob's cookie on <code>GET /api/session</code> → 401, and the user is gone from <code>GET /api/users</code>.</li>
+      <li><code>TestUsersDelete_Self409</code>: the admin is unchanged.</li>
+      <li><code>TestUsersDelete_NotFound404</code>: a well-formed unknown UUID, <code>abc</code>, an old integer id, and a UUID without dashes.</li>
+      <li><code>TestUsersDelete_NonAdmin403</code></li>
+      <li><code>TestUsersDelete_SignedOut401</code></li>
+      <li><code>TestUsersDelete_CrossOrigin403</code></li>
+      <li><code>TestUsersDelete_StoreError500</code>: uses a fake store.</li>
+    </ul>
+  </li>
+  <li>Angular:
+    <ul>
+      <li><code>users.service.spec</code>: <code>delete()</code> maps 204 → ok, 404 → not-found, 409 → self, 403/500 → server-error, and status 0 → unreachable.</li>
+      <li><code>delete-user-dialog.spec</code>:
+        <ul>
+          <li>Shows the username in the title and body.</li>
+          <li>Focus starts on Cancel, and Cancel closes with <code>undefined</code>.</li>
+          <li>While deleting: busy label, Cancel disabled, <code>disableClose</code>.</li>
+          <li>ok → closes with <code>'deleted'</code>, and not-found → <code>'gone'</code>.</li>
+          <li>Unreachable, server-error and self show the matching banner, and the buttons are enabled again.</li>
+        </ul>
+      </li>
+      <li><code>users-page.spec</code>:
+        <ul>
+          <li>A Delete button is on every row, and it's disabled with the hint on the signed-in admin's row.</li>
+          <li><code>aria-label</code> includes the username.</li>
+          <li>Closing with <code>'deleted'</code> reloads the list and shows the deleted banner. <code>'gone'</code> shows the info banner. <code>undefined</code> changes nothing.</li>
+          <li>The notice survives a failed reload.</li>
+          <li>The existing created tests still pass with <code>notice</code>.</li>
+        </ul>
+      </li>
+      <li><code>display-username.spec</code>: <code>'bob'</code> → <code>'bob'</code>, and <code>null</code>/<code>undefined</code> → <code>'(deleted user)'</code>.</li>
+    </ul>
+  </li>
+  <li>Manual, against <code>docker compose up</code>:
+    <ol>
+      <li>Sign in as bob in a second browser.</li>
+      <li>As admin, delete bob. Check the banner appears and bob's row is gone.</li>
+      <li>In bob's browser, click anything. Check it lands on the login page with the expired notice, and that bob can't sign in.</li>
+      <li>Check the admin's own Delete is disabled with the hint. Check that <code>curl -X DELETE</code> on the admin's id with the admin's cookie returns 409.</li>
+      <li>As a non-admin, check that <code>curl -X DELETE /api/users/1</code> returns 403.</li>
+      <li>Check the dialog and table in dark mode and at 200% zoom.</li>
+    </ol>
+  </li>
+</ul>
+
+<h2>Implementation notes</h2>
+<p>Changes from this design made while building it:</p>
+<ul>
+  <li>SQLite reuses the deleted rowid when the newest account is deleted and a user is created again. That was first accepted as a known race. Then, at the user's request, every id became a UUIDv7 (migration 0005, see Data), which removes the reuse entirely.
+  <li>The deleted-user rule was widened during the doc re-sync to <code>trigger IN ('user','schedule','upgrade')</code> plus a <code>schedule_id</code> reference. Story 021 already used an <code>upgrade</code> trigger, and story 023 used <code>schedule:&lt;name&gt;</code>. Stories 010, 011, 021 and 023 now carry criteria that point at the rule.
+  <li>The Delete button gets its focus target from the click event (<code>$event.currentTarget</code>), not from Material's internal <code>_elementRef</code>, so focus can go back to it after Cancel.</li>
+  <li><code>scripts/smoke.sh</code>'s delete check reads user ids from <code>GET /api/users</code> with <code>grep</code>/<code>sed</code>, the same way it already reads <code>/api/health</code>. No <code>jq</code> dependency.</li>
+  <li>Compared with the mockups in the running app, in light and dark: list, confirm, deleted and error. The deleting state only lasts for the request, so the unit spec covers it. The ui-ux-pro-max ux queries ("destructive action confirmation dialog") agreed with the design. The Angular stack queries found no match in its database, so focus handling follows the existing dialog. Screenshots are in <code>docs/designs/ui/story-005/</code>.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Any scan, upgrade or schedule history table, and the scan-queue screen (stories 010, 011, 021, 023). They adopt the deleted-user rule.</li>
+  <li>Soft delete, restore, or an audit log of deletions beyond the server log line.</li>
+  <li>Disabling an account without deleting it, and bulk delete.</li>
+  <li>Clearing login-failure or lockout rows on delete.</li>
+  <li>Telling the deleted user that their account was removed.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves the project compiling and its tests green:</p>
+<ol>
+  <li>☑ <code>UserStore.Delete</code> with <code>RETURNING</code>, and <code>auth.DeletedUserLabel</code>. Store tests, including the cascade, the admin guard, reuse, and the SET NULL rule probe.</li>
+  <li>☑ <code>UserStore</code> interface + <code>Delete</code>, <code>usersHandler.delete</code>, route registration. Handler tests (204, 409, 404, 403, 401, cross-origin, 500).</li>
+  <li>☑ <code>DeleteUserResult</code>, <code>UsersService.delete</code>, <code>displayUsername</code>. Specs.</li>
+  <li>☑ <code>.mat-mdc-button.danger</code> and <code>.sm</code> in <code>_material.scss</code>. <code>DeleteUserDialog</code> (confirm, deleting, error), matching the mockups. Spec.</li>
+  <li>☑ <code>UsersPage</code>: the Delete column, the disabled own row with its hint, <code>notice</code> replacing <code>created</code>, <code>openDelete</code>, and focus handling. Specs.</li>
+  <li>☑ Polish:
+    <ul>
+      <li>Compare every state with the mockups in light and dark, and run the manual steps above.</li>
+      <li>Extend <code>scripts/smoke.sh</code>: delete user → 204, their session → 401, self → 409, non-admin → 403.</li>
+      <li>Update the README "Users" section with deleting.</li>
+    </ul>
+  </li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-users-list" data-screen="users" data-state="list" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Users — list (Delete column, own row disabled)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a></nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content"><div class="head"><h3>Users</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create user</span></div><p class="muted" style="max-width:760px">People who can sign in to dctri. Only you can add or delete users.</p><div class="tablewrap"><table data-component="UsersPage"><thead><tr><th scope="col">Username</th><th scope="col">Created</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>
+          <tr><td><strong>admin</strong><span class="chip" data-component="StatusChip:neutral">admin</span></td><td class="date"><time title="2026-12-06T09:12:03Z">2026-12-06</time></td><td class="act"><span class="selfhint" id="self-hint">You can’t delete your own account</span><span class="btn danger sm off" aria-disabled="true" aria-describedby="self-hint" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+          <tr><td><strong>alice</strong></td><td class="date"><time title="2026-12-07T09:12:03Z">2026-12-07</time></td><td class="act"><span class="btn danger sm" aria-label="Delete user alice" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+          <tr><td><strong>bob</strong><span class="chip warn" data-component="StatusChip:warn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>Must change password</span></td><td class="date"><time title="2026-12-08T09:12:03Z">2026-12-08</time></td><td class="act"><span class="btn danger sm" aria-label="Delete user bob" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+        </tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The hint sits only on the signed-in admin's row (<code>u.id === me()?.id</code>). Every other row gets an enabled Delete whose accessible name includes the username.</p>
+</figure>
+<figure class="mockup" id="mockup-users-deleted" data-screen="users" data-state="deleted" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Users — deleted (after the dialog closes)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a></nav>
+      <div class="main">
+        <div class="top"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:text">Log out</span></div>
+        <div class="content"><div class="head"><h3>Users</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create user</span></div><p class="muted" style="max-width:760px">People who can sign in to dctri. Only you can add or delete users.</p><div class="banner ok" role="status" data-component="Banner:ok"><strong>User bob deleted.</strong> They’ve been signed out everywhere.</div><div class="tablewrap"><table data-component="UsersPage"><thead><tr><th scope="col">Username</th><th scope="col">Created</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>
+          <tr><td><strong>admin</strong><span class="chip" data-component="StatusChip:neutral">admin</span></td><td class="date"><time title="2026-12-06T09:12:03Z">2026-12-06</time></td><td class="act"><span class="selfhint">You can’t delete your own account</span><span class="btn danger sm off" aria-disabled="true">Delete</span></td></tr>
+          <tr><td><strong>alice</strong></td><td class="date"><time title="2026-12-07T09:12:03Z">2026-12-07</time></td><td class="act"><span class="btn danger sm" aria-label="Delete user alice">Delete</span></td></tr>
+        </tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Focus moves to the “Users” heading. If bob had already been deleted elsewhere (404), the banner is info-toned instead: “<strong>User bob was already deleted.</strong>”</p>
+</figure>
+<figure class="mockup" id="mockup-delete-user-confirm" data-screen="delete-user" data-state="confirm" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Delete user dialog — confirm (focus on Cancel)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-user-title" data-component="MatDialog new:DeleteUserDialog">
+      <h3 id="delete-user-title">Delete user “bob”?</h3>
+      <p>bob will be signed out everywhere immediately. Their past scans and actions stay in history.</p>
+      <div class="actions"><span class="btn text" style="outline:3px solid var(--ink);outline-offset:2px" data-component="MatButton:stitched">Cancel</span><span class="btn danger" data-component="MatButton:stitched.danger">Delete user</span></div>
+    </div></div>
+  </div>
+  <p class="note">Opened from a row's Delete over the dimmed Users page. Esc and Cancel close it without changes.</p>
+</figure>
+<figure class="mockup" id="mockup-delete-user-deleting" data-screen="delete-user" data-state="deleting" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Delete user dialog — deleting</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-user-title" aria-busy="true" data-component="MatDialog new:DeleteUserDialog">
+      <h3 id="delete-user-title">Delete user “bob”?</h3>
+      <p>bob will be signed out everywhere immediately. Their past scans and actions stay in history.</p>
+      <div class="actions"><span class="btn text off" aria-disabled="true" data-component="MatButton:stitched">Cancel</span><span class="btn danger busy" aria-disabled="true" data-component="MatButton:stitched.danger"><span class="spin" aria-hidden="true"></span>Deleting…</span></div>
+    </div></div>
+  </div>
+  <p class="note"><code>disableClose</code> is on, so Esc and backdrop clicks do nothing until the request ends.</p>
+</figure>
+<figure class="mockup" id="mockup-delete-user-error" data-screen="delete-user" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Delete user dialog — error (unreachable)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-user-title" data-component="MatDialog new:DeleteUserDialog">
+      <h3 id="delete-user-title">Delete user “bob”?</h3>
+      <p>bob will be signed out everywhere immediately. Their past scans and actions stay in history.</p>
+      <div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t reach the server.</strong> Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div>
+      <div class="actions"><span class="btn text" data-component="MatButton:stitched">Cancel</span><span class="btn danger" data-component="MatButton:stitched.danger">Delete user</span></div>
+    </div></div>
+  </div>
+  <p class="note">5xx/403 wording: “<strong>Something went wrong on the server.</strong> Check the logs with <code>docker compose logs dctri</code>, then try again.” A 409 (self) shows “<strong>You can’t delete your own account.</strong>”</p>
+</figure>
+</section>
+</body>
+</html>

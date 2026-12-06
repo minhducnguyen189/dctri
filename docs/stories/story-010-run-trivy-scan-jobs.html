@@ -31,6 +31,7 @@
   <li>☐ Given Trivy fails (e.g. DB download fails, image removed), when the job ends, then status is <code>failed</code> with Trivy's error message stored.</li>
   <li>☐ Given the app restarts while a job is <code>running</code>, when it starts again, then that job is marked <code>failed</code> ("interrupted by restart") and queued jobs continue.</li>
   <li>☐ Given the Trivy vulnerability DB is older than 24 h, when a scan starts, then Trivy updates it first; the DB version/date is recorded on each scan.</li>
+  <li>☐ Given a scan is enqueued, when it is stored, then it records its trigger (<code>user</code>, <code>schedule</code> or <code>upgrade</code>) and who or what triggered it, following the deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule"); given that user is later deleted, then the job and its vulnerabilities remain, with the user reference set to NULL.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-007</p>
@@ -40,6 +41,7 @@
   <li>Invoke <code>trivy image --format json --image-src docker &lt;ref&gt;</code> with <code>DOCKER_HOST</code> pointing at the mounted socket — works for Podman's compat socket too. Verify Podman early; fallback is <code>--image-src podman</code>.</li>
   <li>Trivy cache dir on the persistent volume.</li>
   <li>Severities stored as Trivy reports them: CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN.</li>
+  <li>Scan job columns from the deleted-user rule: <code>trigger TEXT NOT NULL CHECK (trigger IN ('user','schedule','upgrade'))</code>, <code>id TEXT PRIMARY KEY</code> (UUIDv7, like every table), <code>triggered_by_user_id TEXT REFERENCES users (id) ON DELETE SET NULL</code>, and <code>schedule_id</code> (added with story 022's table). Add a test that deletes the triggering user and reads the job back.</li>
 </ul>
 </main>
 </body>

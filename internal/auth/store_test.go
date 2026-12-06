@@ -58,7 +58,7 @@ func TestCreateFirstAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.ID == 0 || u.Username != "Admin" || !u.IsAdmin || !u.CreatedAt.Equal(fixed) {
+	if !ValidID(u.ID) || u.Username != "Admin" || !u.IsAdmin || !u.CreatedAt.Equal(fixed) {
 		t.Fatalf("user = %+v", u)
 	}
 	var hash, created string

@@ -110,7 +110,7 @@ func TestPostSetupCreatesAdminAndSession(t *testing.T) {
 	}
 	var body struct{ User UserJSON }
 	json.Unmarshal(rec.Body.Bytes(), &body)
-	if body.User.ID == 0 || body.User.Username != "admin" || !body.User.IsAdmin {
+	if !auth.ValidID(body.User.ID) || body.User.Username != "admin" || !body.User.IsAdmin {
 		t.Fatalf("body = %s", rec.Body)
 	}
 	if strings.Contains(rec.Body.String(), "argon2") || strings.Contains(rec.Body.String(), "password") {
@@ -135,12 +135,12 @@ func TestPostSetupCreatesAdminAndSession(t *testing.T) {
 	if ok, err := auth.VerifyPassword(hash, "twelve chars"); err != nil || !ok {
 		t.Fatalf("stored hash does not verify: %v %v", ok, err)
 	}
-	var userID int64
+	var userID string
 	if err := conn.QueryRow(`SELECT user_id FROM sessions WHERE token_hash = ?`, auth.HashToken(c.Value)).Scan(&userID); err != nil {
 		t.Fatalf("no session row for cookie: %v", err)
 	}
 	if userID != body.User.ID {
-		t.Fatalf("session user = %d", userID)
+		t.Fatalf("session user = %s", userID)
 	}
 }
 

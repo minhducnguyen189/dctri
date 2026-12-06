@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="005">
 <meta name="doc:epic" content="001">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="5">
 <title>Story 005: Admin deletes a user</title>
 <style>
@@ -92,10 +92,10 @@
 <p>As the admin, I want to delete a user account, so that people who should no longer have access are locked out.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given I am the admin, when I delete a user and confirm, then the user is removed and all their active sessions are invalidated immediately.</li>
-  <li>☐ Given I am the admin, when I try to delete my own account, then the delete action is disabled and the API returns 409.</li>
-  <li>☐ Given the deleted user had triggered scans or upgrades, when I view history, then those records remain and show the username as "(deleted user)".</li>
-  <li>☐ Given I am a non-admin user, when I call <code>DELETE /api/users/{id}</code>, then the API returns 403.</li>
+  <li>☑ Given I am the admin, when I delete a user and confirm, then the user is removed and all their active sessions are invalidated immediately.</li>
+  <li>☑ Given I am the admin, when I try to delete my own account, then the delete action is disabled and the API returns 409.</li>
+  <li>☐ Given the deleted user had triggered scans or upgrades, when I view history, then those records remain and show the username as "(deleted user)". (Rule and helpers shipped here; verified end to end in story-011.)</li>
+  <li>☑ Given I am a non-admin user, when I call <code>DELETE /api/users/{id}</code>, then the API returns 403.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-004</p>
@@ -107,7 +107,7 @@
   <tbody>
     <tr><td>Users</td><td>self-delete-disabled</td><td>mockup-users-self-delete-disabled</td><td>AC 2</td></tr>
     <tr><td>Delete user dialog</td><td>confirm</td><td>mockup-delete-user-confirm</td><td>AC 1</td></tr>
-    <tr><td>Scan queue</td><td>deleted-user</td><td>mockup-scan-queue-deleted-user</td><td>AC 3</td></tr>
+    <tr><td>Scan queue</td><td>deleted-user</td><td>mockup-scan-queue-deleted-user (moved to story-011, AC 6)</td><td>AC 3</td></tr>
   </tbody>
 </table>
 </main>

@@ -11,18 +11,27 @@ import {
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 
+import { AuthService } from '../core/auth/auth.service';
 import { UserRow } from '../core/users/users.model';
 import { UsersService } from '../core/users/users.service';
 import { Banner } from '../shared/banner/banner';
 import { StatusChip } from '../shared/status-chip/status-chip';
 import { CreateUserDialog } from './create-user-dialog';
+import {
+  DeleteUserDialog,
+  DeleteUserDialogData,
+  DeleteUserDialogResult,
+} from './delete-user-dialog';
 
 export type UsersState =
   | { kind: 'loading' }
   | { kind: 'content'; users: UserRow[] }
   | { kind: 'error'; reason: 'unreachable' | 'server' };
 
-/** Admin only: every account, and Create user. Story 005 adds Delete. */
+/** The banner above the table after a create or delete. */
+export type Notice = { kind: 'created' | 'deleted' | 'gone'; username: string };
+
+/** Admin only: every account, Create user, and Delete on every row but the admin's own. */
 @Component({
   selector: 'app-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,8 +45,10 @@ export class UsersPage implements AfterViewInit {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   readonly state = signal<UsersState>({ kind: 'loading' });
-  /** Username of the account just created, for the success banner. */
-  readonly created = signal<string | null>(null);
+  /** Kept apart from state, so it survives a failed reload. */
+  readonly notice = signal<Notice | null>(null);
+  /** The signed-in admin; their own row can't be deleted. */
+  readonly me = inject(AuthService).user;
 
   constructor() {
     this.load();
@@ -62,7 +73,7 @@ export class UsersPage implements AfterViewInit {
   }
 
   openCreate(): void {
-    this.created.set(null);
+    this.notice.set(null);
     this.dialog
       .open<CreateUserDialog, void, UserRow | undefined>(CreateUserDialog, {
         autoFocus: 'first-tabbable',
@@ -74,7 +85,35 @@ export class UsersPage implements AfterViewInit {
       .afterClosed()
       .subscribe((user) => {
         if (!user) return;
-        this.created.set(user.username);
+        this.notice.set({ kind: 'created', username: user.username });
+        this.load();
+      });
+  }
+
+  /**
+   * The row that opened the dialog is gone after a delete, so focus goes to
+   * the heading then; on Cancel it goes back to the row's Delete button.
+   */
+  openDelete(user: UserRow, trigger: HTMLElement): void {
+    this.notice.set(null);
+    this.dialog
+      .open<DeleteUserDialog, DeleteUserDialogData, DeleteUserDialogResult>(DeleteUserDialog, {
+        data: { user },
+        role: 'alertdialog',
+        autoFocus: 'first-tabbable',
+        restoreFocus: false,
+        ariaLabelledBy: 'delete-user-title',
+        width: '460px',
+        maxWidth: 'calc(100vw - 32px)',
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (!result) {
+          trigger.focus();
+          return;
+        }
+        this.notice.set({ kind: result, username: user.username });
+        this.heading().nativeElement.focus();
         this.load();
       });
   }

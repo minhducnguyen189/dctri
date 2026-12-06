@@ -83,6 +83,8 @@ It answers 200 while the database works (even if the runtime is unavailable) and
 
 The admin manages accounts under **Users** in the sidebar (other users don't see it). **Create user** takes a username (3–32 letters, numbers, dots, dashes or underscores, unique ignoring case) and an initial password of at least 12 characters. Share that password with the person: the first time they sign in, they have to choose their own before they can use anything else. Until then their row shows **Must change password**.
 
+**Delete** on a user's row removes the account after a confirmation. They are signed out everywhere at once: their next request is refused and the app sends them to the sign-in page. Scans and other actions they triggered stay in history, shown as "(deleted user)". The admin can't delete their own account, so the Delete button on that row is disabled (the API answers `409`). The username becomes free again and can be used for a new account, which starts with no history.
+
 Every account except the admin has full access to the rest of the app. Only user management is admin-only; the API answers `403` to anyone else.
 
 ## Troubleshooting
