@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="10">
+<meta name="doc:story" content="010">
+<meta name="doc:status" content="implemented">
+<title>Design: Run Trivy scans as queued background jobs (issue #10)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Run Trivy scans as queued background jobs (issue #10)</h1>
+<p>Story: <a href="../stories/story-010-run-trivy-scan-jobs.html">story-010-run-trivy-scan-jobs</a> · Epic: <a href="../epics/epic-003-scan-images-for-cves.html">epic-003-scan-images-for-cves</a></p>
+
+<h2>Summary</h2>
+<p>A new package, <code>internal/scan</code>, adds a durable scan queue backed by a SQLite table (<code>scan_jobs</code>). It has a single in-process worker goroutine and a <code>Runner</code> that shells out to the pinned Trivy binary already in the image. The worker claims queued jobs one at a time in FIFO order. Before each scan it refreshes Trivy's vulnerability DB when the DB is over 24 h old, then scans the local image through the engine socket (<code>--image-src docker</code>). It checks that the report is for the queued image ID and saves every vulnerability to <code>scan_vulnerabilities</code> in one transaction. This story adds no HTTP endpoints and no UI. Story 011 adds <code>POST /api/scans</code> and the queue screen on top of <code>scan.Queue</code>.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given a scan is enqueued for an image, when the worker picks it up, then it runs Trivy against the local image (no registry pull) and stores every vulnerability (CVE ID, package, installed version, fixed version, severity, title, primary URL) linked to the image ID, repo:tag, and scan timestamp.</td><td>
+      <ul>
+        <li>The worker runs <code>trivy image --format json --image-src docker --scanners vuln --skip-db-update --quiet &lt;ref&gt;</code> with <code>DOCKER_HOST=unix://&lt;engine socket&gt;</code>. <code>--image-src docker</code> is the only source, so Trivy never falls back to <code>remote</code> and never pulls.</li>
+        <li><code>&lt;ref&gt;</code> is the job's <code>image_ref</code> (repo:tag). For an untagged image it is the 64-hex ID.</li>
+        <li>After the scan, <code>Report.Metadata.ImageID</code> must equal the job's <code>image_id</code>, otherwise the job fails (see Edge cases).</li>
+        <li>Every entry of every <code>Results[].Vulnerabilities[]</code> becomes one <code>scan_vulnerabilities</code> row. Columns: <code>vulnerability_id</code>, <code>pkg_name</code>, <code>installed_version</code>, <code>fixed_version</code>, <code>severity</code>, <code>title</code>, <code>primary_url</code>, plus <code>target</code>, keyed by <code>scan_id</code>.</li>
+        <li>The job row holds <code>image_id</code>, <code>image_ref</code> and the scan timestamps <code>started_at</code> and <code>finished_at</code>. The "scan timestamp" is <code>finished_at</code>.</li>
+      </ul></td></tr>
+    <tr><td>AC 2: Given several scans are enqueued, when the worker runs, then they execute one at a time in FIFO order, and each has status queued → running → succeeded/failed.</td><td>
+      <ul>
+        <li>Exactly one worker goroutine exists, and it runs one job to completion before it claims the next.</li>
+        <li>The claim is a single statement: <code>UPDATE scan_jobs SET status='running', started_at=? WHERE id = (SELECT id FROM scan_jobs WHERE status='queued' ORDER BY id LIMIT 1) RETURNING …</code>. Ids are UUIDv7 from <code>uuid.NewV7</code>, which is monotonic within a process, so <code>ORDER BY id</code> is enqueue order.</li>
+        <li><code>status</code> has <code>CHECK (status IN ('queued','running','succeeded','failed'))</code>. The store has exactly three writes that change it:
+          <ul>
+            <li>insert, which sets <code>queued</code>;</li>
+            <li>claim, which sets <code>running</code>;</li>
+            <li><code>finish</code>, which sets <code>succeeded</code> or <code>failed</code> with <code>WHERE status='running'</code>.</li>
+          </ul></li>
+      </ul></td></tr>
+    <tr><td>AC 3: Given the same image is already queued or running, when another scan is requested, then no duplicate job is created and the existing job is returned.</td><td>
+      <ul>
+        <li>The partial unique index <code>scan_jobs_one_active ON scan_jobs (image_id) WHERE status IN ('queued','running')</code> enforces this in the schema.</li>
+        <li><code>Queue.Enqueue</code> runs in one transaction. It first selects the active job for <code>image_id</code>. If there is one, it returns <code>(existing, created=false)</code>. Otherwise it inserts and returns <code>(new, created=true)</code>. If the insert still hits the index (a race), it re-selects and returns the existing job.</li>
+        <li>Duplicates are keyed by image ID, not by ref, so <code>nginx:1.27</code> and <code>nginx:latest</code> pointing at the same image are one job.</li>
+      </ul></td></tr>
+    <tr><td>AC 4: Given Trivy fails (e.g. DB download fails, image removed), when the job ends, then status is <code>failed</code> with Trivy's error message stored.</td><td>
+      <ul>
+        <li>Any non-zero exit from either Trivy call (<code>--download-db-only</code> or the scan) ends the job with <code>finish(failed, error)</code>.</li>
+        <li><code>error</code> is built by <code>trivyError(stderr)</code>:
+          <ul>
+            <li>the text from the last stderr line containing <code>FATAL</code> to the end of stderr, with that line's timestamp and <code>FATAL\tFatal error\t</code> prefix stripped. Trivy puts the detail (e.g. "No such image") on the following lines, as the Podman check showed;</li>
+            <li>otherwise, the last 4 KB of stderr, trimmed.</li>
+          </ul></li>
+        <li>A DB download failure is prefixed with <code>vulnerability DB update failed: </code>, so the two steps can be told apart.</li>
+        <li>dctri's own failures (runtime unreachable, timeout, ID mismatch, unparsable JSON) use the fixed messages listed in Edge cases.</li>
+      </ul></td></tr>
+    <tr><td>AC 5: Given the app restarts while a job is <code>running</code>, when it starts again, then that job is marked <code>failed</code> ("interrupted by restart") and queued jobs continue.</td><td>
+      <ul>
+        <li><code>serve</code> calls <code>Queue.RecoverInterrupted(ctx)</code> after migrations and before starting the worker: <code>UPDATE scan_jobs SET status='failed', error='interrupted by restart', finished_at=? WHERE status='running'</code>. It logs the number of jobs it marked.</li>
+        <li>The worker then starts and claims queued jobs as usual.</li>
+        <li>On shutdown (ctx cancelled), the worker kills Trivy through <code>exec.CommandContext</code> and does not write a status. This leaves the row <code>running</code> for the next start to recover, so a crash and a clean restart take the same path.</li>
+      </ul></td></tr>
+    <tr><td>AC 6: Given the Trivy vulnerability DB is older than 24 h, when a scan starts, then Trivy updates it first; the DB version/date is recorded on each scan.</td><td>
+      <ul>
+        <li>Before every scan, <code>Runner.DBInfo</code> runs <code>trivy version --format json</code> and reads <code>VulnerabilityDB.{Version, UpdatedAt}</code>.</li>
+        <li>If the block is missing (no DB yet) or <code>now − UpdatedAt &gt; 24h</code>, the worker runs <code>trivy image --download-db-only</code> and reads <code>DBInfo</code> again.</li>
+        <li>The scan itself always uses <code>--skip-db-update</code>, so dctri's 24 h rule is the only update rule (decided in planning; Trivy's own <code>NextUpdate</code> logic is bypassed).</li>
+        <li>The job stores <code>trivy_version</code>, <code>db_version</code> (the DB schema version, e.g. 2) and <code>db_updated_at</code>, which is the DB build time from <code>UpdatedAt</code>.</li>
+      </ul></td></tr>
+    <tr><td>AC 7: Given a scan is enqueued, when it is stored, then it records its trigger (<code>user</code>, <code>schedule</code> or <code>upgrade</code>) and who or what triggered it, following the deleted-user rule in design #5; given that user is later deleted, then the job and its vulnerabilities remain, with the user reference set to NULL.</td><td>
+      <ul>
+        <li><code>scan_jobs</code> has <code>trigger TEXT NOT NULL CHECK (trigger IN ('user','schedule','upgrade'))</code> and <code>triggered_by_user_id TEXT REFERENCES users (id) ON DELETE SET NULL</code>, exactly as in the rule.</li>
+        <li><code>Enqueue</code> validates the request:
+          <ul>
+            <li><code>user</code> and <code>upgrade</code> require a <code>UserID</code>;</li>
+            <li><code>schedule</code> must not have one.</li>
+          </ul></li>
+        <li><code>scan_vulnerabilities.scan_id</code> references <code>scan_jobs</code>, not users, so deleting a user never touches vulnerabilities.</li>
+        <li><code>schedule_id</code> is added by story 022 together with its <code>schedules</code> table (<code>ALTER TABLE scan_jobs ADD COLUMN schedule_id TEXT REFERENCES schedules (id) ON DELETE SET NULL</code>, which SQLite allows for a nullable column).</li>
+        <li>Verified by <code>TestQueue_DeletedUser_JobKept</code>, which also closes the store side of #5 AC 3.</li>
+      </ul></td></tr>
+  </tbody>
+</table>
+
+<h2>Decisions from planning</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Who decides when the Trivy DB updates?</td><td>dctri: <code>trivy version --format json</code> → <code>--download-db-only</code> if missing or over 24 h old → scan with <code>--skip-db-update</code>.</td><td>Trivy's built-in rule follows the DB's <code>NextUpdate</code>, not "24 h". Owning the rule makes AC 6 exact and testable with a fake clock. A failed download also gets its own error message.</td></tr>
+    <tr><td>HTTP endpoints in this story?</td><td>None. 010 is the Go service only. Story 011 adds <code>POST /api/scans</code> and the GETs.</td><td>Keeps the story backend-only. No HTTP shape is fixed before the screen that uses it exists.</td></tr>
+    <tr><td>Which reference does Trivy scan?</td><td>The job's repo:tag (or the hex ID when untagged), then check <code>Metadata.ImageID</code> against the job's <code>image_id</code>.</td><td>Trivy's reference parser rejects <code>sha256:…</code>. The check stops results from being filed under the wrong image when a tag moved between enqueue and run.</td></tr>
+    <tr><td>Time limit per scan?</td><td>15 min by default, set by <code>DCTRI_SCAN_TIMEOUT</code> (Go duration). It covers both Trivy calls of a job.</td><td>A hung Trivy would otherwise block the queue until a restart. 15 min leaves room for a first-run DB download over a slow link (the epic expects under 2 min on a typical one).</td></tr>
+    <tr><td>Queue storage</td><td>The <code>scan_jobs</code> table is the queue. A wake channel avoids polling delay.</td><td>Queued jobs survive restarts (AC 5), and history (story 014) reads the same table. No new dependency.</td></tr>
+    <tr><td>Scanners</td><td><code>--scanners vuln</code></td><td>Trivy's default also runs secret scanning, which is out of scope for the epic and slows scans.</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<p>New package <code>internal/scan</code>, which depends on <code>internal/engine</code> (socket and runtime state) and <code>database/sql</code>. Nothing in <code>internal/httpapi</code> changes.</p>
+<table>
+  <thead><tr><th>File</th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td><code>internal/scan/doc.go</code></td><td>Package doc: the queue model, the status lifecycle and the deleted-user rule.</td></tr>
+    <tr><td><code>internal/scan/job.go</code></td><td><code>Job</code>, <code>Vulnerability</code>, <code>Status</code>, <code>Trigger</code>, <code>Request</code>, <code>Severity</code> and <code>normalizeSeverity</code>.</td></tr>
+    <tr><td><code>internal/scan/store.go</code></td><td><code>Store{DB *sql.DB}</code> with <code>enqueue</code>, <code>claimNext</code>, <code>finish</code>, <code>recoverRunning</code>, <code>Get</code> and <code>Vulnerabilities</code>. All SQL lives here.</td></tr>
+    <tr><td><code>internal/scan/queue.go</code></td><td><code>Queue</code>: the public API (<code>Enqueue</code>, <code>Get</code>, <code>RecoverInterrupted</code>) and the wake channel.</td></tr>
+    <tr><td><code>internal/scan/worker.go</code></td><td><code>Worker.Run(ctx)</code> (the loop) and <code>runJob</code> (the DB check, the scan, the ID check, saving).</td></tr>
+    <tr><td><code>internal/scan/trivy.go</code></td><td><code>Runner</code> interface, <code>TrivyRunner</code> (os/exec), report and version JSON types, <code>trivyError</code>.</td></tr>
+    <tr><td><code>internal/scan/testdata/</code></td><td><code>report-alpine.json</code>, <code>report-empty.json</code>, <code>version.json</code>, <code>version-nodb.json</code>, <code>stderr-fatal.txt</code>.</td></tr>
+    <tr><td><code>internal/ids/ids.go</code> (moved)</td><td><code>auth.newID</code> and <code>auth.ValidID</code> move here as <code>ids.New</code> and <code>ids.Valid</code>, because <code>scan</code> needs them too and must not import <code>auth</code>. <code>auth</code> and <code>httpapi</code> call the new package. This is a mechanical move with no behaviour change.</td></tr>
+    <tr><td><code>internal/db/migrations/0006_scan_jobs.sql</code></td><td>Schema below.</td></tr>
+    <tr><td><code>internal/config/config.go</code></td><td><code>ScanTimeout time.Duration</code> from <code>DCTRI_SCAN_TIMEOUT</code> (default <code>15m</code>; must be &gt; 0).</td></tr>
+    <tr><td><code>cmd/dctri/main.go</code></td><td>Build <code>Store</code>/<code>Queue</code>/<code>Worker</code>, call <code>RecoverInterrupted</code>, then <code>go worker.Run(ctx)</code>. Wait for the worker to exit on shutdown, bounded by <code>shutdownTimeout</code>.</td></tr>
+    <tr><td><code>README.md</code></td><td>Document <code>DCTRI_SCAN_TIMEOUT</code>, and note that the Trivy DB lives on the <code>/cache/trivy</code> volume and refreshes at most once a day.</td></tr>
+  </tbody>
+</table>
+
+<h3>Public API</h3>
+<pre><code>type Status string  // "queued" | "running" | "succeeded" | "failed"
+type Trigger string // "user" | "schedule" | "upgrade"
+
+type Request struct {
+    ImageID  string  // "sha256:&lt;64 hex&gt;", as engine.Image.ID
+    ImageRef string  // "nginx:1.27"; "" when the image is untagged
+    Trigger  Trigger
+    UserID   *string // required for user/upgrade, nil for schedule
+}
+
+type Job struct {
+    ID, ImageID, ImageRef string
+    Status                Status
+    Trigger               Trigger
+    TriggeredByUserID     *string // nil: schedule, or the user was deleted
+    QueuedAt              time.Time
+    StartedAt, FinishedAt *time.Time
+    Error                 string  // "" unless failed
+    TrivyVersion          string
+    DBVersion             int
+    DBUpdatedAt           *time.Time
+}
+
+// Enqueue stores a queued job, or returns the image's queued/running job
+// with created == false. It wakes the worker.
+func NewQueue(store *Store, now func() time.Time) *Queue // now: nil means time.Now
+func (q *Queue) Enqueue(ctx context.Context, r Request) (job Job, created bool, err error)
+func (q *Queue) Get(ctx context.Context, id string) (Job, error) // ErrNotFound
+func (q *Queue) Vulnerabilities(ctx context.Context, scanID string) ([]Vulnerability, error) // in report order; for story 012
+func (q *Queue) RecoverInterrupted(ctx context.Context) (int64, error)
+
+// Worker runs the queue's jobs; main starts one with go worker.Run(ctx).
+type Worker struct {
+    Queue        *Queue
+    Engine       EngineInfo    // engine.Runtime's Info: the socket in use
+    Runner       Runner        // *TrivyRunner in production
+    Timeout      time.Duration // cfg.ScanTimeout; 0 means 15m
+    PollInterval time.Duration // 0 means 30s
+    Logger       *slog.Logger
+}
+
+var (
+    ErrNotFound   = errors.New("scan job not found")
+    ErrBadRequest = errors.New("invalid scan request") // wrapped with the reason
+)</code></pre>
+
+<h3>Runner</h3>
+<pre><code>// Runner runs the Trivy CLI. Tests use a fake.
+type Runner interface {
+    DBInfo(ctx context.Context) (DBInfo, error)        // trivy version --format json
+    UpdateDB(ctx context.Context) error                // trivy image --download-db-only --quiet
+    Scan(ctx context.Context, socket, ref string) (Report, error)
+}
+
+type DBInfo struct {
+    TrivyVersion string
+    Present      bool      // false: no VulnerabilityDB block
+    Version      int
+    UpdatedAt    time.Time
+}
+
+type TrivyRunner struct {
+    Bin      string // "trivy" (looked up on PATH)
+    CacheDir string // cfg.TrivyCacheDir, passed as TRIVY_CACHE_DIR
+}</code></pre>
+<p>Every command gets an environment built explicitly: <code>PATH</code>, <code>HOME=/tmp</code>, <code>TRIVY_CACHE_DIR</code> and, for <code>Scan</code>, <code>DOCKER_HOST=unix://&lt;socket&gt;</code>. Nothing else from the parent environment is passed through. Stdout is decoded as JSON. Stderr is captured, capped at 64 KB, and passed to <code>trivyError</code> on failure.</p>
+
+<h3>Worker loop</h3>
+<pre><code>func (w *Worker) Run(ctx context.Context) {
+    for {
+        job, ok, err := w.store.claimNext(ctx, w.now())
+        switch {
+        case err != nil:  log; wait(ctx, 30s)
+        case !ok:         wait(ctx, 30s or w.wake)   // the 30 s poll is a safety net only
+        default:          w.runJob(ctx, job)
+        }
+        if ctx.Err() != nil { return }
+    }
+}
+
+func (w *Worker) runJob(ctx, job) {
+    ctx, cancel := context.WithTimeout(ctx, w.timeout)
+    defer cancel()
+    info, err := w.engine.Info(ctx)                    // socket in use
+    → fail "container runtime unavailable: …"
+    db, err := w.runner.DBInfo(ctx)
+    if !db.Present || w.now().Sub(db.UpdatedAt) &gt; 24*time.Hour {
+        UpdateDB → fail "vulnerability DB update failed: …"; DBInfo again
+    }
+    report, err := w.runner.Scan(ctx, info.Socket, scanRef(job))
+    if report.Metadata.ImageID != job.ImageID → fail "image changed since it was queued (now &lt;short id&gt;)"
+    store.finish(succeeded, db, vulns(report))         // one transaction
+}</code></pre>
+<p>Every failure path goes through one helper. If the parent ctx was cancelled (shutdown), it writes nothing. If only the job's timeout expired, it writes <code>failed</code> / <code>scan timed out after 15m0s</code>. Otherwise it writes the error message.</p>
+
+<h2>Data</h2>
+<p>Migration <code>0006_scan_jobs.sql</code>:</p>
+<pre><code>CREATE TABLE scan_jobs (
+  id                   TEXT    PRIMARY KEY CHECK (length(id) = 36),       -- UUIDv7; ORDER BY id = FIFO
+  image_id             TEXT    NOT NULL CHECK (image_id LIKE 'sha256:%'),
+  image_ref            TEXT    NOT NULL,                                   -- "nginx:1.27"; '' when untagged
+  status               TEXT    NOT NULL CHECK (status IN ('queued','running','succeeded','failed')),
+  trigger              TEXT    NOT NULL CHECK (trigger IN ('user','schedule','upgrade')),
+  triggered_by_user_id TEXT    REFERENCES users (id) ON DELETE SET NULL,   -- deleted-user rule (design #5)
+  queued_at            TEXT    NOT NULL,                                   -- RFC 3339 UTC, as elsewhere
+  started_at           TEXT,
+  finished_at          TEXT,                                               -- the scan timestamp
+  error                TEXT    NOT NULL DEFAULT '',
+  trivy_version        TEXT    NOT NULL DEFAULT '',
+  db_version           INTEGER NOT NULL DEFAULT 0,
+  db_updated_at        TEXT
+);
+
+-- At most one queued or running job per image (AC 3).
+CREATE UNIQUE INDEX scan_jobs_one_active ON scan_jobs (image_id) WHERE status IN ('queued','running');
+-- Worker claim and the queue screen (story 011).
+CREATE INDEX scan_jobs_status ON scan_jobs (status, id);
+-- Per-image history (story 014), latest scan per image (story 013).
+CREATE INDEX scan_jobs_image ON scan_jobs (image_id, finished_at);
+
+CREATE TABLE scan_vulnerabilities (
+  id                TEXT PRIMARY KEY CHECK (length(id) = 36),
+  scan_id           TEXT NOT NULL REFERENCES scan_jobs (id) ON DELETE CASCADE,
+  target            TEXT NOT NULL,             -- Results[].Target, e.g. "nginx:1.27 (debian 12.8)"
+  vulnerability_id  TEXT NOT NULL,             -- "CVE-2024-9143", "GHSA-…"
+  pkg_name          TEXT NOT NULL,
+  installed_version TEXT NOT NULL,
+  fixed_version     TEXT NOT NULL DEFAULT '',  -- '' = no fix available
+  severity          TEXT NOT NULL CHECK (severity IN ('CRITICAL','HIGH','MEDIUM','LOW','UNKNOWN')),
+  title             TEXT NOT NULL DEFAULT '',
+  primary_url       TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX scan_vulnerabilities_scan ON scan_vulnerabilities (scan_id, severity);</code></pre>
+<ul>
+  <li><strong>Timestamps</strong> are stored with the same UTC RFC 3339 format the <code>users</code> and <code>sessions</code> tables use. FIFO order comes from <code>id</code>, so timestamp sort order never matters for the queue.</li>
+  <li><strong>Mapping a report to rows</strong>: <code>scan_id</code> is the job id and <code>target</code> is <code>Results[i].Target</code>. The Trivy fields map one to one: <code>VulnerabilityID</code>, <code>PkgName</code>, <code>InstalledVersion</code>, <code>FixedVersion</code>, <code>normalizeSeverity(Severity)</code>, <code>Title</code> and <code>PrimaryURL</code>. Trivy only guarantees the first four, plus Severity, so the others default to <code>''</code>. A result with no <code>Vulnerabilities</code> adds no rows. A scan with zero vulnerabilities is a <code>succeeded</code> job with no rows.</li>
+  <li><strong>Duplicates within a report</strong>: the same CVE in the same package under two targets (e.g. two language lockfiles) is kept as two rows, because they differ by <code>target</code>. Story 012 decides how to group them for display.</li>
+  <li><strong>Severity</strong> is stored as Trivy reports it. <code>normalizeSeverity</code> upper-cases the value and maps anything outside the five to <code>UNKNOWN</code>, with a warning log, so the CHECK can never fail a whole save.</li>
+  <li><strong>Saving</strong>: one transaction inserts the rows (a prepared statement, each row with an id from <code>ids.New()</code>) and runs <code>UPDATE scan_jobs SET status='succeeded', finished_at=?, trivy_version=?, db_version=?, db_updated_at=? WHERE id=? AND status='running'</code>. If that update affects 0 rows, the transaction rolls back and the error is logged.</li>
+  <li><strong>Retention</strong>: everything is kept. History (story 014) and comparison (story 015) depend on it. Pruning is not in scope.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<p>No UI exists yet. "What the user sees" is the job's <code>status</code> and <code>error</code>, which story 011 will display verbatim.</p>
+<table>
+  <thead><tr><th>Case</th><th>Behaviour</th><th>Stored <code>error</code></th></tr></thead>
+  <tbody>
+    <tr><td>Image removed between enqueue and run</td><td>Trivy exits non-zero ("unable to find the specified image").</td><td>Trivy's FATAL message, e.g. <code>run error: image scan error: … unable to find the specified image "nginx:1.27" in ["docker"] … No such image</code></td></tr>
+    <tr><td>Tag moved to another image since enqueue</td><td>The report's <code>ImageID</code> differs. Nothing is saved.</td><td><code>image changed since it was queued (now 1a2b3c4d5e6f)</code></td></tr>
+    <tr><td>DB download fails (no internet, rate-limited)</td><td>The job fails before the scan. The next job tries the download again.</td><td><code>vulnerability DB update failed: &lt;FATAL message&gt;</code></td></tr>
+    <tr><td>DB stale but download fails, though an older DB exists</td><td>Still fails. The scan isn't run on a DB the user believes is fresh.</td><td>As above.</td></tr>
+    <tr><td>Engine socket unreachable</td><td>Fails without running Trivy.</td><td><code>container runtime unavailable: …</code> (from <code>engine.ErrUnavailable</code>)</td></tr>
+    <tr><td>Scan exceeds the timeout</td><td>Trivy is killed.</td><td><code>scan timed out after 15m0s</code></td></tr>
+    <tr><td>Trivy exits 0 but stdout isn't a valid report</td><td>Fails. The first 200 bytes are logged.</td><td><code>could not read Trivy report: &lt;json error&gt;</code></td></tr>
+    <tr><td>Trivy binary missing (dev run without Trivy on PATH)</td><td>Fails each job. A warning is logged at startup if <code>exec.LookPath("trivy")</code> fails.</td><td><code>trivy not found on PATH</code></td></tr>
+    <tr><td>dctri stops mid-scan</td><td>Trivy is killed. The row stays <code>running</code>. At the next start it is marked failed, and the queue continues.</td><td><code>interrupted by restart</code></td></tr>
+    <tr><td>Duplicate request during the run</td><td><code>Enqueue</code> returns the running job, <code>created=false</code>. Once the job finishes, a new request creates a new job.</td><td>—</td></tr>
+    <tr><td>Triggering user deleted while their job is queued</td><td>The job still runs. <code>triggered_by_user_id</code> is NULL, and story 011 shows "(deleted user)".</td><td>—</td></tr>
+    <tr><td>Image scanned on Podman</td><td><code>--image-src docker</code> over Podman's Docker-compatible socket. Checked in task 1 on rootless Podman 5 with Trivy 0.77.0: the scan succeeded, <code>Metadata.ImageID</code> matched, an untagged image scanned by its 64-hex ID, and a missing image failed with a FATAL message. No Podman fallback is needed.</td><td>—</td></tr>
+    <tr><td>Two DB-refresh decisions racing</td><td>Can't happen: there is one worker, and all Trivy calls run inside it.</td><td>—</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><code>internal/scan</code> store and queue tests use a real SQLite database in <code>t.TempDir()</code> with all migrations applied (the <code>internal/auth</code> store tests' pattern):
+    <ul>
+      <li><code>TestEnqueue_CreatesQueuedJob</code>: fields, <code>created=true</code>, <code>status=queued</code>.</li>
+      <li><code>TestEnqueue_DuplicateQueued_ReturnsExisting</code> and <code>TestEnqueue_DuplicateRunning_ReturnsExisting</code>: same id, <code>created=false</code>, one row.</li>
+      <li><code>TestEnqueue_AfterFinish_CreatesNew</code>.</li>
+      <li><code>TestEnqueue_SameImageDifferentRef_Deduplicates</code>.</li>
+      <li><code>TestEnqueue_Validation</code>, table-driven: bad image id, unknown trigger, a user trigger without <code>UserID</code>, a schedule trigger with one. Each returns <code>ErrBadRequest</code>.</li>
+      <li><code>TestClaimNext_FIFO</code>: enqueue A, B, C; the claims return A, B, C; each moves queued → running.</li>
+      <li><code>TestClaimNext_Empty</code>.</li>
+      <li><code>TestFinish_OnlyFromRunning</code>.</li>
+      <li><code>TestRecoverInterrupted</code>: a running job becomes failed with "interrupted by restart". Queued and succeeded rows are untouched. Returns the count.</li>
+      <li><code>TestQueue_DeletedUser_JobKept</code>: bob enqueues, the job succeeds with 3 vulnerabilities, <code>UserStore.Delete(bob)</code>. The job is still there with <code>TriggeredByUserID == nil</code>, and all 3 vulnerabilities remain. This is the check design #5 asks for.</li>
+    </ul></li>
+  <li><code>internal/scan</code> worker tests use <code>fakeRunner</code>, <code>fakeEngine</code> and a fixed <code>now</code>:
+    <ul>
+      <li><code>TestRunJob_Success_SavesVulnerabilities</code>: the alpine fixture. Row count, every field, <code>finished_at</code>, DB fields.</li>
+      <li><code>TestRunJob_FreshDB_NoUpdate</code> (UpdatedAt 23 h ago), <code>TestRunJob_StaleDB_UpdatesFirst</code> (25 h ago: <code>UpdateDB</code> is called before <code>Scan</code>, and the DB info recorded is the post-update one), and <code>TestRunJob_NoDB_UpdatesFirst</code>.</li>
+      <li><code>TestRunJob_DBUpdateFails</code>: status failed, error prefixed, <code>Scan</code> not called.</li>
+      <li><code>TestRunJob_ScanFails_StoresTrivyError</code>.</li>
+      <li><code>TestRunJob_ImageIDMismatch</code>.</li>
+      <li><code>TestRunJob_RuntimeUnavailable</code>.</li>
+      <li><code>TestRunJob_Timeout</code>: the fake blocks until its ctx ends; the timeout is 50 ms.</li>
+      <li><code>TestRunJob_Shutdown_LeavesRunning</code>: cancelling the parent ctx writes nothing.</li>
+      <li><code>TestRunJob_EmptyReport_SucceedsWithNoRows</code>.</li>
+      <li><code>TestRunJob_UnknownSeverity_MapsToUnknown</code>.</li>
+      <li><code>TestWorker_RunsJobsOneAtATime</code>: the fake records the maximum number of concurrent <code>Scan</code> calls, which must be 1, and the order, which must be FIFO.</li>
+      <li><code>TestWorker_WakesOnEnqueue</code>: the job starts well before the 30 s poll.</li>
+    </ul></li>
+  <li><code>internal/scan</code> Trivy tests (no binary needed):
+    <ul>
+      <li><code>TestParseReport</code> and <code>TestParseVersion</code> (with and without a DB) on the fixtures.</li>
+      <li><code>TestTrivyError</code>: the FATAL message is extracted with the prefix stripped, including its continuation lines; with no FATAL, the tail of stderr is kept; the result is capped at 4 KB.</li>
+      <li><code>TestTrivyRunner_Args</code>: an injectable <code>command</code> func captures argv and env, asserting <code>--image-src docker</code>, <code>--scanners vuln</code>, <code>--skip-db-update</code>, <code>DOCKER_HOST</code>, <code>TRIVY_CACHE_DIR</code>, and that no other parent env var leaks.</li>
+    </ul></li>
+  <li><code>internal/config</code>: <code>DCTRI_SCAN_TIMEOUT</code> covers the default, a valid value, and invalid or zero values (both are errors).</li>
+  <li><code>internal/db</code>: the migration applies on top of 0005, and the partial unique index rejects a second active row for the same image.</li>
+  <li><strong>Manual verification</strong>, done on 2026-12-12 with the built image on rootless Podman 5 (this host has no Docker). There is no HTTP endpoint yet, so queued rows were inserted straight into the container's SQLite DB, and the worker's 30 s poll picked them up:
+    <ol>
+      <li>☑ <strong>Restart</strong>: with the container stopped, a <code>running</code> row was seeded and the container started. The row became <code>failed</code> / "interrupted by restart", and the warning log reported count 1.</li>
+      <li>☑ <strong>FIFO, tagged and untagged</strong>: three queued jobs ran one after another in enqueue order:
+        <ul>
+          <li><code>localhost/dctri:dev-010</code> succeeded with 19 vulnerabilities;</li>
+          <li>an untagged image, scanned by its hex ID, succeeded with 3,981 vulnerabilities across all five severities;</li>
+          <li><code>does-not-exist:nope</code> failed with Trivy's full multi-line FATAL message, ending in "No such image".</li>
+        </ul>
+        Each succeeded scan recorded <code>trivy_version</code> 0.77.0, <code>db_version</code> 2 and <code>db_updated_at</code>.</li>
+      <li>☑ <strong>Stale DB</strong>: <code>metadata.json</code> in the cache was backdated to 30 h. The next scan logged "updating Trivy vulnerability DB", downloaded it (about 2 min), then succeeded and recorded the new DB's build date.</li>
+      <li>☐ Not run: Docker and rootful Podman (neither is available here), a DB download failure with the network off (covered by <code>TestRunJob_DBUpdateFails</code> and <code>TestTrivyRunner_Failure_ReturnsFatalMessage</code>), and a stop during a scan (covered by <code>TestRunJob_Shutdown_LeavesRunning</code>; the restart side was verified above).</li>
+    </ol></li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>HTTP endpoints, the "Scan now" button and the queue screen (story 011).</li>
+  <li>Showing results and the severity summary (stories 012 and 013), and history (story 014).</li>
+  <li>Cancelling a queued or running job, retries, and parallel scans (the epic: one at a time).</li>
+  <li><code>schedule_id</code> and scheduled triggers (stories 022 and 023), and upgrade-triggered scans (story 021). The <code>upgrade</code> trigger value is accepted now so 021 needs no migration.</li>
+  <li>Offline or mirrored Trivy DBs, the Java DB, and misconfiguration, secret or license scanning.</li>
+  <li>Pruning old scans.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves <code>make lint test</code> green:</p>
+<ol>
+  <li>☑ <strong>Podman check (spike, nothing kept)</strong>: ran the image's Trivy against the rootless Podman socket with <code>--image-src docker</code>. It passed (see the Podman row in Edge cases).</li>
+  <li>☑ Move <code>auth.newID</code>/<code>auth.ValidID</code> to <code>internal/ids</code> (<code>ids.New</code>, <code>ids.Valid</code>) and update the callers. No behaviour change.</li>
+  <li>☑ Migration <code>0006_scan_jobs.sql</code> and the <code>internal/db</code> test for the partial unique index.</li>
+  <li>☑ <code>internal/scan</code> types (<code>job.go</code>) and <code>Store</code> with its tests: enqueue and dedup, claim FIFO, finish, recover, deleted user.</li>
+  <li>☑ <code>Queue</code> (validation, wake channel, <code>RecoverInterrupted</code>) and its tests.</li>
+  <li>☑ <code>trivy.go</code>: JSON types, <code>TrivyRunner</code>, <code>trivyError</code>, the fixtures under <code>testdata/</code>, and the parse, arg and error tests.</li>
+  <li>☑ <code>Worker</code> (<code>Run</code>, <code>runJob</code>, DB freshness, ID check, timeout and shutdown handling) and the worker tests with fakes.</li>
+  <li>☑ <code>DCTRI_SCAN_TIMEOUT</code> in <code>config</code> with tests, and wiring in <code>cmd/dctri/main.go</code>: recover, start the worker, warn if Trivy is missing, wait for the worker on shutdown.</li>
+  <li>☑ README (<code>DCTRI_SCAN_TIMEOUT</code>, the Trivy DB cache note), then the manual verification (rootless Podman; see the Testing plan). The store side of #5 AC 3 is noted in the PR.</li>
+</ol>
+</main>
+</body>
+</html>

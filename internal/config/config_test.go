@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
 )
@@ -17,7 +18,8 @@ func TestLoad_Defaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Addr != ":8080" || cfg.DataDir != "/data" || cfg.TrivyCacheDir != "/cache/trivy" ||
-		cfg.RuntimeSocket != "" || cfg.LogLevel != slog.LevelInfo || cfg.CookieSecure != auth.SecureAuto {
+		cfg.RuntimeSocket != "" || cfg.LogLevel != slog.LevelInfo || cfg.CookieSecure != auth.SecureAuto ||
+		cfg.ScanTimeout != 15*time.Minute {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 	if got := cfg.DBPath(); got != "/data/dctri.db" {
@@ -36,12 +38,14 @@ func TestLoad_Overrides(t *testing.T) {
 		"DCTRI_RUNTIME_SOCKET": "/run/podman/podman.sock",
 		"DCTRI_LOG_LEVEL":      "debug",
 		"DCTRI_COOKIE_SECURE":  "true",
+		"DCTRI_SCAN_TIMEOUT":   "1h30m",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Addr != "127.0.0.1:9090" || cfg.DataDir != "/tmp/d" || cfg.TrivyCacheDir != "/tmp/c" ||
-		cfg.RuntimeSocket != "/run/podman/podman.sock" || cfg.LogLevel != slog.LevelDebug || cfg.CookieSecure != auth.SecureAlways {
+		cfg.RuntimeSocket != "/run/podman/podman.sock" || cfg.LogLevel != slog.LevelDebug || cfg.CookieSecure != auth.SecureAlways ||
+		cfg.ScanTimeout != 90*time.Minute {
 		t.Fatalf("overrides not applied: %+v", cfg)
 	}
 	if got := cfg.HealthURL(); got != "http://127.0.0.1:9090/api/health" {
@@ -54,6 +58,9 @@ func TestLoad_InvalidValues(t *testing.T) {
 		"addr without port": {"DCTRI_ADDR": "localhost"},
 		"bad log level":     {"DCTRI_LOG_LEVEL": "loud"},
 		"bad cookie secure": {"DCTRI_COOKIE_SECURE": "yes"},
+		"bad scan timeout":  {"DCTRI_SCAN_TIMEOUT": "15"},
+		"zero scan timeout": {"DCTRI_SCAN_TIMEOUT": "0s"},
+		"negative timeout":  {"DCTRI_SCAN_TIMEOUT": "-5m"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := load(env(m)); err == nil {

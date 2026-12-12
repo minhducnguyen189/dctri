@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
 )
@@ -20,6 +21,7 @@ type Config struct {
 	RuntimeSocket string                // DCTRI_RUNTIME_SOCKET, Docker-compatible API socket; "" = auto-detect
 	LogLevel      slog.Level            // DCTRI_LOG_LEVEL: debug | info | warn | error
 	CookieSecure  auth.CookieSecureMode // DCTRI_COOKIE_SECURE: auto | true | false
+	ScanTimeout   time.Duration         // DCTRI_SCAN_TIMEOUT, limit for one scan job, DB update included
 }
 
 // Defaults used when an environment variable is unset or empty.
@@ -27,6 +29,7 @@ const (
 	DefaultAddr          = ":8080"
 	DefaultDataDir       = "/data"
 	DefaultTrivyCacheDir = "/cache/trivy"
+	DefaultScanTimeout   = 15 * time.Minute
 )
 
 // Load reads the configuration from the environment.
@@ -60,6 +63,11 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("DCTRI_COOKIE_SECURE: %w", err)
 	}
 	cfg.CookieSecure = mode
+	if v := get("DCTRI_SCAN_TIMEOUT", ""); v == "" {
+		cfg.ScanTimeout = DefaultScanTimeout
+	} else if cfg.ScanTimeout, err = time.ParseDuration(v); err != nil || cfg.ScanTimeout <= 0 {
+		return Config{}, fmt.Errorf("DCTRI_SCAN_TIMEOUT %q: want a positive duration such as 15m or 1h", v)
+	}
 	return cfg, nil
 }
 

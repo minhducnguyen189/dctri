@@ -60,10 +60,11 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | --- | --- | --- |
 | `DCTRI_ADDR` | `:8080` | Listen address inside the container. |
 | `DCTRI_DATA_DIR` | `/data` | SQLite database directory (`dctri.db`). Volume `dctri-data`. |
-| `TRIVY_CACHE_DIR` | `/cache/trivy` | Trivy vulnerability DB and cache. Volume `dctri-trivy-cache`. |
+| `TRIVY_CACHE_DIR` | `/cache/trivy` | Trivy vulnerability DB and cache. Volume `dctri-trivy-cache`. The first scan downloads the DB (about 80 MB). After that, a scan refreshes it first only when it is more than 24 hours old. |
 | `DCTRI_RUNTIME_SOCKET` | auto-detect | Runtime API socket path inside the container. Unset: the first of `/var/run/docker.sock`, `/run/podman/podman.sock`, `/run/docker.sock` that answers. |
 | `DCTRI_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stdout. |
 | `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
+| `DCTRI_SCAN_TIMEOUT` | `15m` | Time limit for one scan, DB download included (a Go duration: `30m`, `1h`). A scan that runs over is stopped and marked failed. |
 
 Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
 

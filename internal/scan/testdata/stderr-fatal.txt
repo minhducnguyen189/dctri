@@ -1,0 +1,4 @@
+2026-12-12T05:17:24Z	FATAL	Fatal error	run error: image scan error: scan error: unable to initialize a scan service: unable to initialize artifact: unable to initialize container image: unable to find the specified image "does-not-exist:nope" in ["docker"]: 1 error occurred:
+	* docker error: unable to inspect the image (does-not-exist:nope): Error response from daemon: failed to find image does-not-exist:nope: docker.io/library/does-not-exist:nope: No such image
+
+

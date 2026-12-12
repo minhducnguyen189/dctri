@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
+	"github.com/minhducnguyen189/dctri/internal/ids"
 )
 
 const maxCreateUserBody = 4 << 10 // 4 KiB
@@ -72,7 +73,7 @@ func (h *usersHandler) create(w http.ResponseWriter, r *http.Request) {
 // locked out from their next request. The admin can't delete themselves.
 func (h *usersHandler) delete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !auth.ValidID(id) {
+	if !ids.Valid(id) {
 		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
 		return
 	}

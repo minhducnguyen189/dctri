@@ -1,20 +1,20 @@
-package auth
+package ids
 
 import (
 	"strings"
 	"testing"
 )
 
-func TestNewID_IsUUIDv7AndUnique(t *testing.T) {
+func TestNew_IsUUIDv7AndUnique(t *testing.T) {
 	seen := map[string]bool{}
 	prev := ""
 	for range 100 {
-		id, err := newID()
+		id, err := New()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !ValidID(id) || id[14] != '7' || !strings.ContainsRune("89ab", rune(id[19])) {
-			t.Fatalf("newID = %q, want a canonical UUIDv7", id)
+		if !Valid(id) || id[14] != '7' || !strings.ContainsRune("89ab", rune(id[19])) {
+			t.Fatalf("New = %q, want a canonical UUIDv7", id)
 		}
 		if seen[id] {
 			t.Fatalf("duplicate id %s", id)
@@ -26,7 +26,7 @@ func TestNewID_IsUUIDv7AndUnique(t *testing.T) {
 	}
 }
 
-func TestValidID(t *testing.T) {
+func TestValid(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
 		want bool
@@ -39,8 +39,8 @@ func TestValidID(t *testing.T) {
 		{"", false},
 		{"0190000z-0000-7000-8000-000000000000", false},
 	} {
-		if got := ValidID(tc.in); got != tc.want {
-			t.Errorf("ValidID(%q) = %v, want %v", tc.in, got, tc.want)
+		if got := Valid(tc.in); got != tc.want {
+			t.Errorf("Valid(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/db"
+	"github.com/minhducnguyen189/dctri/internal/ids"
 )
 
 const validBody = `{"username":"admin","password":"twelve chars","passwordConfirm":"twelve chars"}`
@@ -109,7 +110,7 @@ func TestPostSetupCreatesAdminAndSession(t *testing.T) {
 	}
 	var body struct{ User UserJSON }
 	json.Unmarshal(rec.Body.Bytes(), &body)
-	if !auth.ValidID(body.User.ID) || body.User.Username != "admin" || !body.User.IsAdmin {
+	if !ids.Valid(body.User.ID) || body.User.Username != "admin" || !body.User.IsAdmin {
 		t.Fatalf("body = %s", rec.Body)
 	}
 	if strings.Contains(rec.Body.String(), "argon2") || strings.Contains(rec.Body.String(), "password") {

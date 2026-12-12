@@ -1,0 +1,15 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "localhost/empty:1",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "ImageID": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "Results": [
+    {
+      "Target": "localhost/empty:1 (alpine 3.21.0)",
+      "Class": "os-pkgs",
+      "Type": "alpine"
+    }
+  ]
+}

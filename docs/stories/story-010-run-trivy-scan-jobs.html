@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="010">
 <meta name="doc:epic" content="003">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="10">
 <title>Story 010: Run Trivy scans as queued background jobs</title>
 <style>
@@ -25,13 +25,13 @@
 <p>As an administrator, I want scans to run in a background queue and their results saved, so that scans don't block the UI and results are kept for history.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given a scan is enqueued for an image, when the worker picks it up, then it runs Trivy against the local image (no registry pull) and stores every vulnerability (CVE ID, package, installed version, fixed version, severity, title, primary URL) linked to the image ID, repo:tag, and scan timestamp.</li>
-  <li>☐ Given several scans are enqueued, when the worker runs, then they execute one at a time in FIFO order, and each has status queued → running → succeeded/failed.</li>
-  <li>☐ Given the same image is already queued or running, when another scan is requested, then no duplicate job is created and the existing job is returned.</li>
-  <li>☐ Given Trivy fails (e.g. DB download fails, image removed), when the job ends, then status is <code>failed</code> with Trivy's error message stored.</li>
-  <li>☐ Given the app restarts while a job is <code>running</code>, when it starts again, then that job is marked <code>failed</code> ("interrupted by restart") and queued jobs continue.</li>
-  <li>☐ Given the Trivy vulnerability DB is older than 24 h, when a scan starts, then Trivy updates it first; the DB version/date is recorded on each scan.</li>
-  <li>☐ Given a scan is enqueued, when it is stored, then it records its trigger (<code>user</code>, <code>schedule</code> or <code>upgrade</code>) and who or what triggered it, following the deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule"); given that user is later deleted, then the job and its vulnerabilities remain, with the user reference set to NULL.</li>
+  <li>☑ Given a scan is enqueued for an image, when the worker picks it up, then it runs Trivy against the local image (no registry pull) and stores every vulnerability (CVE ID, package, installed version, fixed version, severity, title, primary URL) linked to the image ID, repo:tag, and scan timestamp.</li>
+  <li>☑ Given several scans are enqueued, when the worker runs, then they execute one at a time in FIFO order, and each has status queued → running → succeeded/failed.</li>
+  <li>☑ Given the same image is already queued or running, when another scan is requested, then no duplicate job is created and the existing job is returned.</li>
+  <li>☑ Given Trivy fails (e.g. DB download fails, image removed), when the job ends, then status is <code>failed</code> with Trivy's error message stored.</li>
+  <li>☑ Given the app restarts while a job is <code>running</code>, when it starts again, then that job is marked <code>failed</code> ("interrupted by restart") and queued jobs continue.</li>
+  <li>☑ Given the Trivy vulnerability DB is older than 24 h, when a scan starts, then Trivy updates it first; the DB version/date is recorded on each scan.</li>
+  <li>☑ Given a scan is enqueued, when it is stored, then it records its trigger (<code>user</code>, <code>schedule</code> or <code>upgrade</code>) and who or what triggered it, following the deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule"); given that user is later deleted, then the job and its vulnerabilities remain, with the user reference set to NULL.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-007</p>

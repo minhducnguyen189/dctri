@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/db"
+	"github.com/minhducnguyen189/dctri/internal/ids"
 )
 
 func openDB(t *testing.T) *sql.DB {
@@ -58,7 +59,7 @@ func TestCreateFirstAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ValidID(u.ID) || u.Username != "Admin" || !u.IsAdmin || !u.CreatedAt.Equal(fixed) {
+	if !ids.Valid(u.ID) || u.Username != "Admin" || !u.IsAdmin || !u.CreatedAt.Equal(fixed) {
 		t.Fatalf("user = %+v", u)
 	}
 	var hash, created string

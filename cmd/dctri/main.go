@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/httpapi"
+	"github.com/minhducnguyen189/dctri/internal/scan"
 	"github.com/minhducnguyen189/dctri/internal/version"
 	"github.com/minhducnguyen189/dctri/internal/web"
 )
@@ -91,6 +93,24 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		logger.Info("container runtime connected", "runtime", info.Kind, "version", info.Version, "api_version", info.APIVersion, "socket", info.Socket)
 	}
 
+	// Scans: jobs a stop or crash left running are failed before the worker
+	// starts, so it only ever sees queued jobs.
+	scans := scan.NewQueue(&scan.Store{DB: conn}, nil)
+	if n, err := scans.RecoverInterrupted(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		logger.Warn("scans interrupted by the restart marked failed", "count", n)
+	}
+	if _, err := exec.LookPath("trivy"); err != nil {
+		logger.Warn("trivy not found on PATH; scans will fail until it is installed")
+	}
+	worker := &scan.Worker{
+		Queue: scans, Engine: rt, Logger: logger, Timeout: cfg.ScanTimeout,
+		Runner: &scan.TrivyRunner{CacheDir: cfg.TrivyCacheDir},
+	}
+	workerDone := make(chan struct{})
+	go func() { defer close(workerDone); worker.Run(ctx) }()
+
 	sessions := &auth.SessionStore{DB: conn}
 	limiter := &auth.LoginLimiter{DB: conn}
 	go cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter)
@@ -120,6 +140,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shutdown: %w", err)
+	}
+	// The worker stops its Trivy on ctx; wait so the database closes after it.
+	select {
+	case <-workerDone:
+	case <-shutdownCtx.Done():
+		logger.Warn("scan worker did not stop in time")
 	}
 	return nil
 }

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/minhducnguyen189/dctri/internal/ids"
 )
 
 // unknownID is a well-formed UUIDv7 that no row has.
@@ -36,7 +38,7 @@ func TestUserStore_Create_NonAdminFlagged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ValidID(u.ID) || u.Username != "bob" || u.IsAdmin || !u.MustChangePassword || !u.CreatedAt.Equal(fixed) {
+	if !ids.Valid(u.ID) || u.Username != "bob" || u.IsAdmin || !u.MustChangePassword || !u.CreatedAt.Equal(fixed) {
 		t.Fatalf("Create = %+v", u)
 	}
 	got, hash, err := s.ByUsername(context.Background(), "BOB")
