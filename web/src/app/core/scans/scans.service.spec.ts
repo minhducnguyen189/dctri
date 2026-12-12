@@ -3,8 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
-import { hexId, job } from './scans.fixtures';
-import { SCANS_LATEST_URL, SCANS_URL } from './scans.model';
+import { detail, finding, hexId, job } from './scans.fixtures';
+import { SCANS_LATEST_URL, SCANS_URL, isFinding, scanUrl } from './scans.model';
 import { ScansService } from './scans.service';
 
 function respond(
@@ -118,5 +118,56 @@ describe('ScansService', () => {
         .flush({ error: 'internal' }, { status: 500, statusText: 'x' });
       expect(await p).toEqual({ kind: 'failed', reason: 'server' });
     });
+  });
+
+  describe('get', () => {
+    const id = '0190a000-0000-7000-8000-000000000001';
+
+    async function get(status: number, body: unknown) {
+      const p = firstValueFrom(service.get(id));
+      const r = http.expectOne(scanUrl(id));
+      expect(r.request.method).toBe('GET');
+      respond(r, status, body);
+      return p;
+    }
+
+    it('returns the scan and findings on 200', async () => {
+      const body = { scan: detail(), findings: [finding()] };
+      expect(await get(200, body)).toEqual({ kind: 'ok', ...body });
+    });
+
+    it('maps 404 not_found to not-found', async () => {
+      expect(await get(404, { error: 'not_found' })).toEqual({ kind: 'not-found' });
+    });
+
+    it('maps 500 to server and a network error to unreachable', async () => {
+      expect(await get(500, { error: 'internal' })).toEqual({ kind: 'failed', reason: 'server' });
+      expect(await get(0, null)).toEqual({ kind: 'failed', reason: 'unreachable' });
+    });
+
+    it('rejects a malformed body', async () => {
+      expect(await get(200, { scan: job(), findings: [] })).toEqual({
+        kind: 'failed',
+        reason: 'unreachable',
+      });
+      expect(await get(200, { scan: detail(), findings: null })).toEqual({
+        kind: 'failed',
+        reason: 'unreachable',
+      });
+      expect(await get(200, '<html>')).toEqual({ kind: 'failed', reason: 'unreachable' });
+    });
+  });
+});
+
+describe('isFinding', () => {
+  it('accepts a finding', () => {
+    expect(isFinding(finding())).toBe(true);
+  });
+
+  it('rejects an unknown severity and a missing targets', () => {
+    expect(isFinding({ ...finding(), severity: 'SEVERE' })).toBe(false);
+    const { targets: _, ...noTargets } = finding();
+    expect(isFinding(noTargets)).toBe(false);
+    expect(isFinding({ ...finding(), targets: [1] })).toBe(false);
   });
 });

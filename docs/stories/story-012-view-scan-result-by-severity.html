@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="012">
 <meta name="doc:epic" content="003">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="12">
 <title>Story 012: View a scan result grouped by severity</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want to see a scan's CVEs broken down by CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN, so that I know what to fix first.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given a succeeded scan, when I open it, then I see a count per severity (CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN) with distinct colours, and the scan date and Trivy DB date.</li>
-  <li>☐ Given the CVE table, when I view it, then each row shows CVE ID (linked to its URL), severity, package, installed version, fixed version (or "no fix"), and title, sorted by severity then CVE ID.</li>
-  <li>☐ Given I click a severity count or use the filter, then the table shows only that severity; a "Has fix" toggle hides CVEs without a fixed version.</li>
-  <li>☐ Given a scan with zero vulnerabilities, when I open it, then I see "No vulnerabilities found" with all counts at 0.</li>
-  <li>☐ Given a failed scan, when I open it, then I see the error instead of the table.</li>
+  <li>☑ Given a succeeded scan, when I open it, then I see a count per severity (CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN) with distinct colours, and the scan date and Trivy DB date.</li>
+  <li>☑ Given the CVE table, when I view it, then each row shows CVE ID (linked to its URL), severity, package, installed version, fixed version (or "no fix"), and title, sorted by severity then CVE ID.</li>
+  <li>☑ Given I click a severity count or use the filter, then the table shows only that severity; a "Has fix" toggle hides CVEs without a fixed version.</li>
+  <li>☑ Given a scan with zero vulnerabilities, when I open it, then I see "No vulnerabilities found" with all counts at 0.</li>
+  <li>☑ Given a failed scan, when I open it, then I see the error instead of the table.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-010</p>
