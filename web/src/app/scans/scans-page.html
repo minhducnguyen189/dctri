@@ -1,0 +1,172 @@
+<div class="head">
+  <h1 #heading tabindex="-1">Scan queue</h1>
+  @if (state().kind !== 'error') {
+    <button
+      matButton
+      type="button"
+      class="stitched refresh"
+      [class.busy]="refreshing() || state().kind === 'loading'"
+      [attr.aria-disabled]="refreshing() || state().kind === 'loading' ? 'true' : null"
+      (click)="refresh()"
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        aria-hidden="true"
+      >
+        <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+        <path d="M20 4v7h-7" />
+      </svg>
+      Refresh
+    </button>
+  }
+</div>
+<p class="muted">
+  Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.
+</p>
+
+@let s = state();
+@switch (s.kind) {
+  @case ('loading') {
+    <div class="card tablewrap" aria-busy="true">
+      <span class="sr-only">Loading scan queue…</span>
+      <table aria-hidden="true">
+        <thead>
+          <tr>
+            <th>Image</th>
+            <th>Status</th>
+            <th>Triggered by</th>
+            <th>Queued</th>
+            <th class="num">Duration</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (w of [140, 110, 160]; track $index) {
+            <tr>
+              <td><span class="skel" [style.width.px]="w"></span></td>
+              <td><span class="skel" style="width: 70px"></span></td>
+              <td><span class="skel" style="width: 60px"></span></td>
+              <td><span class="skel" style="width: 40px"></span></td>
+              <td class="num"><span class="skel" style="width: 30px"></span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load the scan queue.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('ok') {
+    @if (jobs().length === 0) {
+      <div class="card empty">
+        <h2>No scans yet.</h2>
+        <p class="muted">
+          Scan an image from the <a routerLink="/images">Images</a> page and it shows up here.
+        </p>
+      </div>
+    } @else {
+      <div class="card tablewrap">
+        <table>
+          <caption class="sr-only">
+            Scan queue
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Image</th>
+              <th scope="col">Status</th>
+              <th scope="col">Triggered by</th>
+              <th scope="col">Queued</th>
+              <th scope="col" class="num">Duration</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (j of jobs(); track j.id) {
+              @let open = expanded().has(j.id);
+              @let who = triggeredBy(j);
+              <tr>
+                <td class="repo">
+                  <a [routerLink]="['/images', imageRouteId(j.imageId)]">{{ imageLabel(j) }}</a>
+                </td>
+                <td class="status">
+                  @if (j.status === 'failed') {
+                    <button
+                      type="button"
+                      class="failed"
+                      [attr.aria-expanded]="open"
+                      [attr.aria-controls]="'job-error-' + j.id"
+                      [title]="j.error"
+                      (click)="toggleError(j)"
+                    >
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="3"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 6l12 12M18 6L6 18" />
+                      </svg>
+                      failed
+                      <svg
+                        class="caret"
+                        [class.up]="open"
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="3"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </button>
+                  } @else {
+                    <app-status-chip [tone]="tone(j)" [label]="j.status" />
+                  }
+                </td>
+                <td
+                  class="who"
+                  [class.deleted]="j.trigger !== 'schedule' && j.triggeredBy === null"
+                >
+                  {{ who }}
+                </td>
+                <td class="date">
+                  <time [attr.datetime]="j.queuedAt">{{ queued(j) }}</time>
+                </td>
+                <td class="num">{{ duration(j) }}</td>
+              </tr>
+              @if (open) {
+                <tr class="errrow">
+                  <td></td>
+                  <td colspan="4">
+                    <app-scan-error [id]="'job-error-' + j.id" [text]="j.error" />
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

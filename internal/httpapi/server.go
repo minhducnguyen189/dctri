@@ -20,6 +20,7 @@ type Deps struct {
 	Users        UserStore
 	Sessions     SessionStore
 	Limiter      LoginLimiter
+	Scans        ScanQueue // scan.Queue in production
 	CookieSecure auth.CookieSecureMode
 	Version      string
 	SPA          http.Handler
@@ -63,6 +64,11 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("GET /api/images/{id}", img.detail)
 	ctr := &containersHandler{deps: d}
 	protected.HandleFunc("GET /api/containers", ctr.list)
+	// Any signed-in user can scan and see the queue (story 011).
+	sc := &scansHandler{deps: d}
+	protected.HandleFunc("POST /api/scans", sc.create)
+	protected.HandleFunc("GET /api/scans", sc.list)
+	protected.HandleFunc("GET /api/scans/latest", sc.latest)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

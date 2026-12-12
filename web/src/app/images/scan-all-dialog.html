@@ -1,0 +1,53 @@
+@let s = state();
+<h2 id="scan-all-title">Scan all images?</h2>
+<p>
+  This queues {{ ids.length }} tagged {{ ids.length === 1 ? 'image' : 'images' }}. Scans run one at
+  a time, roughly 1–2 minutes each.
+</p>
+@if (s.kind === 'error') {
+  <app-banner tone="err" role="alert">
+    <strong>Couldn’t queue scans.</strong>
+    @if (s.reason === 'unreachable') {
+      The server didn’t respond. Check that the dctri container is running with
+      <code>docker compose ps</code>, then try again.
+    } @else {
+      Something went wrong on the server. Check the logs with
+      <code>docker compose logs dctri</code>, then try again.
+    }
+  </app-banner>
+} @else {
+  <p class="muted">Images already queued keep their place.</p>
+}
+
+<div class="actions" [attr.aria-busy]="s.kind === 'queuing' ? 'true' : null">
+  <button
+    matButton
+    type="button"
+    class="stitched cancel"
+    [attr.aria-disabled]="s.kind === 'queuing' ? 'true' : null"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button
+    matButton="filled"
+    type="button"
+    class="confirm"
+    [class.busy]="s.kind === 'queuing'"
+    [attr.aria-disabled]="s.kind === 'queuing' ? 'true' : null"
+    (click)="confirm()"
+  >
+    @switch (s.kind) {
+      @case ('queuing') {
+        <span class="spin" aria-hidden="true"></span>
+        Queuing…
+      }
+      @case ('error') {
+        Try again
+      }
+      @default {
+        Scan all
+      }
+    }
+  </button>
+</div>

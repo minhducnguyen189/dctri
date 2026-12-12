@@ -119,7 +119,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Addr: cfg.Addr,
 		Handler: httpapi.NewServer(httpapi.Deps{
 			DB: conn, Engine: rt, Version: version.Version,
-			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter,
+			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter, Scans: scans,
 			CookieSecure: cfg.CookieSecure,
 			SPA:          web.Handler(web.Dist), Logger: logger,
 		}),

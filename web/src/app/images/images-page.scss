@@ -357,3 +357,59 @@ app-banner {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+// Story 011: scan actions, selection and the Latest scan column.
+.acts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.spin.on-dark {
+  border-color: rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+}
+
+.scan-feedback {
+  max-width: 720px;
+}
+
+th.sel,
+td.sel {
+  width: 28px;
+  padding-right: 0;
+}
+
+.cb {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--green-t);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+tr.picked td {
+  background: rgba(226, 179, 72, 0.16);
+}
+
+td.act {
+  text-align: right;
+}
+
+.scan-row[aria-disabled='true'] {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+tr.errrow td {
+  height: auto;
+  padding: 0 8px 10px;
+  white-space: normal;
+}

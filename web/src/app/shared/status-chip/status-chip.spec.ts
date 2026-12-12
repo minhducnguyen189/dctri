@@ -25,4 +25,11 @@ describe('StatusChip', () => {
     expect(render('bad', 'Error').querySelector('svg[aria-hidden="true"]')).toBeTruthy();
     expect(render('neutral', 'Unknown').querySelector('svg')).toBeNull();
   });
+
+  it('shows a decorative dot for the run tone', () => {
+    const el = render('run', 'Scanning…');
+    expect(el.classList.contains('run')).toBe(true);
+    expect(el.querySelector('.dot[aria-hidden="true"]')).toBeTruthy();
+    expect(el.textContent?.trim()).toBe('Scanning…');
+  });
 });

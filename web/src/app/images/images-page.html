@@ -1,36 +1,82 @@
 <div class="head">
   <h1 #heading tabindex="-1">Images</h1>
   @if (state().kind !== 'runtime-down') {
-    <button
-      matButton
-      type="button"
-      class="stitched refresh"
-      [class.busy]="refreshing() || loading()"
-      [attr.aria-disabled]="refreshing() || loading() ? 'true' : null"
-      (click)="refresh()"
-    >
-      @if (refreshing()) {
-        <span class="spin" aria-hidden="true"></span>
-        Refreshing…
-      } @else {
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          aria-hidden="true"
-        >
-          <path d="M20 11a8 8 0 1 0-2.3 5.7" />
-          <path d="M20 4v7h-7" />
-        </svg>
-        Refresh
-      }
-    </button>
+    <div class="acts">
+      <button
+        matButton="filled"
+        type="button"
+        class="scan-selected"
+        [disabled]="selected().length === 0 || queuing() || loading()"
+        (click)="scanSelected()"
+      >
+        @if (queuing() && selected().length > 0) {
+          <span class="spin on-dark" aria-hidden="true"></span>
+          Queuing…
+        } @else {
+          Scan selected ({{ selected().length }})
+        }
+      </button>
+      <button
+        matButton
+        type="button"
+        class="stitched scan-all"
+        [disabled]="tagged().length === 0 || queuing() || loading()"
+        (click)="openScanAll()"
+      >
+        Scan all
+      </button>
+      <button
+        matButton
+        type="button"
+        class="stitched refresh"
+        [class.busy]="refreshing() || loading()"
+        [attr.aria-disabled]="refreshing() || loading() ? 'true' : null"
+        (click)="refresh()"
+      >
+        @if (refreshing()) {
+          <span class="spin" aria-hidden="true"></span>
+          Refreshing…
+        } @else {
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+            <path d="M20 4v7h-7" />
+          </svg>
+          Refresh
+        }
+      </button>
+    </div>
   }
 </div>
 <p class="muted">Images on this host. Each tag is its own row.</p>
+
+<!-- One status region for scan feedback and finished-scan announcements (never moves focus). -->
+@let f = feedback();
+<div class="scan-status" role="status" aria-atomic="true">
+  @if (f && f.tone !== 'err') {
+    <app-banner [tone]="f.tone" class="scan-feedback">{{ f.text }}</app-banner>
+  }
+  <span class="sr-only">{{ announcement() }}</span>
+</div>
+@if (f && f.tone === 'err') {
+  <app-banner tone="err" role="alert" class="scan-feedback">
+    <strong>Couldn’t queue scans.</strong>
+    @if (f.reason === 'unreachable') {
+      The server didn’t respond. Check that the dctri container is running with
+      <code>docker compose ps</code>, then try again.
+    } @else {
+      Something went wrong on the server. Check the logs with
+      <code>docker compose logs dctri</code>, then try again.
+    }
+  </app-banner>
+}
 
 @let s = state();
 <!-- One toolbar for every state, so the search box keeps focus while the results change. -->
@@ -119,23 +165,29 @@
       <table aria-hidden="true">
         <thead>
           <tr>
+            <th class="sel"></th>
             <th>Repository</th>
             <th>Tag</th>
             <th>Image ID</th>
             <th class="num">Size</th>
             <th>Created</th>
             <th class="num">Containers</th>
+            <th>Latest scan</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
           @for (w of [220, 90, 140, 110]; track $index) {
             <tr>
+              <td class="sel"><span class="skel" style="width: 18px"></span></td>
               <td><span class="skel" [style.width.px]="w"></span></td>
               <td><span class="skel" style="width: 50px"></span></td>
               <td><span class="skel" style="width: 96px"></span></td>
               <td class="num"><span class="skel" style="width: 52px"></span></td>
               <td><span class="skel" style="width: 80px"></span></td>
               <td class="num"><span class="skel" style="width: 18px"></span></td>
+              <td><span class="skel" style="width: 120px"></span></td>
+              <td><span class="skel" style="width: 52px"></span></td>
             </tr>
           }
         </tbody>
@@ -179,17 +231,42 @@
             </caption>
             <thead>
               <tr>
+                <th scope="col" class="sel">
+                  <input
+                    type="checkbox"
+                    class="cb"
+                    aria-label="Select all visible images"
+                    [checked]="header() === 'all'"
+                    [indeterminate]="header() === 'some'"
+                    (change)="toggleAll()"
+                  />
+                </th>
                 <th scope="col">Repository</th>
                 <th scope="col">Tag</th>
                 <th scope="col">Image ID</th>
                 <th scope="col" class="num">Size</th>
                 <th scope="col">Created</th>
                 <th scope="col" class="num">Containers</th>
+                <th scope="col">Latest scan</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               @for (r of visibleRows(); track r.key) {
-                <tr [class.untagged]="r.untagged">
+                @let label =
+                  r.untagged ? 'untagged image ' + r.shortId : r.repository + ':' + r.tag;
+                @let job = scanJob(r);
+                @let open = expanded().has(r.key) && job?.status === 'failed';
+                <tr [class.untagged]="r.untagged" [class.picked]="selection().has(r.id)">
+                  <td class="sel">
+                    <input
+                      type="checkbox"
+                      class="cb"
+                      [attr.aria-label]="'Select ' + label"
+                      [checked]="selection().has(r.id)"
+                      (change)="toggleRow(r)"
+                    />
+                  </td>
                   @if (r.untagged) {
                     <td class="repo">
                       <a
@@ -223,7 +300,38 @@
                     }
                   </td>
                   <td class="num">{{ r.containers }}</td>
+                  <td class="scan">
+                    <app-scan-cell
+                      [job]="job"
+                      [expanded]="open"
+                      [errorId]="'scan-error-' + $index"
+                      (toggleError)="toggleError(r)"
+                    />
+                  </td>
+                  <td class="act">
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched sm scan-row"
+                      [attr.aria-label]="
+                        (job?.status === 'failed' ? 'Retry scan of ' : 'Scan ') + label
+                      "
+                      [attr.aria-disabled]="isActive(job) || queuing() ? 'true' : null"
+                      [title]="isActive(job) ? 'Already queued' : ''"
+                      (click)="scanRow(r)"
+                    >
+                      {{ job?.status === 'failed' ? 'Retry' : 'Scan' }}
+                    </button>
+                  </td>
                 </tr>
+                @if (open) {
+                  <tr class="errrow">
+                    <td></td>
+                    <td colspan="8">
+                      <app-scan-error [id]="'scan-error-' + $index" [text]="job!.error" />
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
           </table>

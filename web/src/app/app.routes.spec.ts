@@ -96,8 +96,22 @@ describe('app routes: runtime pages (story 007)', () => {
     expect(dataOf('images/:id')).toEqual({ runtime: true });
   });
 
-  it('does not flag Users or Settings', () => {
+  it('does not flag Users, Settings or Scan queue (it reads only the database)', () => {
     expect(dataOf('users')?.['runtime']).toBeUndefined();
+    expect(dataOf('scans')?.['runtime']).toBeUndefined();
     expect(dataOf('settings')?.['runtime']).toBeUndefined();
+  });
+});
+
+describe('app routes: scan queue (story 011)', () => {
+  it('routes /scans to the Scan queue page for every signed-in user', async () => {
+    const scans = routes
+      .flatMap((r) => r.children ?? [])
+      .flatMap((r) => (r.children ? r.children : [r]))
+      .find((r) => r.path === 'scans');
+    expect(scans?.title).toBe('Scan queue · dctri');
+    expect(scans?.canActivate).toBeUndefined();
+    const { ScansPage } = await import('./scans/scans-page');
+    expect(await (scans?.loadComponent as () => Promise<unknown>)()).toBe(ScansPage);
   });
 });

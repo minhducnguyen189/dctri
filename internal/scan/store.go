@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/ids"
@@ -257,4 +258,120 @@ func (s *Store) Vulnerabilities(ctx context.Context, scanID string) ([]Vulnerabi
 func isUniqueViolation(err error) bool {
 	var se *sqlite.Error
 	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+}
+
+// jobsWithUser is scan_jobs joined with the triggering user's name. A
+// deleted user leaves triggered_by_user_id NULL, so username is NULL too.
+const jobsWithUser = `(SELECT scan_jobs.*, users.username AS username
+	FROM scan_jobs LEFT JOIN users ON users.id = scan_jobs.triggered_by_user_id)`
+
+// ListActive returns every queued and running job: running first, then
+// queued in FIFO order.
+func (s *Store) ListActive(ctx context.Context) ([]JobView, error) {
+	return s.listViews(ctx, "list active scans", `
+		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		WHERE status IN ('queued', 'running')
+		ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END, id`)
+}
+
+// ListRecent returns the newest limit finished jobs, newest first.
+func (s *Store) ListRecent(ctx context.Context, limit int) ([]JobView, error) {
+	return s.listViews(ctx, "list recent scans", `
+		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		WHERE status IN ('succeeded', 'failed')
+		ORDER BY finished_at DESC, id DESC LIMIT ?`, limit)
+}
+
+// LatestPerImage returns each image's newest job. Ids are UUIDv7 in enqueue
+// order, so an image's queued or running job is always its newest.
+func (s *Store) LatestPerImage(ctx context.Context) ([]JobView, error) {
+	return s.listViews(ctx, "list latest scans", `
+		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		WHERE id IN (SELECT max(id) FROM scan_jobs GROUP BY image_id)
+		ORDER BY id`)
+}
+
+func (s *Store) listViews(ctx context.Context, what, query string, args ...any) ([]JobView, error) {
+	rows, err := s.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	defer rows.Close()
+	views := []JobView{}
+	for rows.Next() {
+		var name sql.NullString
+		j, err := scanJob(withExtra{rows, &name})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", what, err)
+		}
+		v := JobView{Job: j}
+		if name.Valid {
+			v.Username = &name.String
+		}
+		views = append(views, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	if err := s.addCounts(ctx, views); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	return views, nil
+}
+
+// withExtra lets scanJob read a row that has extra columns after jobColumns.
+type withExtra struct {
+	r     rowScanner
+	extra any
+}
+
+func (w withExtra) Scan(dest ...any) error { return w.r.Scan(append(dest, w.extra)...) }
+
+// addCounts sets Counts on the succeeded jobs among views, in one query.
+func (s *Store) addCounts(ctx context.Context, views []JobView) error {
+	idx := map[string]int{}
+	args := []any{}
+	for i, v := range views {
+		if v.Status == StatusSucceeded {
+			idx[v.ID] = i
+			args = append(args, v.ID)
+			views[i].Counts = &Counts{}
+		}
+	}
+	if len(args) == 0 {
+		return nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT scan_id, severity, COUNT(*) FROM (
+			SELECT DISTINCT scan_id, severity, vulnerability_id, pkg_name, installed_version
+			FROM scan_vulnerabilities WHERE scan_id IN (?`+strings.Repeat(", ?", len(args)-1)+`)
+		) GROUP BY scan_id, severity`, args...)
+	if err != nil {
+		return fmt.Errorf("count vulnerabilities: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			id  string
+			sev Severity
+			n   int
+		)
+		if err := rows.Scan(&id, &sev, &n); err != nil {
+			return fmt.Errorf("count vulnerabilities: %w", err)
+		}
+		c := views[idx[id]].Counts
+		switch sev {
+		case SeverityCritical:
+			c.Critical = n
+		case SeverityHigh:
+			c.High = n
+		case SeverityMedium:
+			c.Medium = n
+		case SeverityLow:
+			c.Low = n
+		default:
+			c.Unknown = n
+		}
+	}
+	return rows.Err()
 }

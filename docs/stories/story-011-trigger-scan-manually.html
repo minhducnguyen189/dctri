@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="011">
 <meta name="doc:epic" content="003">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="11">
 <title>Story 011: Trigger a scan manually from the UI</title>
 <style>
@@ -92,12 +92,12 @@
 <p>As an administrator, I want to click "Scan" on one or more images, so that I can check their CVEs on demand.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given I am on Images, when I click Scan on a row, then a job is enqueued and the row shows "Queued", then "Scanning…", then the result, without a page reload.</li>
-  <li>☐ Given I select multiple images and click "Scan selected", then one job per image is enqueued.</li>
-  <li>☐ Given a "Scan all" button, when I click it and confirm, then every tagged image is enqueued.</li>
-  <li>☐ Given a scan fails, when I view the row, then it shows "Scan failed" with the error message on hover/click.</li>
-  <li>☐ Given I open Scan queue, when jobs exist, then I see queued/running/recent jobs with who triggered them (user or schedule).</li>
-  <li>☐ Given a job was triggered by a user who has since been deleted, when I open Scan queue, then the job is still listed and Triggered by shows "(deleted user)"; jobs from a schedule show "schedule: &lt;name&gt;", never "(deleted user)". (End-to-end check for story-005 AC 3; see the deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule").)</li>
+  <li>☑ Given I am on Images, when I click Scan on a row, then a job is enqueued and the row shows "Queued", then "Scanning…", then the result, without a page reload.</li>
+  <li>☑ Given I select multiple images and click "Scan selected", then one job per image is enqueued.</li>
+  <li>☑ Given a "Scan all" button, when I click it and confirm, then every tagged image is enqueued.</li>
+  <li>☑ Given a scan fails, when I view the row, then it shows "Scan failed" with the error message on hover/click.</li>
+  <li>☑ Given I open Scan queue, when jobs exist, then I see queued/running/recent jobs with who triggered them (user or schedule).</li>
+  <li>☑ Given a job was triggered by a user who has since been deleted, when I open Scan queue, then the job is still listed and Triggered by shows "(deleted user)"; jobs from a schedule show "schedule: &lt;name&gt;", never "(deleted user)". (End-to-end check for story-005 AC 3; see the deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule").)</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-008, story-010</p>
