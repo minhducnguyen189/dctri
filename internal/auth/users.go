@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/minhducnguyen189/dctri/internal/ids"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -84,7 +85,7 @@ func (s *UserStore) ByUsername(ctx context.Context, username string) (User, stri
 // check and the insert are one statement, so concurrent calls create exactly
 // one admin; the losers get ErrAlreadySetUp.
 func (s *UserStore) CreateFirstAdmin(ctx context.Context, username, passwordHash string) (User, error) {
-	id, err := newID()
+	id, err := ids.New()
 	if err != nil {
 		return User{}, fmt.Errorf("create admin: %w", err)
 	}
@@ -142,7 +143,7 @@ func (s *UserStore) List(ctx context.Context) ([]User, error) {
 // at first sign-in. A clash with an existing username, ignoring case, returns
 // ErrUsernameTaken; the unique index decides, so concurrent creates are safe.
 func (s *UserStore) Create(ctx context.Context, username, passwordHash string) (User, error) {
-	id, err := newID()
+	id, err := ids.New()
 	if err != nil {
 		return User{}, fmt.Errorf("create user: %w", err)
 	}

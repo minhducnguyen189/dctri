@@ -16,6 +16,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
+	"github.com/minhducnguyen189/dctri/internal/ids"
 )
 
 const (
@@ -123,7 +124,7 @@ func TestLoginSuccessSetsCookie(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.User.Username != adminName || !body.User.IsAdmin || !auth.ValidID(body.User.ID) {
+	if body.User.Username != adminName || !body.User.IsAdmin || !ids.Valid(body.User.ID) {
 		t.Fatalf("user = %+v", body.User)
 	}
 	c := sessionCookie(t, rec)
