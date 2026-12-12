@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="11">
+<meta name="doc:story" content="011">
+<meta name="doc:status" content="implemented">
+<title>Design: Trigger a scan manually from the UI (issue #11)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .note{font-size:13px;color:inherit;opacity:.8;margin:.5rem 0 0}
+  #mockups .frame{border:6px solid #2B2420;border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups a.lnk{color:var(--ink);font-weight:800;text-decoration:underline}
+  /* AppShell */
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;font-size:18px;font-weight:800;margin:0 6px 18px;color:var(--nav-ink)} #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);font-weight:700}
+  #mockups .top-right{display:flex;align-items:center;gap:14px}
+  #mockups .host{display:flex;align-items:center;gap:8px;color:var(--muted)} #mockups .host strong{color:var(--ink);font-weight:800}
+  #mockups .content{flex:1;padding:22px 26px}
+  #mockups h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  /* Buttons (MatButton .stitched) */
+  #mockups .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px;border-radius:12px;font-weight:800;white-space:nowrap;color:var(--ink);background:var(--card);background-image:var(--felt);background-size:3px 3px;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18)}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.sm{min-height:32px;padding:0 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.off{opacity:.45;box-shadow:none}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .spin{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn:not(.pri) .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner */
+  #mockups .banner{display:block;max-width:720px;margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)} #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner .btn{margin-top:10px}
+  /* Card */
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .empty{max-width:640px;margin-top:14px;padding:26px 24px;text-align:center}
+  #mockups .empty b{display:block;font-size:16px;font-weight:800;margin-bottom:4px;color:var(--ink)}
+  #mockups .placeholder{margin-top:14px;padding:40px;text-align:center;color:var(--muted);font-weight:700;border:2px dashed var(--line);border-radius:var(--radius-md)}
+  /* StatusChip */
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.none{background:transparent;color:var(--muted);outline:0;padding-left:0;font-weight:700;font-style:italic}
+  #mockups button.chip{border:0;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+  #mockups .chip .caret{font-size:10px}
+  #mockups .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;opacity:.85}
+  /* Severity counts (new:SeverityCounts) */
+  #mockups .sevs{display:inline-flex;gap:4px}
+  #mockups .sev{display:inline-block;min-width:38px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.c{background:var(--red);color:#fff} #mockups .sev.h{background:var(--orange);color:#fff} #mockups .sev.m{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .sev.l{background:var(--denim);color:#fff} #mockups .sev.u{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{background:transparent;color:var(--muted);outline:1px dashed var(--line);box-shadow:none}
+  /* Tables */
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:9px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups tbody tr:last-child td{border-bottom:0}
+  #mockups .tablewrap{padding:6px 14px 10px;margin-top:4px} #mockups td.num,#mockups th.num{text-align:right}
+  #mockups td.repo{font-weight:700} #mockups td.repo a{color:var(--ink);text-decoration:none}
+  #mockups tr.sel td{background:rgba(226,179,72,.16)}
+  #mockups tr.errrow td{padding-top:0;white-space:normal}
+  #mockups .errbox{display:block;padding:8px 12px;border-radius:10px;background:var(--err-bg);outline:1px dashed var(--err-st);outline-offset:-4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--ink);max-width:900px}
+  #mockups .cb{display:inline-block;width:18px;height:18px;border:1.5px solid var(--muted);border-radius:5px;vertical-align:middle;background:var(--input)}
+  #mockups .cb.on{background:var(--green-t);border-color:var(--green-t);position:relative}
+  #mockups .cb.on::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+  #mockups .cb.mixed{background:var(--green-t);border-color:var(--green-t);position:relative} #mockups .cb.mixed::after{content:"";position:absolute;left:3px;top:7px;width:9px;height:2.5px;background:#fff}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.5}
+  /* Page head + toolbar (story 008) */
+  #mockups .head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px}
+  #mockups .head .acts{display:flex;gap:10px;align-items:center}
+  #mockups .toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0 10px}
+  #mockups .search{display:flex;align-items:center;gap:8px;width:300px;height:38px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--muted)}
+  #mockups .switch{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-weight:700}
+  #mockups .tog{display:inline-block;position:relative;width:34px;height:18px;border-radius:9px;background:var(--gray);outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .tog::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  #mockups .count{margin-left:auto;color:var(--muted);font-size:12.5px;font-weight:700}
+  /* Dialog */
+  #mockups .scrim{display:flex;align-items:center;justify-content:center;min-height:420px;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:100%;max-width:460px;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog h3{margin-bottom:8px}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Trigger a scan manually from the UI (issue #11)</h1>
+<p>Story: <a href="../stories/story-011-trigger-scan-manually.html">story-011-trigger-scan-manually</a> · Epic: <a href="../epics/epic-003-scan-images-for-cves.html">epic-003-scan-images-for-cves</a></p>
+
+<h2>Summary</h2>
+<p>Three endpoints go on top of story 010's <code>scan.Queue</code>:</p>
+<ul>
+  <li><code>POST /api/scans</code> enqueues a scan for a list of image IDs;</li>
+  <li><code>GET /api/scans</code> returns the queue (every queued and running job, plus the last 50 finished);</li>
+  <li><code>GET /api/scans/latest</code> returns each image's newest job, with severity counts.</li>
+</ul>
+<p>The Images page gets row checkboxes, a Scan button on each row, "Scan selected (N)", "Scan all" with a confirmation dialog, and a "Latest scan" column. A new Scan queue page lives at <code>/scans</code>. A shared <code>ScanStatusService</code> polls every 2 s while any job is queued or running, so both pages update without a reload. Any signed-in user can scan.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given I am on Images, when I click Scan on a row, then a job is enqueued and the row shows "Queued", then "Scanning…", then the result, without a page reload.</td><td>
+      <ul>
+        <li>The row's Scan button calls <code>ScanStatusService.scan([imageId])</code>, which sends <code>POST /api/scans</code>. The returned job is merged into the service's <code>latest</code> map at once, so the row shows "Queued" without waiting for a poll.</li>
+        <li>The service then polls <code>GET /api/scans/latest</code> every 2 s while any job in the map is <code>queued</code> or <code>running</code>. The cell follows the status: "Queued", then "Scanning…", then either the severity counts (<code>new:SeverityCounts</code>, e.g. C 0 H 2 M 5 L 1 U 0) or "Scan failed".</li>
+        <li>The Images list itself is not reloaded. Only the scan map changes.</li>
+      </ul></td></tr>
+    <tr><td>AC 2: Given I select multiple images and click "Scan selected", then one job per image is enqueued.</td><td>
+      <ul>
+        <li>The selection is a <code>Set</code> of image IDs, not row keys. Ticking one tag row also ticks every other row with the same ID, and the button label counts distinct images.</li>
+        <li>"Scan selected (N)" posts all N IDs in a single request. The server calls <code>Queue.Enqueue</code> once per distinct ID.</li>
+        <li>An image that is already queued or running gets its existing job back (story 010 AC 3), so it never ends up with two jobs.</li>
+        <li>The selection is cleared once the request succeeds.</li>
+      </ul></td></tr>
+    <tr><td>AC 3: Given a "Scan all" button, when I click it and confirm, then every tagged image is enqueued.</td><td>
+      <ul>
+        <li>Scan all opens <code>new:ScanAllDialog</code> (a MatDialog, following the DeleteUserDialog pattern). It reads "This queues N tagged images", where N is the number of distinct IDs that have at least one tag in the loaded list.</li>
+        <li>Confirming posts exactly those IDs. Untagged images are left out, whether or not Show untagged is on.</li>
+        <li>The button is disabled when N is 0.</li>
+      </ul></td></tr>
+    <tr><td>AC 4: Given a scan fails, when I view the row, then it shows "Scan failed" with the error message on hover/click.</td><td>
+      <ul>
+        <li>A failed job renders a "Scan failed ▾" chip. The chip is a <code>&lt;button&gt;</code> with <code>aria-expanded</code> and the full error in its <code>title</code>, which covers hover.</li>
+        <li>Clicking it, or pressing Enter or Space on it, toggles an error row under the image's row, which covers click, keyboard and touch. That row shows the job's <code>error</code> verbatim (story 010 stores it ready to display).</li>
+        <li>The row's action button becomes "Retry", which does the same as Scan.</li>
+      </ul></td></tr>
+    <tr><td>AC 5: Given I open Scan queue, when jobs exist, then I see queued/running/recent jobs with who triggered them (user or schedule).</td><td>
+      <ul>
+        <li>The new <code>/scans</code> route ("Scans" in the side nav) renders <code>GET /api/scans</code> as one table. Active jobs come first in FIFO order (running, then queued), followed by up to 50 finished jobs, newest first.</li>
+        <li>The columns are Image, Status, Triggered by, Queued and Duration.</li>
+        <li>The page polls every 2 s while any job is active and stops when none are. A Refresh button handles the idle case.</li>
+      </ul></td></tr>
+    <tr><td>AC 6: Given a job was triggered by a user who has since been deleted, when I open Scan queue, then the job is still listed and Triggered by shows "(deleted user)"; jobs from a schedule show "schedule: &lt;name&gt;", never "(deleted user)".</td><td>
+      <ul>
+        <li><code>triggeredByLabel(job)</code> in <code>web/src/app/scans/triggered-by.ts</code> switches on <code>job.trigger</code>:
+          <ul>
+            <li><code>user</code>: <code>displayUsername(job.triggeredBy)</code>, which shows a NULL user (deleted) as "(deleted user)";</li>
+            <li><code>schedule</code>: <code>schedule: ${scheduleName}</code>, or plain "schedule" when <code>scheduleName</code> is null. It never calls <code>displayUsername</code>;</li>
+            <li><code>upgrade</code>: <code>upgrade: ${displayUsername(triggeredBy)}</code>.</li>
+          </ul></li>
+        <li>The server <code>LEFT JOIN</code>s <code>users</code>, so a job whose user is gone is still returned, with <code>triggeredBy: null</code>.</li>
+        <li>The handler test <code>TestScansList_DeletedUser</code> and the spec <code>triggered-by.spec.ts</code> close story-005 AC 3 end to end.</li>
+      </ul></td></tr>
+  </tbody>
+</table>
+
+<h2>Decisions from planning</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>What the Latest scan cell shows on success</td><td>Severity counts C/H/M/L/U, as the sketch shows. Story 013 keeps the host-wide exposure summary and any polish.</td><td>The counts are one <code>GROUP BY</code> away, and the sketch already agreed them.</td></tr>
+    <tr><td>Who can scan and see the queue</td><td>Any signed-in user. There are no admin checks on these routes.</td><td>Images and Containers are open to every user. A scan doesn't change the host, and Triggered by records who ran it.</td></tr>
+    <tr><td>Live status</td><td>Poll every 2 s while any job is queued or running. Polling stops when nothing is active and pauses while the tab is hidden (<code>document.visibilityState</code>).</td><td>It needs no server push plumbing, is easy to test with fake timers, and the story allows it.</td></tr>
+    <tr><td>How many finished jobs the queue shows</td><td>The last 50, newest first.</td><td>Bounded. Full history is story 014.</td></tr>
+    <tr><td>What the client sends</td><td>Image IDs only. The server picks the ref to scan.</td><td>Jobs are per ID (story 010). Rows for <code>nginx:latest</code> and <code>nginx:1.25.3</code> are the same image, and the server can't be handed a ref that doesn't belong to the ID.</td></tr>
+    <tr><td>The ref the server scans</td><td>The image's first tag in natural <code>repository:tag</code> order (the same order <code>toRows</code> uses), or the 64-hex ID when the image is untagged.</td><td>Deterministic and testable. The ID check after the scan (story 010) makes the choice of tag harmless.</td></tr>
+    <tr><td>Scan all: client list or server-side "all"?</td><td>The client posts the IDs it counted in the dialog.</td><td>What runs is exactly what the user confirmed. An image pulled since the page loaded isn't scanned behind their back.</td></tr>
+    <tr><td>How counts are de-duplicated</td><td><code>COUNT(DISTINCT vulnerability_id, pkg_name, installed_version)</code> per severity, so the same CVE in the same package across two targets counts once.</td><td>That matches how people read "5 HIGH". Story 012 must group its list the same way, and that requirement goes in its design.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Routes</strong>: add <code>scans</code> (lazy <code>ScansPage</code>, title "Scan queue · dctri", <code>data: { runtime: false }</code>, since the queue reads SQLite and works with the runtime down). Add a "Scans" nav link to <code>AppShell</code> after Containers, with a shield-check icon. The sketch's "Schedules" nav item is left out until epic 007.</li>
+  <li><strong>Images page changes</strong>:
+    <ul>
+      <li>A leading checkbox column, with a header checkbox that selects every visible row (untagged rows too, when Show untagged is on) and shows a mixed state for a partial selection.</li>
+      <li>The head shows "Scan selected (N)" (primary, disabled at N = 0), "Scan all" and Refresh.</li>
+      <li>A new "Latest scan" column, and a trailing action column with a Scan or Retry button.</li>
+      <li>All the story 008 states (empty, no-match, loading, error, runtime-down) are unchanged. While the runtime is down, the scan buttons are hidden along with the table.</li>
+    </ul></li>
+  <li><strong>Latest scan cell states</strong>:
+    <ul>
+      <li>Not scanned: muted italic "Not scanned".</li>
+      <li><code>queued</code>: neutral "Queued" chip.</li>
+      <li><code>running</code>: denim "Scanning…" chip with a dot.</li>
+      <li><code>failed</code>: red "Scan failed ▾" chip button.</li>
+      <li><code>succeeded</code>: <code>new:SeverityCounts</code>, five fixed-width pills in the order C H M L U. Zero counts render as muted, outlined pills (no fill), which keeps them at 4.5:1 or better. Each pill has an <code>aria-label</code> such as "2 high", and the group has <code>title="Scanned 2026-12-12 10:15"</code>.</li>
+    </ul>
+    While a job is queued or running, the row's Scan button is disabled, with <code>aria-disabled</code> and the tooltip "Already queued".</li>
+  <li><strong>Feedback after a POST</strong>: one banner above the toolbar, which replaces any earlier one:
+    <ul>
+      <li>ok, all queued: "Queued 2 scans." (or "Queued 1 scan.");</li>
+      <li>info, some already active: "Queued 1 scan. 1 image was already queued.";</li>
+      <li>warn, some missing: "1 image is no longer on this host and was skipped. Select Refresh to update the list.";</li>
+      <li>err, the request failed: copy below.</li>
+    </ul>
+    The ok and info banners clear after 6 s, or on the next action. Warn and err banners stay until the next action.</li>
+  <li><strong>Accessibility</strong> (ui-ux-pro-max "Contextual Live Badge Updates"):
+    <ul>
+      <li>One page-level <code>role="status" aria-atomic="true"</code> region announces transitions, e.g. "nginx:1.25.3 scan finished: 0 critical, 2 high". Rows aren't separate live regions.</li>
+      <li>The banners live in that region too, except the err banner, which uses <code>role="alert"</code>.</li>
+      <li>Each checkbox has <code>aria-label="Select nginx:1.25.3"</code>, and each Scan button <code>aria-label="Scan nginx:1.25.3"</code>.</li>
+      <li>Focus never moves on a status change.</li>
+    </ul></li>
+  <li><strong>Reused components</strong>: <code>MatButton</code> (<code>.stitched</code>), <code>Banner</code>, <code>StatusChip</code> (extended with a <code>run</code> tone in denim; <code>bad</code>, <code>ok</code> and <code>neutral</code> already exist), <code>MatDialog</code>, and <code>displayUsername</code>.</li>
+  <li><strong>New components</strong>: <code>SeverityCounts</code> (<code>web/src/app/shared/severity-counts/</code>, which story 013 reuses), <code>ScanCell</code> (the Latest scan cell and its error disclosure), <code>ScanAllDialog</code> and <code>ScansPage</code>.</li>
+  <li><strong>New theme tokens</strong>: none. The severity pills use the existing <code>--red</code>, <code>--orange</code>, <code>--yellow</code>, <code>--denim</code> and <code>--gray</code>.</li>
+  <li><strong>ui-ux-pro-max queries</strong>:
+    <ul>
+      <li><code>"table bulk selection actions" --domain ux</code> led to a checkbox column with bulk actions in the head, and a confirmation after a successful action.</li>
+      <li><code>"live status update screen reader" --domain ux</code> led to the single atomic status region.</li>
+      <li><code>--stack angular</code> found no match even after a retry, so this follows the existing project patterns.</li>
+    </ul>
+    Pre-delivery checks:
+    <ul>
+      <li>Status never relies on colour alone: every chip and pill has a text label.</li>
+      <li>Hit targets are at least 32 px in table rows, and 40 px for head buttons.</li>
+      <li>The error disclosure works without hover.</li>
+      <li>Contrast is checked in light and dark: white on <code>--orange</code> is 4.6:1, and ink on <code>--yellow</code> is 8:1.</li>
+    </ul></li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state. They refine the story's four sketches. The sketch's Schedules nav item is dropped, and new states have been added.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Images</td><td>scanning (every cell state, a selection, a failure expanded)</td><td><a href="#mockup-images-scanning">mockup-images-scanning</a></td><td>MatButton, Banner, StatusChip, new:ScanCell, new:SeverityCounts</td></tr>
+    <tr><td>Images</td><td>scan-request-failed</td><td><a href="#mockup-images-scan-error">mockup-images-scan-error</a></td><td>Banner</td></tr>
+    <tr><td>Images</td><td>some images missing</td><td><a href="#mockup-images-scan-missing">mockup-images-scan-missing</a></td><td>Banner</td></tr>
+    <tr><td>Scan all dialog</td><td>confirm</td><td><a href="#mockup-scan-all-confirm">mockup-scan-all-confirm</a></td><td>MatDialog, new:ScanAllDialog</td></tr>
+    <tr><td>Scan all dialog</td><td>queuing</td><td><a href="#mockup-scan-all-queuing">mockup-scan-all-queuing</a></td><td>new:ScanAllDialog</td></tr>
+    <tr><td>Scan all dialog</td><td>error</td><td><a href="#mockup-scan-all-error">mockup-scan-all-error</a></td><td>new:ScanAllDialog, Banner</td></tr>
+    <tr><td>Scan queue</td><td>content</td><td><a href="#mockup-scan-queue-content">mockup-scan-queue-content</a></td><td>new:ScansPage, StatusChip, new:ScanError (the queue renders its own failed-chip button, as ScanCell does). As built: the Image link always goes to <code>/images/&lt;id&gt;</code>.</td></tr>
+    <tr><td>Scan queue</td><td>deleted-user</td><td><a href="#mockup-scan-queue-deleted-user">mockup-scan-queue-deleted-user</a></td><td>new:ScansPage, displayUsername</td></tr>
+    <tr><td>Scan queue</td><td>empty</td><td><a href="#mockup-scan-queue-empty">mockup-scan-queue-empty</a></td><td>new:ScansPage</td></tr>
+    <tr><td>Scan queue</td><td>loading</td><td><a href="#mockup-scan-queue-loading">mockup-scan-queue-loading</a></td><td>new:ScansPage</td></tr>
+    <tr><td>Scan queue</td><td>error</td><td><a href="#mockup-scan-queue-error">mockup-scan-queue-error</a></td><td>Banner</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<h3>Go</h3>
+<table>
+  <thead><tr><th>File</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td><code>internal/scan/job.go</code></td><td>Add <code>Counts{Critical, High, Medium, Low, Unknown int}</code> and <code>JobView{Job; Username *string; ScheduleName *string; Counts *Counts}</code>. <code>Counts</code> is set only for succeeded jobs.</td></tr>
+    <tr><td><code>internal/scan/store.go</code></td><td>Add <code>ListActive(ctx)</code>, <code>ListRecent(ctx, limit)</code> and <code>LatestPerImage(ctx)</code>. All three return <code>[]JobView</code> (SQL in Data).</td></tr>
+    <tr><td><code>internal/scan/queue.go</code></td><td>Pass-through methods <code>Active</code>, <code>Recent(limit)</code> and <code>Latest</code>.</td></tr>
+    <tr><td><code>internal/httpapi/scans.go</code> (new)</td><td><code>scansHandler</code> with <code>create</code>, <code>list</code> and <code>latest</code>, the JSON types, and <code>scanRef(engine.Image)</code>, which picks the ref.</td></tr>
+    <tr><td><code>internal/httpapi/server.go</code></td><td>Add <code>Deps.Scans ScanQueue</code> (an interface: <code>Enqueue</code>, <code>Active</code>, <code>Recent</code>, <code>Latest</code>) and the routes <code>POST /api/scans</code>, <code>GET /api/scans</code> and <code>GET /api/scans/latest</code> in <code>protected</code> (no <code>requireAdmin</code>).</td></tr>
+    <tr><td><code>cmd/dctri/main.go</code></td><td>Pass the existing <code>*scan.Queue</code> as <code>Deps.Scans</code>.</td></tr>
+  </tbody>
+</table>
+<pre><code>// POST /api/scans
+func (h *scansHandler) create(w, r) {
+    var req struct{ ImageIDs []string `json:"imageIds"` }
+    decodeJSON → 415 / 413 / 400 bad_request
+    dedupe; len 1..500, each matches ^sha256:[0-9a-f]{64}$ → else 400 invalid_image_ids
+    imgs, err := h.deps.Engine.ListImages(ctx) → runtimeErr (503 runtime_unavailable)
+    byID := index imgs
+    for id in ids (request order):
+        img, ok := byID[id]; !ok → missing = append(missing, id); continue
+        job, created, err := h.deps.Scans.Enqueue(ctx, scan.Request{ImageID: id, ImageRef: scanRef(img),
+                                     Trigger: scan.TriggerUser, UserID: &user.ID})
+        err → 500 internal (log)
+    // Re-read the jobs through Queue.Latest, so an existing job queued by
+    // someone else carries that person's username (not null).
+    writeJSON(202, {jobs, missing})
+}</code></pre>
+
+<h3>Angular</h3>
+<table>
+  <thead><tr><th>File</th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td><code>core/scans/scans.model.ts</code></td><td><code>ScanJob</code>, <code>ScanStatus</code>, <code>ScanTrigger</code>, <code>SeverityCountsData</code>, the result unions, <code>isScanJob</code> and <code>SCANS_URL</code>.</td></tr>
+    <tr><td><code>core/scans/scans.service.ts</code></td><td><code>ScansService</code>: <code>enqueue(ids)</code>, <code>list()</code> and <code>latest()</code>. It never errors, mapping every outcome to a result, as <code>ImagesService</code> does.</td></tr>
+    <tr><td><code>core/scans/scan-status.service.ts</code></td><td><code>ScanStatusService</code> (root): the <code>latest</code> signal map keyed by image ID, <code>scan(ids)</code>, and the polling loop.</td></tr>
+    <tr><td><code>shared/severity-counts/severity-counts.ts</code></td><td><code>SeverityCounts</code>: inputs <code>counts</code> and <code>scannedAt</code>.</td></tr>
+    <tr><td><code>shared/status-chip/status-chip.ts</code></td><td>Add the <code>'run'</code> tone (denim, with a dot).</td></tr>
+    <tr><td><code>images/scan-cell.ts</code></td><td><code>ScanCell</code>: input <code>job: ScanJob | undefined</code>; output <code>toggleError</code>.</td></tr>
+    <tr><td><code>images/image-selection.ts</code></td><td>Pure helpers: <code>toggle(sel, id)</code>, <code>toggleAllVisible(sel, rows)</code>, <code>headerState(sel, rows)</code> ('none' | 'some' | 'all') and <code>taggedIds(rows)</code>.</td></tr>
+    <tr><td><code>images/scan-all-dialog.ts/.html/.scss</code></td><td><code>ScanAllDialog</code>: data <code>{ ids: string[] }</code>; closes with the ok or runtime-down <code>EnqueueResult</code>, or <code>undefined</code> on Cancel. The Images page loads MatDialog and this dialog on first use (dynamic <code>import()</code>), keeping them out of the initial bundle.</td></tr>
+    <tr><td><code>shared/scan-error/scan-error.ts</code></td><td><code>ScanError</code>: the error box under a failed row, shared by both pages (added in implementation to remove duplicated styles).</td></tr>
+    <tr><td><code>images/images-page.*</code></td><td>The selection signal, the head buttons, the new columns, the error rows and the feedback banner.</td></tr>
+    <tr><td><code>scans/scans-page.ts/.html/.scss</code></td><td><code>ScansPage</code>, with its own state signal and 2 s polling while jobs are active.</td></tr>
+    <tr><td><code>scans/triggered-by.ts</code></td><td><code>triggeredByLabel(job)</code>.</td></tr>
+    <tr><td><code>scans/scan-time.ts</code></td><td><code>queuedLabel(iso, now)</code> ("10:14" today, otherwise "Dec 11, 10:14") and <code>durationLabel(job, now)</code> ("—" when queued, elapsed time while running, finished − started otherwise, as <code>m:ss</code> or <code>h:mm:ss</code>).</td></tr>
+    <tr><td><code>app.routes.ts</code>, <code>shell/app-shell.html</code></td><td>The <code>scans</code> route and the Scans nav link.</td></tr>
+  </tbody>
+</table>
+<pre><code>export type ScanStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+export type ScanTrigger = 'user' | 'schedule' | 'upgrade';
+
+export interface SeverityCountsData { critical: number; high: number; medium: number; low: number; unknown: number; }
+
+export interface ScanJob {
+  id: string;
+  imageId: string;          // "sha256:…"
+  imageRef: string;         // "nginx:1.25.3"; '' when untagged
+  status: ScanStatus;
+  trigger: ScanTrigger;
+  triggeredBy: string | null;   // username; null = schedule, or the user was deleted
+  scheduleName: string | null;  // null until story 022
+  queuedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string;            // '' unless failed
+  counts: SeverityCountsData | null; // only when succeeded
+}
+
+export type EnqueueResult =
+  | { kind: 'ok'; jobs: (ScanJob &amp; { created: boolean })[]; missing: string[] }
+  | { kind: 'runtime-down' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
+// ScanStatusService
+readonly latest = signal&lt;ReadonlyMap&lt;string, ScanJob&gt;&gt;(new Map());
+readonly anyActive = computed(() =&gt; [...latest().values()].some(j =&gt; j.status === 'queued' || j.status === 'running'));
+load(): void;                                       // GET /api/scans/latest once
+scan(ids: string[]): Observable&lt;EnqueueResult&gt;;   // POST, merge jobs into latest, then ensure polling
+// polling: an effect on anyActive() + a visibility signal; a 2 s timer while both are true.
+// A failed poll keeps the last map and retries on the next tick (no banner: the data is only stale).</code></pre>
+<p>The Images page reads <code>latest().get(row.id)</code> for each row. It calls <code>load()</code> once on init and again on Refresh. <code>ScansPage</code> runs its own <code>GET /api/scans</code> polling, because it needs the recent list. It uses the same 2 s cadence and visibility pause, written as a small <code>pollWhile(active, fn)</code> helper in <code>core/scans/poll.ts</code> that both pages share.</p>
+
+<h2>Data</h2>
+<p>No migration. Story 010's <code>scan_jobs_status</code> and <code>scan_jobs_image</code> indexes cover these queries.</p>
+<pre><code>-- ListActive: running first, then queued, each FIFO
+SELECT j.*, u.username FROM scan_jobs j LEFT JOIN users u ON u.id = j.triggered_by_user_id
+WHERE j.status IN ('queued','running')
+ORDER BY CASE j.status WHEN 'running' THEN 0 ELSE 1 END, j.id;
+
+-- ListRecent(limit): newest finished first
+SELECT j.*, u.username FROM scan_jobs j LEFT JOIN users u ON u.id = j.triggered_by_user_id
+WHERE j.status IN ('succeeded','failed')
+ORDER BY j.finished_at DESC, j.id DESC LIMIT ?;
+
+-- LatestPerImage: UUIDv7 ids are enqueue-ordered, so max(id) is the newest job
+SELECT j.*, u.username FROM scan_jobs j LEFT JOIN users u ON u.id = j.triggered_by_user_id
+WHERE j.id IN (SELECT max(id) FROM scan_jobs GROUP BY image_id);
+
+-- Counts for the succeeded jobs among those (one query, IN list of scan ids)
+SELECT scan_id, severity, COUNT(*) FROM (
+  SELECT DISTINCT scan_id, severity, vulnerability_id, pkg_name, installed_version
+  FROM scan_vulnerabilities WHERE scan_id IN (…)
+) GROUP BY scan_id, severity;</code></pre>
+<p>The list and latest queries also return counts for succeeded jobs, so the queue page could show them later. The queue page doesn't render counts in this story.</p>
+<h3>Endpoints</h3>
+<table>
+  <thead><tr><th>Method, path</th><th>Request</th><th>Responses</th></tr></thead>
+  <tbody>
+    <tr><td><code>POST /api/scans</code></td><td><code>{"imageIds": ["sha256:…"]}</code>, 1–500 IDs, de-duplicated</td><td>
+      <ul>
+        <li><code>202 {"jobs": [ScanJob + "created": bool], "missing": ["sha256:…"]}</code>;</li>
+        <li><code>400 {"error": "bad_request" | "invalid_image_ids"}</code> (<code>decodeJSON</code> also answers 415 and 413);</li>
+        <li><code>503 runtime_unavailable</code>;</li>
+        <li><code>500 internal</code>.</li>
+      </ul></td></tr>
+    <tr><td><code>GET /api/scans</code></td><td>—</td><td><code>200 {"active": [ScanJob], "recent": [ScanJob]}</code>, with <code>recent</code> capped at 50. Never touches the engine.</td></tr>
+    <tr><td><code>GET /api/scans/latest</code></td><td>—</td><td><code>200 {"scans": [ScanJob]}</code>, one per image ID that has ever been scanned, including images no longer on the host (the client ignores those). Never touches the engine.</td></tr>
+  </tbody>
+</table>
+<p>All three routes need a session and a changed password (the <code>protected</code> mux), and the POST passes the existing <code>sameOrigin</code> check. In JSON, timestamps are RFC 3339 UTC, and <code>triggeredBy</code> is the joined username or <code>null</code>.</p>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>What the user sees</th></tr></thead>
+  <tbody>
+    <tr><td>POST fails: server unreachable (status 0)</td><td>err banner: <strong>Couldn’t queue scans.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again. The selection is kept.</td></tr>
+    <tr><td>POST fails: 500 or bad body</td><td>err banner: <strong>Couldn’t queue scans.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again. The selection is kept.</td></tr>
+    <tr><td>POST gets 503 runtime_unavailable</td><td><code>runtimeInterceptor</code> marks the runtime down, and the page switches to its story 008 runtime-down state. No extra banner.</td></tr>
+    <tr><td>Some IDs in <code>missing</code> (an image removed since the page loaded)</td><td>warn banner: "1 image is no longer on this host and was skipped. Select Refresh to update the list." Any others are queued as normal.</td></tr>
+    <tr><td>An image already queued or running (<code>created: false</code>)</td><td>No new job. The banner adds "N image(s) was/were already queued."</td></tr>
+    <tr><td>A poll fails</td><td>The last known status stays on screen and the next tick retries. No banner, because stale data for 2 s isn't worth an alert.</td></tr>
+    <tr><td>Tab hidden during a long Scan all</td><td>Polling pauses, then resumes with an immediate fetch when the tab becomes visible again.</td></tr>
+    <tr><td>A job is interrupted by a restart</td><td>Story 010 marks it failed with "interrupted by restart". The row shows "Scan failed", and the expanded error row shows that text.</td></tr>
+    <tr><td>A very long Trivy error</td><td>Stored capped at 4 KB (story 010). The error row wraps, with <code>white-space: pre-wrap</code> and <code>max-height: 12rem; overflow: auto</code>.</td></tr>
+    <tr><td>Two rows for the same image ID (two tags)</td><td>Both rows show the same Latest scan cell, and selecting either selects both. "Scan selected" counts the image once.</td></tr>
+    <tr><td>Scan all with 0 tagged images</td><td>Scan all is disabled.</td></tr>
+    <tr><td>The dialog's POST fails</td><td>The dialog stays open and shows the err banner inside it, with Cancel and "Try again".</td></tr>
+    <tr><td>Esc or a backdrop click while the dialog is queuing</td><td>Ignored (<code>disableClose</code>), as in DeleteUserDialog.</td></tr>
+    <tr><td>Scan queue with no jobs at all</td><td>Empty card: <strong>No scans yet.</strong> Scan an image from the <a>Images</a> page and it shows up here.</td></tr>
+    <tr><td>Scan queue load fails</td><td>err banner: <strong>Couldn’t load the scan queue.</strong>, followed by the same unreachable or server copy as above, and a "Try again" button.</td></tr>
+    <tr><td>A job for an image no longer on the host, in the queue</td><td>It's listed with its stored <code>imageRef</code> (or the short ID when untagged). The link still goes to <code>/images/&lt;id&gt;</code>, which shows the image's not-found state. (As built: the queue page doesn't load the image list, so it can't tell which images are gone.)</td></tr>
+    <tr><td>Runtime down while on Scan queue</td><td>The page still works, since it only reads SQLite. Queued jobs will fail with "container runtime unavailable", which is story 010's behaviour.</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go, <code>internal/scan</code> store</strong> (real SQLite, all migrations):
+    <ul>
+      <li><code>TestListActive_RunningFirstThenFIFO</code>;</li>
+      <li><code>TestListRecent_NewestFirst_Limit</code> (with 55 rows, returns 50);</li>
+      <li><code>TestLatestPerImage_ActiveWinsOverFinished</code>;</li>
+      <li><code>TestLatestPerImage_Counts_DistinctAcrossTargets</code> (the same CVE and package under two targets counts once);</li>
+      <li><code>TestLatestPerImage_CountsOnlyForSucceeded</code>;</li>
+      <li><code>TestList_DeletedUser_UsernameNull</code>.</li>
+    </ul></li>
+  <li><strong>Go, <code>internal/httpapi</code></strong> (fake engine, real scan store):
+    <ul>
+      <li><code>TestScansCreate_EnqueuesOnePerImage</code>;</li>
+      <li><code>TestScansCreate_DedupesIDs</code>;</li>
+      <li><code>TestScansCreate_ExistingJob_CreatedFalse</code>;</li>
+      <li><code>TestScansCreate_Missing</code>;</li>
+      <li><code>TestScansCreate_RefIsFirstTagNatural</code> (<code>nginx:1.9</code> before <code>nginx:1.10</code>);</li>
+      <li><code>TestScansCreate_UntaggedUsesHexID</code>;</li>
+      <li><code>TestScansCreate_Validation</code> (empty, 501 IDs, bad ID, bad JSON);</li>
+      <li><code>TestScansCreate_RuntimeDown_503</code>;</li>
+      <li><code>TestScansCreate_NonAdminAllowed</code>;</li>
+      <li><code>TestScansCreate_CrossOrigin_403</code>;</li>
+      <li><code>TestScansList_ActiveAndRecent</code>;</li>
+      <li><code>TestScansList_DeletedUser</code> (<code>triggeredBy: null</code>, <code>trigger: "user"</code>);</li>
+      <li><code>TestScansList_ScheduleJob</code> (<code>trigger: "schedule"</code>, <code>triggeredBy: null</code>);</li>
+      <li><code>TestScansLatest</code>;</li>
+      <li><code>TestScans_RequireSession</code>.</li>
+    </ul></li>
+  <li><strong>Angular specs</strong>:
+    <ul>
+      <li><code>scans.service.spec.ts</code>: maps 202, 503, status 0 and 500; rejects malformed bodies.</li>
+      <li><code>scan-status.service.spec.ts</code> (fake timers): polls every 2 s while a job is active; stops when all are finished; pauses while hidden and fetches at once when visible again; <code>scan()</code> merges jobs at once; a failed poll keeps the map.</li>
+      <li><code>image-selection.spec.ts</code>: two rows with the same ID toggle together; header states; <code>taggedIds</code> leaves out untagged images and de-duplicates.</li>
+      <li><code>scan-cell.spec.ts</code>: renders each of the five states; the failed chip toggles <code>aria-expanded</code> and carries the error in <code>title</code>.</li>
+      <li><code>severity-counts.spec.ts</code>: order, labels, zero counts styled as outlined pills.</li>
+      <li><code>scan-all-dialog.spec.ts</code>: count copy, queuing disables Cancel and Esc, the error state, closes with the outcome.</li>
+      <li><code>images-page.spec.ts</code>:
+        <ul>
+          <li>Scan on a row posts its ID and the row shows Queued;</li>
+          <li>Scan selected posts distinct IDs and clears the selection;</li>
+          <li>Scan all opens the dialog with the tagged count;</li>
+          <li>the banner copy for created, existing and missing;</li>
+          <li>an error keeps the selection;</li>
+          <li>the buttons are hidden while the runtime is down.</li>
+        </ul></li>
+      <li><code>triggered-by.spec.ts</code>: a user; a deleted user shows "(deleted user)"; a schedule with a name shows "schedule: nightly"; a schedule with a null name shows "schedule" and never "(deleted user)"; an upgrade.</li>
+      <li><code>scan-time.spec.ts</code>: <code>queuedLabel</code> for today and for another day; <code>durationLabel</code> for queued, running and finished, and past an hour.</li>
+      <li><code>scans-page.spec.ts</code>: content order; the empty, loading and error states; polling stops when idle; Refresh.</li>
+      <li><code>app-shell.spec.ts</code>: the Scans link is visible to non-admins.</li>
+    </ul></li>
+  <li><strong>Manual verification</strong>, done on 2026-12-12 with the built image (<code>localhost/dctri:dev-011</code>) on rootless Podman 5.7 (this host has no Docker):
+    <ol>
+      <li>☑ Scan on <code>alpine:3</code>: the cell went Not scanned → Queued → Scanning… → C 0 H 0 M 0 L 0 U 0 with no reload. The first scan took 1:51, because it included the Trivy DB download.</li>
+      <li>☑ Ticked <code>busybox:stable</code> and <code>nginx:1.29-alpine</code>: "Scan selected (2)" queued 2 jobs, cleared the selection and showed "Queued 2 scans." nginx finished with C 1 H 71 M 101 L 109 U 2.</li>
+      <li>☑ Scan all showed "This queues 48 tagged images." for 52 tag rows (four images have two tags). Cancelled, because a full run wasn't needed.</li>
+      <li>☑ Queued a throwaway image, then removed it: the job failed with Trivy's "No such image" message, and the error row on Scan queue shows it in full. Scanning a second removed image showed the warn banner "1 image is no longer on this host and was skipped. Select Refresh to update the list."</li>
+      <li>☑ A second user, bob, scanned busybox and was then deleted. Scan queue still lists the job, with Triggered by "(deleted user)".</li>
+      <li>☑ Light and dark screenshots of Images, Scan queue and the Scan all dialog match the mockups. This check found that the SeverityCounts screen-reader sentence was visible, because <code>.sr-only</code> isn't global. Fixed in the component, with a spec.</li>
+      <li>☐ Not run: a schedule-triggered job (no schedules exist until story 022; covered by <code>TestScansList_ScheduleJob</code> and <code>triggered-by.spec.ts</code>), Docker, and the dialog's error state (covered by <code>scan-all-dialog.spec.ts</code>).</li>
+    </ol></li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Cancelling or reordering queued jobs, and parallel scans (the epic: one at a time).</li>
+  <li>The scan result detail page and the vulnerability list (story 012). The severity pills don't link anywhere yet.</li>
+  <li>The host-wide exposure summary, and sorting or filtering Images by severity (story 013).</li>
+  <li>History beyond the last 50 finished jobs, and pagination (story 014).</li>
+  <li>Schedule names and the Schedules nav item (stories 022 and 023). <code>scheduleName</code> is always <code>null</code> for now.</li>
+  <li>Server-Sent Events.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves <code>make lint test</code> green:</p>
+<ol>
+  <li>☑ <code>internal/scan</code>: <code>Counts</code>, <code>JobView</code>, the <code>ListActive</code>, <code>ListRecent</code> and <code>LatestPerImage</code> store queries, the counts query, and the Queue pass-throughs, with the store tests.</li>
+  <li>☑ <code>internal/httpapi/scans.go</code>: the <code>POST</code> and <code>GET</code> handlers, <code>scanRef</code>, <code>Deps.Scans</code>, the routes, the <code>main.go</code> wiring, and the handler tests.</li>
+  <li>☑ Angular <code>core/scans</code>: the model, <code>ScansService</code>, <code>pollWhile</code> and <code>ScanStatusService</code>, with their specs.</li>
+  <li>☑ Shared UI: <code>SeverityCounts</code>, and the <code>StatusChip</code> <code>run</code> tone, with specs.</li>
+  <li>☑ Images page: the selection helpers, <code>ScanCell</code>, the new columns, the row Scan and Retry button, Scan selected, the feedback banner and the live region, with specs.</li>
+  <li>☑ <code>ScanAllDialog</code> and its wiring into the Images page, with specs.</li>
+  <li>☑ <code>ScansPage</code>, <code>triggeredByLabel</code>, <code>scan-time</code>, the route and the nav link, with specs.</li>
+  <li>☑ Manual verification on Podman, light and dark screenshots, and the README API note.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-images-scanning" data-screen="images" data-state="scanning" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — scanning</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></nav>
+      <div class="main">
+        <div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span class="top-right">alice <span class="btn sm">Log out</span></span></div>
+        <div class="content" data-component="ImagesPage">
+          <div class="head"><h3>Images</h3><div class="acts"><span class="btn pri" data-component="MatButton:stitched">Scan selected (2)</span><span class="btn" data-component="MatButton:stitched">Scan all</span><span class="btn" data-component="MatButton:stitched">↻ Refresh</span></div></div>
+          <p class="muted">Images on this host. Each tag is its own row.</p>
+          <div class="banner ok" role="status" data-component="Banner">Queued 2 scans.</div>
+          <div class="toolbar"><div class="search">⌕ Search repository or tag</div><span class="switch"><span class="tog"></span>Show untagged</span><span class="count">6 images</span></div>
+          <div class="card tablewrap">
+            <table>
+              <thead><tr><th><span class="cb mixed" aria-label="Select all visible"></span></th><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th><th>Latest scan</th><th></th></tr></thead>
+              <tbody>
+                <tr><td><span class="cb"></span></td><td class="repo"><a>alpine</a></td><td>3.19</td><td><code>05455a08881e</code></td><td class="num">7.4 MB</td><td>2024-01-27</td><td class="num">0</td><td><span class="sevs" data-component="new:SeverityCounts" title="Scanned 2026-12-12 09:58"><span class="sev c zero" aria-label="0 critical">C 0</span><span class="sev h zero" aria-label="0 high">H 0</span><span class="sev m" aria-label="1 medium">M 1</span><span class="sev l zero" aria-label="0 low">L 0</span><span class="sev u zero" aria-label="0 unknown">U 0</span></span></td><td><span class="btn sm" aria-label="Scan alpine:3.19">Scan</span></td></tr>
+                <tr><td><span class="cb"></span></td><td class="repo"><a>busybox</a></td><td>1.36</td><td><code>3f57d9401f8d</code></td><td class="num">4.3 MB</td><td>2024-05-18</td><td class="num">0</td><td><span class="chip none" data-component="new:ScanCell">Not scanned</span></td><td><span class="btn sm">Scan</span></td></tr>
+                <tr class="sel"><td><span class="cb on"></span></td><td class="repo"><a>nginx</a></td><td>1.25.3</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td><td><span class="chip run" data-component="StatusChip:run"><span class="pulse"></span>Scanning…</span></td><td><span class="btn sm off" aria-disabled="true" title="Already queued">Scan</span></td></tr>
+                <tr class="sel"><td><span class="cb on"></span></td><td class="repo"><a>nginx</a></td><td>latest</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td><td><span class="chip run"><span class="pulse"></span>Scanning…</span></td><td><span class="btn sm off" aria-disabled="true">Scan</span></td></tr>
+                <tr class="sel"><td><span class="cb on"></span></td><td class="repo"><a>postgres</a></td><td>16.1</td><td><code>d2c94e258dcb</code></td><td class="num">412 MB</td><td>2024-01-09</td><td class="num">1</td><td><span class="chip" data-component="StatusChip:neutral">Queued</span></td><td><span class="btn sm off" aria-disabled="true">Scan</span></td></tr>
+                <tr><td><span class="cb"></span></td><td class="repo"><a>redis</a></td><td>7.2</td><td><code>76506809a39f</code></td><td class="num">138 MB</td><td>2023-12-19</td><td class="num">0</td><td><button class="chip bad" aria-expanded="true" title="vulnerability DB update failed: …">✕ Scan failed <span class="caret">▴</span></button></td><td><span class="btn sm">Retry</span></td></tr>
+                <tr class="errrow"><td></td><td colspan="8"><span class="errbox">vulnerability DB update failed: init error: DB error: failed to download vulnerability DB: OCI repository error: GET https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2: dial tcp: lookup mirror.gcr.io: no such host</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The nginx rows share an image ID, so they're ticked together, and "Scan selected (2)" counts two distinct images: nginx and postgres. Ticking a queued or running image is allowed, and re-posting it returns the existing job. The banner sits in the page's <code>role="status"</code> region.</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-scan-error" data-screen="images" data-state="scan-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — scan request failed</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app"><nav class="side"><div class="brand">dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div></nav>
+      <div class="main"><div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span>alice</span></div>
+        <div class="content">
+          <div class="head"><h3>Images</h3><div class="acts"><span class="btn pri">Scan selected (2)</span><span class="btn">Scan all</span><span class="btn">↻ Refresh</span></div></div>
+          <p class="muted">Images on this host. Each tag is its own row.</p>
+          <div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t queue scans.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div>
+          <div class="placeholder">Toolbar + images table (unchanged; the 2 selected rows stay selected)</div>
+        </div></div></div>
+  </div>
+  <p class="note">For a 500, the second sentence reads: "Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again."</p>
+</figure>
+
+<figure class="mockup" id="mockup-images-scan-missing" data-screen="images" data-state="scan-missing" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — some images no longer on the host</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app"><nav class="side"><div class="brand">dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div></nav>
+      <div class="main"><div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span>alice</span></div>
+        <div class="content">
+          <div class="head"><h3>Images</h3><div class="acts"><span class="btn pri off">Scan selected (0)</span><span class="btn">Scan all</span><span class="btn">↻ Refresh</span></div></div>
+          <p class="muted">Images on this host. Each tag is its own row.</p>
+          <div class="banner" role="status" data-component="Banner:warn">Queued 1 scan. 1 image is no longer on this host and was skipped. Select Refresh to update the list.</div>
+          <div class="banner info" role="status" data-component="Banner:info">Queued 1 scan. 1 image was already queued.</div>
+          <div class="placeholder">Toolbar + images table</div>
+        </div></div></div>
+  </div>
+  <p class="note">Two variants of the one feedback banner are shown stacked here for review. Only one shows at a time: warn when anything is missing, otherwise info when anything already existed, otherwise ok ("Queued N scans.").</p>
+</figure>
+
+<figure class="mockup" id="mockup-scan-all-confirm" data-screen="scan-all" data-state="confirm" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan all dialog — confirm</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="scan-all-title" data-component="MatDialog new:ScanAllDialog">
+      <h3 id="scan-all-title">Scan all images?</h3>
+      <p>This queues 14 tagged images. Scans run one at a time, roughly 1–2 minutes each.</p>
+      <p class="muted small">Images already queued keep their place.</p>
+      <div class="actions"><span class="btn" data-component="MatButton:stitched">Cancel</span><span class="btn pri" data-component="MatButton:stitched">Scan all</span></div>
+    </div></div>
+  </div>
+  <p class="note">Focus starts on Cancel. Use "image" for a count of 1.</p>
+</figure>
+
+<figure class="mockup" id="mockup-scan-all-queuing" data-screen="scan-all" data-state="queuing" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan all dialog — queuing</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-busy="true" data-component="new:ScanAllDialog">
+      <h3>Scan all images?</h3>
+      <p>This queues 14 tagged images. Scans run one at a time, roughly 1–2 minutes each.</p>
+      <p class="muted small">Images already queued keep their place.</p>
+      <div class="actions"><span class="btn off" aria-disabled="true">Cancel</span><span class="btn pri busy" aria-disabled="true"><span class="spin" aria-hidden="true"></span>Queuing…</span></div>
+    </div></div>
+  </div>
+  <p class="note"><code>disableClose</code> is on while the request runs. On success, the dialog closes and the page shows its feedback banner.</p>
+</figure>
+
+<figure class="mockup" id="mockup-scan-all-error" data-screen="scan-all" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan all dialog — error</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="new:ScanAllDialog">
+      <h3>Scan all images?</h3>
+      <p>This queues 14 tagged images. Scans run one at a time, roughly 1–2 minutes each.</p>
+      <div class="banner err" role="alert"><strong>Couldn’t queue scans.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div>
+      <div class="actions"><span class="btn">Cancel</span><span class="btn pri">Try again</span></div>
+    </div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-queue-content" data-screen="scan-queue" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan queue — content</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app"><nav class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></nav>
+      <div class="main"><div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span class="top-right">alice <span class="btn sm">Log out</span></span></div>
+        <div class="content" data-component="new:ScansPage">
+          <div class="head"><h3>Scan queue</h3><span class="btn">↻ Refresh</span></div>
+          <p class="muted">Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.</p>
+          <div class="card tablewrap">
+            <table>
+              <thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th class="num">Duration</th></tr></thead>
+              <tbody>
+                <tr><td class="repo"><a>nginx:1.25.3</a></td><td><span class="chip run"><span class="pulse"></span>running</span></td><td>alice</td><td>10:14</td><td class="num">0:42</td></tr>
+                <tr><td class="repo"><a>postgres:16.1</a></td><td><span class="chip">queued</span></td><td>alice</td><td>10:14</td><td class="num">—</td></tr>
+                <tr><td class="repo"><a>alpine:3.19</a></td><td><span class="chip ok">✓ succeeded</span></td><td>admin</td><td>09:58</td><td class="num">0:21</td></tr>
+                <tr><td class="repo"><a>redis:7.2</a></td><td><button class="chip bad" aria-expanded="true">✕ failed <span class="caret">▴</span></button></td><td>schedule: nightly</td><td>Dec 11, 02:00</td><td class="num">0:03</td></tr>
+                <tr class="errrow"><td></td><td colspan="4"><span class="errbox">run error: image scan error: unable to find the specified image "redis:7.2" in ["docker"]: No such image</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div></div></div>
+  </div>
+  <p class="note">Status labels are lowercase, as in the sketch. Image always links to <code>/images/&lt;id&gt;</code>; for an image no longer on the host, that page shows its not-found state (as built: the queue page doesn't load the image list). Duration counts up on each poll while a job is running.</p>
+</figure>
+
+<figure class="mockup" id="mockup-scan-queue-deleted-user" data-screen="scan-queue" data-state="deleted-user" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan queue — deleted user</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app"><nav class="side"><div class="brand">dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div></nav>
+      <div class="main"><div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span>admin</span></div>
+        <div class="content">
+          <div class="head"><h3>Scan queue</h3><span class="btn">↻ Refresh</span></div>
+          <p class="muted">Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.</p>
+          <div class="card tablewrap">
+            <table>
+              <thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th class="num">Duration</th></tr></thead>
+              <tbody>
+                <tr><td class="repo"><a>nginx:1.25.3</a></td><td><span class="chip ok">✓ succeeded</span></td><td class="muted">(deleted user)</td><td>10:14</td><td class="num">0:42</td></tr>
+                <tr><td class="repo"><a>redis:7.2</a></td><td><span class="chip ok">✓ succeeded</span></td><td>schedule: nightly</td><td>02:00</td><td class="num">0:21</td></tr>
+                <tr><td class="repo"><a>alpine:3.19</a></td><td><span class="chip ok">✓ succeeded</span></td><td>alice</td><td>09:58</td><td class="num">0:18</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div></div></div>
+  </div>
+  <p class="note">"(deleted user)" comes from <code>displayUsername(null)</code>, rendered muted. A schedule job never goes through <code>displayUsername</code>.</p>
+</figure>
+
+<figure class="mockup" id="mockup-scan-queue-empty" data-screen="scan-queue" data-state="empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan queue — empty</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app"><nav class="side"><div class="brand">dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div></nav>
+      <div class="main"><div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span>alice</span></div>
+        <div class="content">
+          <div class="head"><h3>Scan queue</h3><span class="btn">↻ Refresh</span></div>
+          <p class="muted">Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.</p>
+          <div class="card empty"><b>No scans yet.</b><p class="muted">Scan an image from the <a class="lnk">Images</a> page and it shows up here.</p></div>
+        </div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-queue-loading" data-screen="scan-queue" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan queue — loading</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app"><nav class="side"><div class="brand">dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div></nav>
+      <div class="main"><div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span>alice</span></div>
+        <div class="content">
+          <div class="head"><h3>Scan queue</h3><span class="btn busy" aria-disabled="true">↻ Refresh</span></div>
+          <p class="muted">Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.</p>
+          <div class="card tablewrap" aria-busy="true">
+            <table aria-hidden="true">
+              <thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th class="num">Duration</th></tr></thead>
+              <tbody>
+                <tr><td><span class="skel" style="width:140px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:40px"></span></td><td class="num"><span class="skel" style="width:30px"></span></td></tr>
+                <tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:40px"></span></td><td class="num"><span class="skel" style="width:30px"></span></td></tr>
+                <tr><td><span class="skel" style="width:160px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:40px"></span></td><td class="num"><span class="skel" style="width:30px"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div></div></div>
+  </div>
+  <p class="note">There's a visually hidden "Loading scan queue…" for screen readers, as on the Images loading state.</p>
+</figure>
+
+<figure class="mockup" id="mockup-scan-queue-error" data-screen="scan-queue" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan queue — error</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app"><nav class="side"><div class="brand">dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div></nav>
+      <div class="main"><div class="top"><span class="host">Host: <strong>docker 27.3</strong></span><span>alice</span></div>
+        <div class="content">
+          <div class="head"><h3>Scan queue</h3></div>
+          <p class="muted">Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.</p>
+          <div class="banner err" role="alert"><strong>Couldn’t load the scan queue.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.<div><span class="btn">Try again</span></div></div>
+        </div></div></div>
+  </div>
+  <p class="note">When the server is unreachable, it uses the same "The server didn’t respond…" sentence as elsewhere.</p>
+</figure>
+</section>
+</body>
+</html>

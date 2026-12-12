@@ -96,6 +96,30 @@ The page calls `GET /api/images` (signed in). It returns one entry per image wit
 
 `tags` is `[]` for an untagged image, and `created` is `null` when the runtime doesn't know it. When the runtime can't be reached it answers `503 {"error":"runtime_unavailable"}`, and the page shows the runtime banner, then reloads on its own once the runtime is back.
 
+## Scanning
+
+Any signed-in user can scan images for CVEs with Trivy, from **Images**:
+
+- **Scan** on a row queues that image. **Scan selected (N)** queues every ticked image, and **Scan all** (after a confirmation) queues every tagged image. Ticking one tag of an image ticks its other tags too, because a scan is per image, not per tag.
+- The **Latest scan** column follows each job without a reload: *Queued*, *Scanning…*, then either the severity counts (**C**ritical, **H**igh, **M**edium, **L**ow, **U**nknown) or *Scan failed*. Click *Scan failed* to read the error, and **Retry** to queue it again.
+- Scans run one at a time, oldest first. Asking again for an image that is already queued or running keeps the existing job.
+
+**Scans** in the sidebar is the scan queue: every queued and running scan, then the last 50 finished, with who triggered each one. A scan by a user who was later deleted shows "(deleted user)", and a scheduled scan shows `schedule: <name>`. Both pages check every 2 seconds while a scan is queued or running.
+
+The API (signed in):
+
+- `POST /api/scans` with `{"imageIds":["sha256:…"]}` (1–500 ids) answers `202 {"jobs":[…],"missing":[…]}`. Each job has `"created":false` when the image already had a queued or running scan, and `missing` lists ids that are no longer on the host. It answers `400 {"error":"invalid_image_ids"}` for a bad list, and `503 {"error":"runtime_unavailable"}` when the runtime can't be reached.
+- `GET /api/scans` answers `{"active":[…],"recent":[…]}`.
+- `GET /api/scans/latest` answers `{"scans":[…]}`, the newest job for each image.
+
+A job looks like this:
+
+```json
+{"id":"0193b…","imageId":"sha256:a8758716bb6a…","imageRef":"nginx:1.25.3","status":"succeeded","trigger":"user","triggeredBy":"alice","scheduleName":null,"queuedAt":"2026-12-12T10:14:00Z","startedAt":"2026-12-12T10:14:02Z","finishedAt":"2026-12-12T10:14:44Z","error":"","counts":{"critical":0,"high":2,"medium":5,"low":1,"unknown":0}}
+```
+
+`triggeredBy` is `null` for a scheduled scan, or once the user who triggered it has been deleted. `counts` is set only for a succeeded scan, and the same vulnerability in the same package and version counts once.
+
 ## Containers
 
 **Containers** lists every container on the host, running or stopped, read live from the runtime each time you open the page. Columns: name, image, state, status text (as `docker ps` shows it), published ports, compose project (from the `com.docker.compose.project` label) and created date. Running, paused and restarting containers come first.

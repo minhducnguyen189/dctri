@@ -55,3 +55,14 @@ func (q *Queue) Vulnerabilities(ctx context.Context, scanID string) ([]Vulnerabi
 func (q *Queue) RecoverInterrupted(ctx context.Context) (int64, error) {
 	return q.store.recoverRunning(ctx, q.now())
 }
+
+// Active returns every queued and running job, running first, then FIFO.
+func (q *Queue) Active(ctx context.Context) ([]JobView, error) { return q.store.ListActive(ctx) }
+
+// Recent returns the newest limit finished jobs.
+func (q *Queue) Recent(ctx context.Context, limit int) ([]JobView, error) {
+	return q.store.ListRecent(ctx, limit)
+}
+
+// Latest returns each image's newest job.
+func (q *Queue) Latest(ctx context.Context) ([]JobView, error) { return q.store.LatestPerImage(ctx) }

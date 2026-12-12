@@ -56,6 +56,12 @@ export const routes: Routes = [
             data: { runtime: true },
           },
           {
+            path: 'scans',
+            // Reads only the database, so no runtime banner (data.runtime unset).
+            loadComponent: () => import('./scans/scans-page').then((m) => m.ScansPage),
+            title: 'Scan queue · dctri',
+          },
+          {
             path: 'users',
             // Admin only, and the one page that needs MatDialog: keep it out of the initial bundle.
             loadComponent: () => import('./users/users-page').then((m) => m.UsersPage),

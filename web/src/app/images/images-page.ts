@@ -5,6 +5,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   computed,
   effect,
   inject,
@@ -19,14 +20,36 @@ import { Subscription } from 'rxjs';
 import { imageRouteId } from '../core/images/images.model';
 import { ImagesService } from '../core/images/images.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
-import { Banner } from '../shared/banner/banner';
+import { ScanStatusService } from '../core/scans/scan-status.service';
+import { EnqueueResult, ScanJob, isActive } from '../core/scans/scans.model';
+import { Banner, BannerTone } from '../shared/banner/banner';
+import { ScanError } from '../shared/scan-error/scan-error';
+import { countsText } from '../shared/severity-counts/severity-counts';
 import { ImageRow, filterRows, formatSize, toRows } from './image-rows';
+import {
+  Selection,
+  headerState,
+  selectedIds,
+  taggedIds,
+  toggle,
+  toggleAllVisible,
+} from './image-selection';
+import type { ScanAllDialogData, ScanAllDialogResult } from './scan-all-dialog';
+import { ScanCell } from './scan-cell';
 
 export type ImagesState =
   | { kind: 'loading' }
   | { kind: 'ok'; rows: ImageRow[] }
   | { kind: 'runtime-down' }
   | { kind: 'error'; reason: 'server' | 'unreachable' };
+
+/** The banner after a scan request. err uses role="alert"; the rest sit in the status region. */
+export type ScanFeedback =
+  | { tone: Exclude<BannerTone, 'err'>; text: string }
+  | { tone: 'err'; reason: 'server' | 'unreachable' };
+
+/** ok and info feedback clears itself after this long. */
+export const FEEDBACK_MS = 6_000;
 
 /** What the content area shows once the list has loaded. */
 export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
@@ -35,17 +58,23 @@ export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
  * Every image on the host (story 008): one row per repository:tag, untagged
  * images behind "Show untagged", and a search that filters as you type.
  * Everything after the one GET /api/images happens in the browser.
+ *
+ * Story 011 adds scanning: row checkboxes (selection is per image id), a Scan
+ * button per row, Scan selected, Scan all, and the Latest scan column, kept
+ * current by ScanStatusService.
  */
 @Component({
   selector: 'app-images-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, Banner],
+  imports: [DatePipe, MatButton, RouterLink, Banner, ScanCell, ScanError],
   templateUrl: './images-page.html',
   styleUrl: './images-page.scss',
 })
 export class ImagesPage implements AfterViewInit {
   private readonly images = inject(ImagesService);
   private readonly runtime = inject(RuntimeStatusService);
+  private readonly scanStatus = inject(ScanStatusService);
+  private readonly injector = inject(Injector);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
   private request?: Subscription;
@@ -83,7 +112,24 @@ export class ImagesPage implements AfterViewInit {
       : plural(shown, 'image');
   });
 
+  /** Each image's newest scan job. */
+  readonly scans = this.scanStatus.latest;
+  readonly selection = signal<Selection>(new Set());
+  /** Row keys whose error row is open. */
+  readonly expanded = signal<ReadonlySet<string>>(new Set());
+  /** A POST /api/scans from this page is in flight. */
+  readonly queuing = signal(false);
+  readonly feedback = signal<ScanFeedback | null>(null);
+  /** The latest scan transition, for screen readers. */
+  readonly announcement = signal('');
+  private feedbackTimer?: ReturnType<typeof setTimeout>;
+
+  readonly selected = computed(() => selectedIds(this.selection(), this.rows()));
+  readonly header = computed(() => headerState(this.selection(), this.visibleRows()));
+  readonly tagged = computed(() => taggedIds(this.rows()));
+
   protected readonly formatSize = formatSize;
+  protected readonly isActive = isActive;
   protected readonly imageRouteId = imageRouteId;
 
   constructor() {
@@ -93,7 +139,12 @@ export class ImagesPage implements AfterViewInit {
       const up = this.runtime.state().kind === 'up';
       if (up && untracked(this.state).kind === 'runtime-down') untracked(() => this.load());
     });
-    inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
+    this.scanStatus.load();
+    this.announceTransitions();
+    inject(DestroyRef).onDestroy(() => {
+      this.request?.unsubscribe();
+      clearTimeout(this.feedbackTimer);
+    });
   }
 
   /** Move focus to the page heading after navigation, as the other pages do. */
@@ -124,6 +175,127 @@ export class ImagesPage implements AfterViewInit {
   refresh(): void {
     if (this.refreshing() || this.loading()) return;
     this.load();
+    this.scanStatus.load();
+  }
+
+  scanJob(row: ImageRow): ScanJob | undefined {
+    return this.scans().get(row.id);
+  }
+
+  toggleRow(row: ImageRow): void {
+    this.selection.update((s) => toggle(s, row.id));
+  }
+
+  toggleAll(): void {
+    this.selection.update((s) => toggleAllVisible(s, this.visibleRows()));
+  }
+
+  toggleError(row: ImageRow): void {
+    this.expanded.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(row.key)) next.add(row.key);
+      return next;
+    });
+  }
+
+  /** The row's Scan / Retry button. */
+  scanRow(row: ImageRow): void {
+    if (isActive(this.scanJob(row))) return;
+    this.queue([row.id], false);
+  }
+
+  scanSelected(): void {
+    const ids = this.selected();
+    if (ids.length > 0) this.queue(ids, true);
+  }
+
+  /**
+   * Scan all asks first. MatDialog and the dialog load on first use, keeping
+   * them out of the initial bundle (Images is the start page).
+   */
+  async openScanAll(): Promise<void> {
+    const ids = this.tagged();
+    if (ids.length === 0 || this.queuing()) return;
+    const [{ MatDialog }, { ScanAllDialog }] = await Promise.all([
+      import('@angular/material/dialog'),
+      import('./scan-all-dialog'),
+    ]);
+    this.injector
+      .get(MatDialog)
+      .open<InstanceType<typeof ScanAllDialog>, ScanAllDialogData, ScanAllDialogResult>(
+        ScanAllDialog,
+        {
+          data: { ids },
+          autoFocus: 'first-tabbable',
+          restoreFocus: true,
+          ariaLabelledBy: 'scan-all-title',
+          width: '460px',
+          maxWidth: 'calc(100vw - 32px)',
+        },
+      )
+      .afterClosed()
+      .subscribe((r) => {
+        if (r) this.handleResult(r, false);
+      });
+  }
+
+  private queue(ids: string[], clearSelection: boolean): void {
+    if (this.queuing()) return;
+    this.queuing.set(true);
+    this.setFeedback(null);
+    this.scanStatus.scan(ids).subscribe((r) => {
+      this.queuing.set(false);
+      this.handleResult(r, clearSelection);
+    });
+  }
+
+  private handleResult(r: EnqueueResult, clearSelection: boolean): void {
+    switch (r.kind) {
+      case 'ok':
+        if (clearSelection) this.selection.set(new Set());
+        // Rows that just went back to Queued drop their old error row.
+        this.expanded.set(new Set());
+        this.setFeedback(
+          feedbackFor(
+            r.jobs.filter((j) => j.created).length,
+            r.jobs.filter((j) => !j.created).length,
+            r.missing.length,
+          ),
+        );
+        return;
+      case 'runtime-down':
+        this.state.set({ kind: 'runtime-down' });
+        return;
+      default:
+        this.setFeedback({ tone: 'err', reason: r.reason });
+    }
+  }
+
+  private setFeedback(f: ScanFeedback | null): void {
+    clearTimeout(this.feedbackTimer);
+    this.feedback.set(f);
+    if (f && (f.tone === 'ok' || f.tone === 'info')) {
+      this.feedbackTimer = setTimeout(() => this.feedback.set(null), FEEDBACK_MS);
+    }
+  }
+
+  /** Announce queued/running → succeeded/failed, without moving focus. */
+  private announceTransitions(): void {
+    let prev: ReadonlyMap<string, ScanJob> = new Map();
+    effect(() => {
+      const next = this.scans();
+      for (const [id, j] of next) {
+        const before = prev.get(id);
+        if (!isActive(before) || isActive(j) || before?.id !== j.id) continue;
+        const name = j.imageRef || j.imageId.replace(/^sha256:/, '').slice(0, 12);
+        this.announcement.set(
+          j.status === 'succeeded' && j.counts
+            ? `${name} scan finished: ${countsText(j.counts)}`
+            : `${name} scan failed`,
+        );
+      }
+      prev = next;
+    });
   }
 
   onSearch(value: string): void {
@@ -135,6 +307,25 @@ export class ImagesPage implements AfterViewInit {
     this.query.set('');
     this.search()?.nativeElement.focus();
   }
+}
+
+/** The banner after a successful POST: what was queued, already queued, or skipped. */
+export function feedbackFor(
+  created: number,
+  existing: number,
+  missing: number,
+): ScanFeedback | null {
+  const parts: string[] = [];
+  if (created > 0) parts.push(`Queued ${plural(created, 'scan')}.`);
+  if (existing > 0)
+    parts.push(`${plural(existing, 'image')} ${existing === 1 ? 'was' : 'were'} already queued.`);
+  if (missing > 0)
+    parts.push(
+      `${plural(missing, 'image')} ${missing === 1 ? 'is' : 'are'} no longer on this host and ${missing === 1 ? 'was' : 'were'} skipped. Select Refresh to update the list.`,
+    );
+  if (parts.length === 0) return null;
+  const tone = missing > 0 ? 'warn' : existing > 0 ? 'info' : 'ok';
+  return { tone, text: parts.join(' ') };
 }
 
 function plural(n: number, word: string): string {

@@ -17,6 +17,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/ids"
+	"github.com/minhducnguyen189/dctri/internal/scan"
 )
 
 const (
@@ -33,6 +34,7 @@ type authEnv struct {
 	h     http.Handler
 	conn  *sql.DB
 	clock *testClock
+	scans *scan.Queue
 }
 
 // newAuthServer returns a server whose database holds one admin
@@ -63,13 +65,14 @@ func newAuthServerWith(t *testing.T, rt engine.Runtime) *authEnv {
 	if _, err := users.CreateFirstAdmin(ctx, adminName, hash); err != nil {
 		t.Fatal(err)
 	}
+	scans := scan.NewQueue(&scan.Store{DB: conn}, c.Now)
 	h := NewServer(Deps{
 		DB: conn, Engine: rt, Version: "test",
 		Users: users, Sessions: &auth.SessionStore{DB: conn, Now: c.Now}, Limiter: &auth.LoginLimiter{DB: conn, Now: c.Now},
-		CookieSecure: auth.SecureAuto, Now: c.Now,
+		CookieSecure: auth.SecureAuto, Now: c.Now, Scans: scans,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
-	return &authEnv{h: h, conn: conn, clock: c}
+	return &authEnv{h: h, conn: conn, clock: c, scans: scans}
 }
 
 func (e *authEnv) do(method, path, body string, mutate ...func(*http.Request)) *httptest.ResponseRecorder {

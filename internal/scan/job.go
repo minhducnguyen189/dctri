@@ -135,3 +135,22 @@ func shortID(id string) string {
 	}
 	return hex
 }
+
+// Counts is a succeeded scan's findings per severity. The same vulnerability
+// in the same package and version counts once, even when Trivy reports it
+// under several targets.
+type Counts struct {
+	Critical, High, Medium, Low, Unknown int
+}
+
+// JobView is a job as the UI lists it (story 011).
+type JobView struct {
+	Job
+	// Username of whoever triggered the job; nil for a schedule, or once
+	// that user has been deleted (the UI shows "(deleted user)").
+	Username *string
+	// ScheduleName is nil until schedules exist (story 022).
+	ScheduleName *string
+	// Counts is set only for succeeded jobs.
+	Counts *Counts
+}

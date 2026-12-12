@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 
@@ -7,7 +8,11 @@ import { ImageSummary, ListImagesResult } from '../core/images/images.model';
 import { ImagesService } from '../core/images/images.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { RuntimeState } from '../core/runtime/runtime.model';
-import { ImagesPage } from './images-page';
+import { ScanStatusService } from '../core/scans/scan-status.service';
+import { EnqueueResult, ScanJob } from '../core/scans/scans.model';
+import { job } from '../core/scans/scans.fixtures';
+import { FEEDBACK_MS, ImagesPage, feedbackFor } from './images-page';
+import { ScanAllDialog, ScanAllDialogResult } from './scan-all-dialog';
 
 const NGINX_ID = 'sha256:a8758716bb6aa4d90071160d27028fe4eaee7ce8166221a97d30440c8eac2be6';
 
@@ -49,6 +54,12 @@ describe('ImagesPage', () => {
   let responses: Subject<ListImagesResult>[];
   let list: ReturnType<typeof vi.fn>;
   let runtime: ReturnType<typeof signal<RuntimeState>>;
+  let latest: ReturnType<typeof signal<ReadonlyMap<string, ScanJob>>>;
+  let scanCalls: Subject<EnqueueResult>[];
+  let scan: ReturnType<typeof vi.fn>;
+  let loadScans: ReturnType<typeof vi.fn>;
+  let dialogClosed: Subject<ScanAllDialogResult>;
+  let openDialog: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     responses = [];
@@ -58,12 +69,27 @@ describe('ImagesPage', () => {
       return s;
     });
     runtime = signal<RuntimeState>({ kind: 'up', info: { runtime: 'docker', version: '27.3.1' } });
+    latest = signal<ReadonlyMap<string, ScanJob>>(new Map());
+    scanCalls = [];
+    scan = vi.fn(() => {
+      const s = new Subject<EnqueueResult>();
+      scanCalls.push(s);
+      return s;
+    });
+    loadScans = vi.fn();
+    dialogClosed = new Subject<ScanAllDialogResult>();
+    openDialog = vi.fn(() => ({ afterClosed: () => dialogClosed }));
     await TestBed.configureTestingModule({
       imports: [ImagesPage],
       providers: [
         provideRouter([]),
         { provide: ImagesService, useValue: { list } },
         { provide: RuntimeStatusService, useValue: { state: runtime.asReadonly() } },
+        {
+          provide: ScanStatusService,
+          useValue: { latest: latest.asReadonly(), scan, load: loadScans },
+        },
+        { provide: MatDialog, useValue: { open: openDialog } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(ImagesPage);
@@ -83,9 +109,12 @@ describe('ImagesPage', () => {
   const ok = (...images: ImageSummary[]) => answer({ kind: 'ok', images });
 
   const text = (sel: string) => el.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim();
+  // The story 008 columns; the scan columns (story 011) have their own tests.
   const rows = () =>
-    Array.from(el.querySelectorAll('tbody tr')).map((tr) =>
-      Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.trim()),
+    Array.from(el.querySelectorAll('tbody tr:not(.errrow)')).map((tr) =>
+      Array.from(tr.querySelectorAll('td:not(.sel):not(.scan):not(.act)')).map((td) =>
+        td.textContent?.trim(),
+      ),
     );
   const search = () => el.querySelector<HTMLInputElement>('input[type=search]')!;
   const toggle = () => el.querySelector<HTMLInputElement>('input[role=switch]')!;
@@ -103,7 +132,7 @@ describe('ImagesPage', () => {
   it('shows skeleton rows and a disabled toolbar while loading, and focuses the heading', () => {
     expect(list).toHaveBeenCalledTimes(1);
     expect(el.querySelector('[aria-busy=true]')).not.toBeNull();
-    expect(text('.sr-only')).toBe('Loading images…');
+    expect(text('[aria-busy=true] .sr-only')).toBe('Loading images…');
     expect(search().disabled).toBe(true);
     expect(toggle().disabled).toBe(true);
     expect(document.activeElement).toBe(el.querySelector('h1'));
@@ -112,12 +141,15 @@ describe('ImagesPage', () => {
   it('shows each image with repository, tag, short ID, size, created and containers (AC 1)', async () => {
     await ok(postgres);
     expect(Array.from(el.querySelectorAll('th')).map((th) => th.textContent?.trim())).toEqual([
+      '',
       'Repository',
       'Tag',
       'Image ID',
       'Size',
       'Created',
       'Containers',
+      'Latest scan',
+      'Actions',
     ]);
     expect(rows()).toEqual([['postgres', '16.1', 'd2c94e258dcb', '412 MB', '2024-01-09', '1']]);
     expect(el.querySelector('code')?.getAttribute('title')).toBe(postgres.id);
@@ -303,5 +335,255 @@ describe('ImagesPage', () => {
     await type('repo-49');
     expect(el.querySelectorAll('tbody tr')).toHaveLength(11); // repo-49, repo-490…499
     expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  describe('scanning (story 011)', () => {
+    const cell = (i: number) =>
+      el
+        .querySelectorAll('tbody tr:not(.errrow) td.scan')
+        [i]?.textContent?.replace(/\s+/g, ' ')
+        .trim();
+    const rowButton = (i: number) =>
+      el.querySelectorAll<HTMLButtonElement>('tbody tr:not(.errrow) button.scan-row')[i];
+    const boxes = () => Array.from(el.querySelectorAll<HTMLInputElement>('tbody input.cb'));
+    const button = (cls: string) => el.querySelector<HTMLButtonElement>(`button.${cls}`)!;
+    async function setLatest(...jobs: ScanJob[]) {
+      latest.set(new Map(jobs.map((j) => [j.imageId, j])));
+      await fixture.whenStable();
+    }
+    async function answerScan(r: EnqueueResult) {
+      scanCalls.at(-1)!.next(r);
+      scanCalls.at(-1)!.complete();
+      await fixture.whenStable();
+    }
+    const created = (j: ScanJob) => ({ ...j, created: true });
+
+    it('loads the latest scans on open and on Refresh', async () => {
+      expect(loadScans).toHaveBeenCalledTimes(1);
+      await ok(postgres);
+      button('refresh').click();
+      expect(loadScans).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows each Latest scan state (AC 1, AC 4)', async () => {
+      await ok(postgres, nginx, homeAssistant, {
+        ...dangling,
+        tags: [{ repository: 'z', tag: '1' }],
+      });
+      await setLatest(
+        job({
+          imageId: homeAssistant.id,
+          status: 'succeeded',
+          counts: { critical: 1, high: 2, medium: 0, low: 0, unknown: 0 },
+        }),
+        job({ imageId: NGINX_ID, status: 'running' }),
+        job({ imageId: postgres.id, status: 'queued' }),
+        job({ imageId: dangling.id, status: 'failed', error: 'No such image' }),
+      );
+      expect(cell(0)).toContain('C 1');
+      expect(cell(1)).toBe('Scanning…');
+      expect(cell(2)).toBe('Scanning…'); // nginx:latest shares the image
+      expect(cell(3)).toBe('Queued');
+      expect(cell(4)).toBe('Scan failed');
+      expect(rowButton(1).getAttribute('aria-disabled')).toBe('true');
+      expect(rowButton(1).title).toBe('Already queued');
+      expect(rowButton(4).textContent?.trim()).toBe('Retry');
+      expect(rowButton(0).getAttribute('aria-label')).toBe(
+        'Scan ghcr.io/home-assistant/home-assistant:2024.1',
+      );
+    });
+
+    it('shows Not scanned for an image with no job', async () => {
+      await ok(postgres);
+      expect(cell(0)).toBe('Not scanned');
+      expect(rowButton(0).textContent?.trim()).toBe('Scan');
+    });
+
+    it('opens and closes the error row of a failed scan (AC 4)', async () => {
+      await ok(postgres);
+      await setLatest(
+        job({ imageId: postgres.id, status: 'failed', error: 'run error: No such image' }),
+      );
+      const chip = el.querySelector<HTMLButtonElement>('button.failed')!;
+      expect(chip.title).toBe('run error: No such image');
+      chip.click();
+      await fixture.whenStable();
+      expect(text('tr.errrow pre')).toBe('run error: No such image');
+      expect(el.querySelector('button.failed')?.getAttribute('aria-expanded')).toBe('true');
+      expect(el.querySelector('tr.errrow app-scan-error')?.id).toBe(
+        el.querySelector('button.failed')?.getAttribute('aria-controls'),
+      );
+      el.querySelector<HTMLButtonElement>('button.failed')!.click();
+      await fixture.whenStable();
+      expect(el.querySelector('tr.errrow')).toBeNull();
+    });
+
+    it('Scan on a row queues that image and shows Queued without a reload (AC 1)', async () => {
+      await ok(postgres);
+      rowButton(0).click();
+      expect(scan).toHaveBeenCalledWith([postgres.id]);
+      const queued = job({ imageId: postgres.id, status: 'queued' });
+      latest.set(new Map([[postgres.id, queued]])); // ScanStatusService merges at once
+      await answerScan({ kind: 'ok', jobs: [created(queued)], missing: [] });
+      expect(cell(0)).toBe('Queued');
+      expect(text('.scan-status app-banner')).toBe('Queued 1 scan.');
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when Scan is pressed on an image already queued', async () => {
+      await ok(postgres);
+      await setLatest(job({ imageId: postgres.id, status: 'queued' }));
+      rowButton(0).click();
+      expect(scan).not.toHaveBeenCalled();
+    });
+
+    it('selects by image id and Scan selected queues each image once (AC 2)', async () => {
+      await ok(postgres, nginx);
+      expect(button('scan-selected').textContent?.trim()).toBe('Scan selected (0)');
+      expect(button('scan-selected').disabled).toBe(true);
+      boxes()[0].click(); // nginx:1.25.3
+      await fixture.whenStable();
+      expect(boxes().map((b) => b.checked)).toEqual([true, true, false]);
+      boxes()[2].click(); // postgres
+      await fixture.whenStable();
+      expect(button('scan-selected').textContent?.trim()).toBe('Scan selected (2)');
+      button('scan-selected').click();
+      await fixture.whenStable();
+      expect(scan).toHaveBeenCalledWith([NGINX_ID, postgres.id]);
+      expect(button('scan-selected').textContent?.trim()).toBe('Queuing…');
+      await answerScan({
+        kind: 'ok',
+        jobs: [created(job({ imageId: NGINX_ID })), created(job({ imageId: postgres.id }))],
+        missing: [],
+      });
+      expect(boxes().every((b) => !b.checked)).toBe(true);
+      expect(text('.scan-status app-banner')).toBe('Queued 2 scans.');
+    });
+
+    it('the header checkbox selects every visible row and shows a mixed state', async () => {
+      await ok(postgres, nginx);
+      const header = el.querySelector<HTMLInputElement>('thead input.cb')!;
+      boxes()[2].click();
+      await fixture.whenStable();
+      expect(header.indeterminate).toBe(true);
+      header.click();
+      await fixture.whenStable();
+      expect(boxes().every((b) => b.checked)).toBe(true);
+      expect(header.checked).toBe(true);
+      header.click();
+      await fixture.whenStable();
+      expect(boxes().some((b) => b.checked)).toBe(false);
+    });
+
+    it('keeps the selection and shows an error when queuing fails', async () => {
+      await ok(postgres);
+      boxes()[0].click();
+      await fixture.whenStable();
+      button('scan-selected').click();
+      await answerScan({ kind: 'failed', reason: 'unreachable' });
+      expect(boxes()[0].checked).toBe(true);
+      const alert = el.querySelector('app-banner[role=alert]');
+      expect(alert?.textContent).toContain('Couldn’t queue scans.');
+      expect(alert?.textContent).toContain('docker compose ps');
+      button('scan-selected').click();
+      await answerScan({ kind: 'failed', reason: 'server' });
+      expect(el.querySelector('app-banner[role=alert]')?.textContent).toContain(
+        'docker compose logs dctri',
+      );
+    });
+
+    it('switches to the runtime-down state on 503', async () => {
+      await ok(postgres);
+      rowButton(0).click();
+      await answerScan({ kind: 'runtime-down' });
+      expect(text('.unavailable')).toBe('Image list unavailable until the runtime is reachable.');
+      expect(el.querySelector('button.scan-all')).toBeNull();
+      expect(el.querySelector('button.scan-selected')).toBeNull();
+    });
+
+    it('Scan all asks first with every tagged image, then reports the result (AC 3)', async () => {
+      await ok(postgres, nginx, dangling);
+      await fixture.componentInstance.openScanAll();
+      expect(openDialog).toHaveBeenCalledWith(
+        ScanAllDialog,
+        expect.objectContaining({ data: { ids: [NGINX_ID, postgres.id] } }),
+      );
+      dialogClosed.next({
+        kind: 'ok',
+        jobs: [created(job({ imageId: NGINX_ID })), created(job({ imageId: postgres.id }))],
+        missing: [],
+      });
+      await fixture.whenStable();
+      expect(text('.scan-status app-banner')).toBe('Queued 2 scans.');
+    });
+
+    it('Scan all cancelled changes nothing', async () => {
+      await ok(postgres);
+      await fixture.componentInstance.openScanAll();
+      dialogClosed.next(undefined);
+      await fixture.whenStable();
+      expect(el.querySelector('app-banner')).toBeNull();
+    });
+
+    it('disables Scan all when there are no tagged images', async () => {
+      await ok(dangling);
+      expect(button('scan-all').disabled).toBe(true);
+    });
+
+    it('clears ok feedback after a few seconds', async () => {
+      await ok(postgres);
+      vi.useFakeTimers();
+      try {
+        rowButton(0).click();
+        scanCalls[0].next({
+          kind: 'ok',
+          jobs: [created(job({ imageId: postgres.id }))],
+          missing: [],
+        });
+        fixture.detectChanges();
+        expect(text('.scan-status app-banner')).toBe('Queued 1 scan.');
+        vi.advanceTimersByTime(FEEDBACK_MS);
+        fixture.detectChanges();
+        expect(el.querySelector('.scan-status app-banner')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('announces a finished scan in the status region', async () => {
+      await ok(postgres);
+      await setLatest(job({ imageId: postgres.id, imageRef: 'postgres:16.1', status: 'running' }));
+      await setLatest(
+        job({
+          imageId: postgres.id,
+          imageRef: 'postgres:16.1',
+          status: 'succeeded',
+          counts: { critical: 0, high: 2, medium: 0, low: 0, unknown: 0 },
+        }),
+      );
+      expect(text('.scan-status .sr-only')).toBe(
+        'postgres:16.1 scan finished: 0 critical, 2 high, 0 medium, 0 low, 0 unknown',
+      );
+    });
+  });
+
+  describe('feedbackFor', () => {
+    it('says what was queued, already queued, and skipped', () => {
+      expect(feedbackFor(2, 0, 0)).toEqual({ tone: 'ok', text: 'Queued 2 scans.' });
+      expect(feedbackFor(1, 1, 0)).toEqual({
+        tone: 'info',
+        text: 'Queued 1 scan. 1 image was already queued.',
+      });
+      expect(feedbackFor(0, 2, 0)).toEqual({ tone: 'info', text: '2 images were already queued.' });
+      expect(feedbackFor(1, 0, 1)).toEqual({
+        tone: 'warn',
+        text: 'Queued 1 scan. 1 image is no longer on this host and was skipped. Select Refresh to update the list.',
+      });
+      expect(feedbackFor(0, 0, 2)).toEqual({
+        tone: 'warn',
+        text: '2 images are no longer on this host and were skipped. Select Refresh to update the list.',
+      });
+      expect(feedbackFor(0, 0, 0)).toBeNull();
+    });
   });
 });
