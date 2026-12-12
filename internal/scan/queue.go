@@ -50,6 +50,16 @@ func (q *Queue) Vulnerabilities(ctx context.Context, scanID string) ([]Vulnerabi
 	return q.store.Vulnerabilities(ctx, scanID)
 }
 
+// View returns one job as the UI shows it, or ErrNotFound.
+func (q *Queue) View(ctx context.Context, id string) (JobView, error) {
+	return q.store.GetView(ctx, id)
+}
+
+// Findings returns a scan's vulnerabilities grouped and sorted for display.
+func (q *Queue) Findings(ctx context.Context, scanID string) ([]Finding, error) {
+	return q.store.Findings(ctx, scanID)
+}
+
 // RecoverInterrupted marks jobs left running by a stop or crash as failed
 // ("interrupted by restart"). Call it once at startup, before the worker runs.
 func (q *Queue) RecoverInterrupted(ctx context.Context) (int64, error) {

@@ -154,3 +154,33 @@ type JobView struct {
 	// Counts is set only for succeeded jobs.
 	Counts *Counts
 }
+
+// Finding is one row of a scan result: the scan's vulnerabilities grouped by
+// (severity, vulnerability id, package, installed version), the key Counts
+// uses, so a severity's count always equals its number of findings.
+type Finding struct {
+	Severity         Severity
+	VulnerabilityID  string
+	PkgName          string
+	InstalledVersion string
+	FixedVersion     string   // first non-empty in the group; "" = no fix
+	Title            string   // from the group's first row (by id)
+	PrimaryURL       string   // from the group's first row (by id)
+	Targets          []string // distinct, in first-seen order
+}
+
+// severityRank orders severities CRITICAL first, UNKNOWN last.
+func severityRank(s Severity) int {
+	switch s {
+	case SeverityCritical:
+		return 0
+	case SeverityHigh:
+		return 1
+	case SeverityMedium:
+		return 2
+	case SeverityLow:
+		return 3
+	default:
+		return 4
+	}
+}

@@ -1,10 +1,13 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { job } from '../core/scans/scans.fixtures';
 import { ScanJob } from '../core/scans/scans.model';
 import { ScanCell } from './scan-cell';
 
 describe('ScanCell', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
+
   function render(j: ScanJob | undefined, expanded = false) {
     const fixture = TestBed.createComponent(ScanCell);
     fixture.componentRef.setInput('job', j);
@@ -36,6 +39,25 @@ describe('ScanCell', () => {
       'L 0',
       'U 0',
     ]);
+  });
+
+  it('links the counts to the scan result page', () => {
+    const { el } = render(
+      job({
+        status: 'succeeded',
+        counts: { critical: 3, high: 18, medium: 41, low: 77, unknown: 2 },
+      }),
+    );
+    const a = el.querySelector('a.counts-link')!;
+    expect(a.getAttribute('href')).toBe('/scans/0190a000-0000-7000-8000-000000000001');
+    expect(a.getAttribute('aria-label')).toBe(
+      'View scan result: 3 critical, 18 high, 41 medium, 77 low, 2 unknown',
+    );
+    expect(a.querySelector('app-severity-counts')).not.toBeNull();
+  });
+
+  it('does not link a failed scan', () => {
+    expect(render(job({ status: 'failed', error: 'boom' })).el.querySelector('a')).toBeNull();
   });
 
   it('shows a Scan failed button that carries the error and toggles', () => {

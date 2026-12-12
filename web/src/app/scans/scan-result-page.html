@@ -1,0 +1,300 @@
+@let s = state();
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a routerLink="/scans">Scans</a>
+  <span aria-hidden="true">›</span>
+  @switch (s.kind) {
+    @case ('loading') {
+      <span class="skel" style="width: 90px" aria-hidden="true"></span>
+    }
+    @case ('ok') {
+      <span aria-current="page">{{ title() }}</span>
+    }
+    @case ('not-found') {
+      <span aria-current="page">Not found</span>
+    }
+    @default {
+      <span aria-current="page">Scan</span>
+    }
+  }
+</nav>
+<h1 #heading tabindex="-1">
+  @switch (s.kind) {
+    @case ('loading') {
+      <span class="skel big" style="width: 260px" aria-hidden="true"></span>
+      <span class="sr-only">Loading scan result…</span>
+    }
+    @case ('ok') {
+      Scan · {{ title() }}
+      @if (chip(); as c) {
+        <app-status-chip [tone]="c.tone" [label]="c.label" />
+      }
+    }
+    @case ('not-found') {
+      Scan not found
+    }
+    @default {
+      Scan
+    }
+  }
+</h1>
+
+@switch (s.kind) {
+  @case ('loading') {
+    <p class="meta"><span class="skel" style="width: 420px" aria-hidden="true"></span></p>
+    <div aria-busy="true">
+      <div class="tiles" aria-hidden="true">
+        @for (w of [64, 48, 60, 40, 66]; track $index) {
+          <div class="card tile-skel">
+            <span class="skel" [style.width.px]="w"></span>
+            <span class="skel num"></span>
+          </div>
+        }
+      </div>
+      <div class="card tablewrap" aria-hidden="true">
+        <table>
+          <thead>
+            <tr>
+              <th>CVE</th>
+              <th>Severity</th>
+              <th>Package</th>
+              <th>Installed</th>
+              <th>Fixed in</th>
+              <th>Title</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (w of [110, 120, 100]; track $index) {
+              <tr>
+                <td><span class="skel" [style.width.px]="w"></span></td>
+                <td><span class="skel" style="width: 60px"></span></td>
+                <td><span class="skel" style="width: 110px"></span></td>
+                <td><span class="skel" style="width: 80px"></span></td>
+                <td><span class="skel" style="width: 90px"></span></td>
+                <td><span class="skel" style="width: 260px"></span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load the scan.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('not-found') {
+    <div class="card empty">
+      <h2>This scan doesn’t exist.</h2>
+      <p class="muted">
+        The link may be wrong, or the scan was removed. See every recent scan on the
+        <a routerLink="/scans">Scan queue</a>.
+      </p>
+    </div>
+  }
+  @case ('ok') {
+    @let scan = s.scan;
+    <p class="meta">
+      @switch (scan.status) {
+        @case ('succeeded') {
+          Scanned <time [attr.datetime]="scan.finishedAt">{{ dateTime(scan.finishedAt) }}</time> ·
+          @if (scan.dbUpdatedAt) {
+            Trivy DB <time [attr.datetime]="scan.dbUpdatedAt">{{ date(scan.dbUpdatedAt) }}</time> ·
+          } @else {
+            Trivy DB unknown ·
+          }
+          @if (scan.trivyVersion) {
+            Trivy {{ scan.trivyVersion }} ·
+          }
+        }
+        @case ('failed') {
+          Failed <time [attr.datetime]="scan.finishedAt">{{ dateTime(scan.finishedAt) }}</time> ·
+        }
+        @default {
+          Queued <time [attr.datetime]="scan.queuedAt">{{ queued(scan) }}</time> ·
+        }
+      }
+      Image
+      <a [routerLink]="['/images', imageRouteId(scan.imageId)]">{{ shortId(scan.imageId) }}</a>
+    </p>
+
+    @switch (scan.status) {
+      @case ('failed') {
+        <app-banner tone="err" class="failed">
+          <strong>Scan failed</strong>
+          <app-scan-error [text]="scan.error" />
+        </app-banner>
+      }
+      @case ('succeeded') {
+        <div class="tiles" role="group" aria-label="Count per severity">
+          @for (t of tiles(); track t.key) {
+            <button
+              appSeverityTile
+              [severity]="t.value"
+              [count]="t.n"
+              [pressed]="t.pressed"
+              (toggle)="toggleSeverity($event)"
+            ></button>
+          }
+        </div>
+
+        @if (findings().length === 0) {
+          <app-banner tone="ok" class="clean"><strong>No vulnerabilities found</strong></app-banner>
+        } @else {
+          @let f = filter();
+          <div class="filters">
+            <span class="seg-label" id="severity-label">Severity</span>
+            <div class="seg" role="radiogroup" aria-labelledby="severity-label">
+              <label [class.on]="f.severity === null">
+                <input
+                  type="radio"
+                  name="severity"
+                  [checked]="f.severity === null"
+                  (change)="setSeverity(null)"
+                />All
+              </label>
+              @for (sv of severities; track sv.key) {
+                <label [class.on]="f.severity === sv.value">
+                  <input
+                    type="radio"
+                    name="severity"
+                    [checked]="f.severity === sv.value"
+                    (change)="setSeverity(sv.value)"
+                  />{{ sv.label }}
+                </label>
+              }
+            </div>
+            <button
+              type="button"
+              role="switch"
+              class="switch"
+              [attr.aria-checked]="f.hasFix"
+              (click)="toggleFix()"
+            >
+              <span class="tog" [class.on]="f.hasFix" aria-hidden="true"></span>
+              Has fix
+            </button>
+            <label class="search">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-4-4" />
+              </svg>
+              <input
+                type="search"
+                placeholder="Search CVE or package"
+                aria-label="Search CVE or package"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="f.q"
+                (input)="setQuery($any($event.target).value)"
+              />
+            </label>
+            <span class="count" aria-live="polite">
+              Showing {{ rows().length }} of {{ findings().length }} CVEs
+            </span>
+          </div>
+
+          @if (rows().length === 0) {
+            <div class="card empty">
+              <h2>No CVEs match these filters.</h2>
+              <p class="muted">Try another severity, turn off Has fix, or clear the search.</p>
+              <button matButton type="button" class="stitched clear" (click)="clearFilters()">
+                Clear filters
+              </button>
+            </div>
+          } @else {
+            <div class="card tablewrap">
+              <table>
+                <caption class="sr-only">
+                  Vulnerabilities
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">CVE</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Package</th>
+                    <th scope="col">Installed</th>
+                    <th scope="col">Fixed in</th>
+                    <th scope="col">Title</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of rows(); track findingKey(r)) {
+                    <tr>
+                      <td class="cve">
+                        @if (safeUrl(r.primaryUrl)) {
+                          <a [href]="r.primaryUrl" target="_blank" rel="noopener noreferrer"
+                            >{{ r.vulnerabilityId
+                            }}<svg
+                              class="ext"
+                              width="11"
+                              height="11"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.5"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                              /></svg
+                            ><span class="sr-only"> (opens in a new tab)</span></a
+                          >
+                        } @else {
+                          <strong>{{ r.vulnerabilityId }}</strong>
+                        }
+                      </td>
+                      <td>
+                        <span class="sev" [class]="'sev ' + r.severity.toLowerCase()">{{
+                          r.severity
+                        }}</span>
+                      </td>
+                      <td class="pkg">
+                        <b>{{ r.pkgName }}</b>
+                        <span [title]="targets(r)">{{ targets(r) }}</span>
+                      </td>
+                      <td class="ver">{{ r.installedVersion }}</td>
+                      <td class="ver">
+                        @if (r.fixedVersion) {
+                          {{ r.fixedVersion }}
+                        } @else {
+                          <span class="nofix">no fix</span>
+                        }
+                      </td>
+                      <td class="title">
+                        <span [title]="r.title">{{ r.title }}</span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+      }
+      @default {
+        <app-banner tone="info" class="pending">
+          This scan hasn’t finished yet. The result appears here as soon as it does.
+        </app-banner>
+      }
+    }
+  }
+}

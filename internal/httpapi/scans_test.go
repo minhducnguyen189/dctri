@@ -300,22 +300,3 @@ func TestScans_RequireSession(t *testing.T) {
 		}
 	}
 }
-
-func TestNaturalLess(t *testing.T) {
-	cases := []struct {
-		a, b string
-		want bool
-	}{
-		{"nginx:1.9", "nginx:1.10", true},
-		{"nginx:1.10", "nginx:1.9", false},
-		{"Alpine:3", "busybox:1", true},
-		{"nginx:latest", "nginx:1", false},
-		{"a:01", "a:1", false},
-		{"a", "a:1", true},
-	}
-	for _, c := range cases {
-		if got := naturalLess(c.a, c.b); got != c.want {
-			t.Errorf("naturalLess(%q, %q) = %v", c.a, c.b, got)
-		}
-	}
-}

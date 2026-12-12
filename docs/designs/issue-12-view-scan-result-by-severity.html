@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="12">
+<meta name="doc:story" content="012">
+<meta name="doc:status" content="implemented">
+<title>Design: View a scan result grouped by severity (issue #12)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);--code:rgba(107,90,72,.14);
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--code:rgba(226,179,72,.14);--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1}
+  #mockups .crumbs{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;font-weight:600;margin:0 0 4px}
+  #mockups .crumbs u{color:var(--muted);font-weight:800}
+  #mockups h3{margin:0 0 2px;font-size:24px;font-weight:800;letter-spacing:-.01em;border:0;padding:0;color:var(--ink);display:flex;gap:10px;align-items:center}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups .meta{color:var(--muted);font-size:13px;margin:0 0 14px} #mockups .meta u{color:var(--ink);font-weight:700}
+  #mockups .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:14px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);height:44px;padding:0 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups th{height:38px;color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups td.cve u{color:var(--ink);font-weight:800} #mockups td.cve .ext{color:var(--muted);vertical-align:-1px;margin-left:3px}
+  #mockups td.pkg b{display:block;font-weight:700} #mockups td.pkg span{display:block;font-size:11.5px;color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+  #mockups td.pkg{padding-top:5px;padding-bottom:5px}
+  #mockups td.ver{font-family:var(--font-mono);font-size:12.5px} #mockups .nofix{color:var(--muted);font-style:italic;font-family:var(--font-body);font-size:13px;font-weight:700}
+  #mockups td.title span{display:block;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+  #mockups td.more{color:var(--muted);font-style:italic;text-align:center}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px;font-family:var(--font-mono)}
+  #mockups .btn{display:inline-block;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;
+    outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.sm{padding:4px 10px;font-size:12px;border-radius:9px;outline-offset:-3px}
+  #mockups .sev{display:inline-block;min-width:40px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.mini{min-width:38px}
+  #mockups .critical{background:var(--red);color:#fff} #mockups .high{background:var(--orange);color:#fff} #mockups .medium{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .low{background:var(--denim);color:#fff} #mockups .unknown{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{background:transparent;color:var(--muted);outline:1px dashed var(--line);box-shadow:none}
+  #mockups .chip{display:inline-flex;gap:5px;align-items:center;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip .dot{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.85}
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .tablewrap{padding:10px 18px;overflow-x:auto}
+  #mockups .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:16px}
+  #mockups .tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:76px;padding:14px 18px;text-align:left}
+  #mockups .tile b{font-size:28px;font-weight:800;line-height:1}
+  #mockups .tile .hint{position:absolute;top:12px;right:14px;font-size:11.5px;color:var(--muted);font-weight:700}
+  #mockups .tile.pressed{outline:2.5px solid var(--ink);outline-offset:-6px;box-shadow:0 1px 0 rgba(43,36,32,.12)}
+  #mockups .tile.pressed .hint{color:var(--ink)}
+  #mockups .tile.zero b{color:var(--muted)} #mockups .tile.zero{box-shadow:none}
+  #mockups .filters{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  #mockups .seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:12px;background:var(--input);outline:1.5px dashed var(--line);outline-offset:-2px}
+  #mockups .seg span{padding:5px 12px;border-radius:9px;font-size:13px;font-weight:700;color:var(--muted)}
+  #mockups .seg span.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .switch{display:inline-flex;gap:8px;align-items:center;font-weight:700;font-size:13.5px}
+  #mockups .tog{position:relative;display:inline-block;width:34px;height:20px;border-radius:10px;background:var(--gray);outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .tog::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  #mockups .tog.on{background:var(--green)} #mockups .tog.on::after{left:17px}
+  #mockups .search{display:flex;gap:8px;align-items:center;width:260px;border:1.5px solid var(--line);border-radius:10px;padding:7px 11px;background:var(--input);color:var(--muted)}
+  #mockups .search.filled{color:var(--ink)}
+  #mockups .count{margin-left:auto;color:var(--muted);font-size:13px;font-weight:700}
+  #mockups .banner{border-radius:12px;padding:12px 14px;margin:14px 0 0;font-size:13.5px;background:var(--warn-bg);color:var(--ink);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)} #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .banner .btn{margin-top:10px}
+  #mockups pre.err{margin:10px 0 0;max-height:12rem;overflow:auto;padding:8px 12px;border-radius:10px;background:var(--err-bg);color:var(--ink);outline:1px dashed var(--err-st);outline-offset:-4px;font-family:var(--font-mono);font-size:12px;white-space:pre-wrap}
+  #mockups .empty{padding:28px 24px;text-align:center} #mockups .empty h4{margin:0 0 6px;font-size:18px;font-weight:800} #mockups .empty .btn{margin-top:12px}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.5;vertical-align:middle}
+  #mockups .skel.big{height:22px} #mockups .skel.num{height:26px;width:46px}
+  #mockups .callout{font-size:12px;font-weight:700;color:var(--denim);margin-top:6px}
+  #mockups .hl{outline:2.5px solid var(--yellow);outline-offset:2px;border-radius:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: View a scan result grouped by severity (issue #12)</h1>
+<p>Story: <a href="../stories/story-012-view-scan-result-by-severity.html">story-012-view-scan-result-by-severity</a> · Epic: <a href="../epics/epic-003-scan-images-for-cves.html">epic-003-scan-images-for-cves</a></p>
+
+<h2>Summary</h2>
+<p>This adds a scan result page at <code>/scans/:id</code>. It shows five severity tiles, the scan and Trivy DB dates, and a CVE table that can be filtered by severity, "Has fix" and search. A new <code>GET /api/scans/{id}</code> returns the job and its findings. Findings are grouped by the same key the existing severity counts use, so a tile's number always equals the rows that severity filter shows. All filtering happens in the browser, and the filters are kept in the URL query. The Scan queue and the Images page link to the new page.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given a succeeded scan, when I open it, then I see a count per severity (CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN) with distinct colours, and the scan date and Trivy DB date.</td><td><code>GET /api/scans/{id}</code> returns <code>scan.counts</code> (the existing <code>addCounts</code> query) plus <code>finishedAt</code>, <code>dbUpdatedAt</code> and <code>trivyVersion</code>. The page shows five <code>SeverityTile</code>s in the existing severity colours (<code>--red</code>, <code>--orange</code>, <code>--yellow</code>, <code>--denim</code>, <code>--gray</code>). The line under the title reads "Scanned 2026-12-07 10:15 · Trivy DB 2026-12-06 · Trivy 0.77.0 · Image a8758716bb6a".</td></tr>
+    <tr><td>AC 2: Given the CVE table, when I view it, then each row shows CVE ID (linked to its URL), severity, package, installed version, fixed version (or "no fix"), and title, sorted by severity then CVE ID.</td><td>The response's <code>findings[]</code> is one row per (severity, CVE ID, package, installed version). The server sorts it by severity rank (CRITICAL first), then CVE ID in natural number order, then package. The CVE cell links to <code>primaryUrl</code> in a new tab when it is an <code>http(s)</code> URL. An empty <code>fixedVersion</code> shows as "no fix".</td></tr>
+    <tr><td>AC 3: Given I click a severity count or use the filter, then the table shows only that severity; a "Has fix" toggle hides CVEs without a fixed version.</td><td>Each tile is a toggle button with <code>aria-pressed</code>. Clicking a pressed tile clears the filter. A segmented "Severity" control (All, Critical, High, Medium, Low, Unknown) sets the same filter. The "Has fix" switch hides rows whose <code>fixedVersion</code> is <code>''</code>. A pure function <code>filterFindings()</code> applies all filters. The state lives in the query string: <code>?severity=high&amp;fix=1&amp;q=…</code>.</td></tr>
+    <tr><td>AC 4: Given a scan with zero vulnerabilities, when I open it, then I see "No vulnerabilities found" with all counts at 0.</td><td>When a succeeded scan has empty <code>findings</code>, the page shows the five tiles at 0 (muted and not clickable) and an <code>ok</code> <code>Banner</code> reading "No vulnerabilities found". The filter bar and the table are not shown.</td></tr>
+    <tr><td>AC 5: Given a failed scan, when I open it, then I see the error instead of the table.</td><td>When <code>status</code> is <code>failed</code>, the page shows an <code>err</code> <code>Banner</code> with the title "Scan failed", then <code>ScanError</code> with <code>scan.error</code>. The tiles, filters and table are not shown. The API returns <code>findings: []</code> for a failed scan.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>New route</strong>: <code>scans/:id</code> under <code>AppShell</code>, loaded lazily (<code>loadComponent</code>) like <code>scans</code>. Its title is "Scan result · dctri". <code>data.runtime</code> is not set: the page reads only the database, so it works while the runtime is down and shows no runtime banner.</li>
+  <li><strong>Entry points</strong>:
+    <ul>
+      <li>Scan queue (<code>scans-page.html</code>) gets a last column, "Result" (shown only to screen readers, like <code>sr-only</code>). Succeeded and failed rows show a <code>View</code> link to <code>/scans/:id</code>; queued and running rows leave it empty.</li>
+      <li>On the Images page, <code>ScanCell</code> wraps <code>SeverityCounts</code> in a link to <code>/scans/:id</code>. Its <code>aria-label</code> is "View scan result: 3 critical, 18 high, 41 medium, 77 low, 2 unknown".</li>
+      <li>The "Scan failed" button stays an error toggle. The page can still be reached from the Scan queue.</li>
+    </ul>
+  </li>
+  <li><strong>Header</strong>:
+    <ul>
+      <li>A breadcrumb, "Scans › nginx:1.25.3", whose "Scans" item links to <code>/scans</code>.</li>
+      <li>An <code>h1</code>, "Scan · nginx:1.25.3". An untagged image shows the 12-character id instead.</li>
+      <li>A muted metadata line: "Scanned &lt;yyyy-MM-dd HH:mm&gt; · Trivy DB &lt;yyyy-MM-dd&gt; · Trivy &lt;version&gt; · Image &lt;short id&gt;". "Image &lt;short id&gt;" links to <code>/images/:hex</code>, and the image page handles a deleted image.</li>
+      <li>When <code>dbUpdatedAt</code> is null the line shows "Trivy DB unknown". A queued or running scan shows "Queued &lt;relative time&gt;" instead, reusing <code>queuedLabel</code>.</li>
+    </ul>
+  </li>
+  <li><strong>States the page renders</strong>: loading, content, filtered, filtered-empty, no-vulnerabilities, failed, queued/running, not-found and load error. Each has a mockup below.</li>
+  <li><strong>Tiles</strong>:
+    <ul>
+      <li>A five-column grid of card buttons. Each shows the coloured severity badge and the count. The pressed tile gets a solid 2.5px <code>--ink</code> outline and the hint "Filtering" (colour is never the only signal).</li>
+      <li>A tile with a count of 0 shows its badge outlined (the existing <code>.sev.zero</code> style), has <code>aria-disabled="true"</code>, and ignores clicks.</li>
+      <li>Accessible name: "Critical: 3 CVEs. Show only critical".</li>
+    </ul>
+  </li>
+  <li><strong>Filter bar</strong>:
+    <ul>
+      <li>A severity segmented control: a <code>role="radiogroup"</code> labelled "Severity", with radio buttons All · Critical · High · Medium · Low · Unknown.</li>
+      <li>A "Has fix" switch: a native <code>&lt;button role="switch" aria-checked&gt;</code>, so no new library is needed.</li>
+      <li>A search field with placeholder "Search CVE or package" and an <code>aria-label</code> of the same text. It is a case-insensitive substring match on CVE ID and package name.</li>
+      <li>A count, "Showing 18 of 141 CVEs", inside an <code>aria-live="polite"</code> region.</li>
+      <li>The filter bar wraps onto a second line on narrow windows, following ui-ux-pro-max's "Chip Collection Reflow" rule.</li>
+    </ul>
+  </li>
+  <li><strong>URL sync</strong>:
+    <ul>
+      <li>Changing the severity or the switch updates the query at once with <code>router.navigate([], {queryParams, replaceUrl: true})</code>.</li>
+      <li>Search updates the table on every keystroke and writes <code>q</code> to the URL 300 ms after typing stops.</li>
+      <li>Unknown query values (such as <code>?severity=bogus</code>) are ignored and treated as "All".</li>
+    </ul>
+  </li>
+  <li><strong>Table</strong>: columns CVE · Severity · Package · Installed · Fixed in · Title.
+    <ul>
+      <li>The Package cell has a second, muted line listing the target(s), joined with ", " and cut off with an ellipsis. The full text is in the cell's <code>title</code>.</li>
+      <li>The Title column is cut off at 300px, with the full text in <code>title</code>.</li>
+      <li>Version columns use <code>--font-mono</code>.</li>
+      <li>All rows render, with no pagination (a typical image has 100–2,000). Rows use <code>@for … track key</code>, where <code>key</code> = severity|CVE|package|installed.</li>
+      <li>The table sits in the existing <code>.card.tablewrap</code> with <code>overflow-x: auto</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Focus</strong>: the <code>h1</code> gets focus after the page loads, as on every other page (<code>tabindex="-1"</code>, <code>ngAfterViewInit</code>).</li>
+  <li><strong>Reused components</strong>: <code>Banner</code>, <code>ScanError</code>, <code>StatusChip</code>, <code>.card</code>/<code>.tablewrap</code>/<code>.skel</code>/<code>.crumbs</code> styles (copied the way existing pages copy them), <code>pollWhile</code>, <code>queuedLabel</code>, and <code>imageRouteId</code>. The severity order and labels are taken from <code>severity-counts.ts</code>, which now exports them as <code>SEVERITIES</code>.</li>
+  <li><strong>New components</strong>: <code>ScanResultPage</code> and <code>SeverityTile</code>.</li>
+  <li><strong>Style budget</strong>: <code>scan-result-page.scss</code> is 5.3 kB, over the 4 kB per-component warning budget in <code>angular.json</code> (a warning, as <code>images-page.scss</code> already is). It holds the copied card, table and badge styles the other pages also copy.</li>
+  <li><strong>New theme tokens</strong>: none. Every colour, radius and spacing value is already in <code>_tokens.scss</code>.</li>
+  <li><strong>ui-ux-pro-max</strong>: I ran <code>"filter toggle table results" --domain ux</code> and <code>"data table filtering" --stack angular</code>. They settled four things:
+    <ul>
+      <li>The filter bar wraps instead of clipping.</li>
+      <li>An empty filter result explains what to change and offers "Clear filters", rather than showing a bare "0 results".</li>
+      <li>The table scrolls sideways inside its card.</li>
+      <li>Rows use <code>@for</code> with a stable track key.</li>
+    </ul>
+    It also suggested route resolvers, which I didn't adopt. Every dctri page loads in the component and shows a skeleton, and this page follows that pattern.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state. They refine the story's sketches by adding:</p>
+<ul>
+  <li>the breadcrumb, the Trivy version and the image link;</li>
+  <li>a segmented Severity control, which replaces the sketch's single "All severities" chip;</li>
+  <li>the "Showing N of M" count;</li>
+  <li>target lines under each package;</li>
+  <li>the states the sketches didn't cover (filtered, filtered-empty, queued/running, loading, not-found and load error);</li>
+  <li>the two entry-point changes.</li>
+</ul>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th><th>Implementation notes</th></tr></thead>
+  <tbody>
+    <tr><td>Scan result</td><td>content</td><td><a href="#mockup-scan-result-content">mockup-scan-result-content</a></td><td>new:ScanResultPage, new:SeverityTile, StatusChip (not shown), card/tablewrap styles</td><td>Matches. With real data the table is about 100px wider than the card at 1280px (long target lines and titles), so it scrolls sideways inside the card as designed. CVE links add sr-only text "(opens in a new tab)".</td></tr>
+    <tr><td>Scan result</td><td>filtered</td><td><a href="#mockup-scan-result-filtered">mockup-scan-result-filtered</a></td><td>new:SeverityTile (pressed), segmented Severity control, Has fix switch</td><td>Matches.</td></tr>
+    <tr><td>Scan result</td><td>filtered-empty</td><td><a href="#mockup-scan-result-filtered-empty">mockup-scan-result-filtered-empty</a></td><td>card.empty, "Clear filters" button</td><td>Matches.</td></tr>
+    <tr><td>Scan result</td><td>no-vulnerabilities</td><td><a href="#mockup-scan-result-no-vulnerabilities">mockup-scan-result-no-vulnerabilities</a></td><td>new:SeverityTile (zero), Banner (ok)</td><td>Matches.</td></tr>
+    <tr><td>Scan result</td><td>failed</td><td><a href="#mockup-scan-result-failed">mockup-scan-result-failed</a></td><td>Banner (err), ScanError, StatusChip (bad)</td><td>Matches.</td></tr>
+    <tr><td>Scan result</td><td>running</td><td><a href="#mockup-scan-result-running">mockup-scan-result-running</a></td><td>StatusChip (run / neutral), Banner (info)</td><td>Matches, except the meta line: it reuses <code>queuedLabel</code> as this design says, so it reads "Queued 10:14" (or "Queued Dec 7, 10:14") rather than the mockup's "Queued 2 min ago".</td></tr>
+    <tr><td>Scan result</td><td>loading</td><td><a href="#mockup-scan-result-loading">mockup-scan-result-loading</a></td><td>.skel</td><td>Matches (checked in the page spec; the state lasts only one request in the running app).</td></tr>
+    <tr><td>Scan result</td><td>not-found</td><td><a href="#mockup-scan-result-not-found">mockup-scan-result-not-found</a></td><td>card.empty</td><td>Matches.</td></tr>
+    <tr><td>Scan result</td><td>load-error</td><td><a href="#mockup-scan-result-load-error">mockup-scan-result-load-error</a></td><td>Banner (err), "Try again" button</td><td>Matches; checked with the server stopped (unreachable variant).</td></tr>
+    <tr><td>Scan queue</td><td>view-link</td><td><a href="#mockup-scan-queue-view-link">mockup-scan-queue-view-link</a></td><td>ScansPage (changed: Result column)</td><td>Matches; the link is a compact stitched button (<code>matButton class="stitched sm"</code>).</td></tr>
+    <tr><td>Images</td><td>counts-link</td><td><a href="#mockup-images-counts-link">mockup-images-counts-link</a></td><td>ScanCell (changed: SeverityCounts wrapped in a link)</td><td>Matches.</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<ul>
+  <li><code>internal/natural/natural.go</code> (new): <code>natural.Less(a, b string) bool</code>. This is <code>naturalLess</code> and <code>digitPrefix</code> moved out of <code>internal/httpapi/scans.go</code>, with their tests, so that <code>scan</code> can sort CVE IDs in the same way. <code>httpapi.scanRef</code> then calls <code>natural.Less</code>.</li>
+  <li><code>internal/scan/job.go</code>: adds the <code>Finding</code> type and a <code>severityRank</code> helper.
+<pre><code>// Finding is one row of a scan result: the scan's vulnerabilities grouped by
+// (severity, vulnerability id, package, installed version), the key Counts uses.
+type Finding struct {
+	Severity         Severity
+	VulnerabilityID  string
+	PkgName          string
+	InstalledVersion string
+	FixedVersion     string   // first non-empty in the group; "" = no fix
+	Title            string   // from the group's first row (by id)
+	PrimaryURL       string   // from the group's first row (by id)
+	Targets          []string // distinct, in first-seen order
+}</code></pre></li>
+  <li><code>internal/scan/store.go</code>:
+    <ul>
+      <li><code>func (s *Store) GetView(ctx, id string) (JobView, error)</code> selects from <code>jobsWithUser</code> <code>WHERE id = ?</code> and calls <code>addCounts</code>. It returns <code>ErrNotFound</code> when no job matches.</li>
+      <li><code>func (s *Store) Findings(ctx, scanID string) ([]Finding, error)</code> calls the existing <code>Vulnerabilities</code> (which orders by <code>id</code>) and groups the rows in Go with a map on the four-part key. It then sorts with <code>slices.SortFunc</code>: severity rank, then <code>natural.Less</code> on the CVE ID, then <code>natural.Less</code> on the package, then the installed version.</li>
+      <li>Built as: the grouping and sorting live in a new <code>internal/scan/findings.go</code>; <code>GetView</code> (the SQL) stays in <code>store.go</code>.</li>
+      <li>I'm grouping in Go rather than SQL because it keeps "first non-empty fix" and "targets in first-seen order" easy to test, and avoids <code>group_concat</code> quirks with separators.</li>
+    </ul>
+  </li>
+  <li><code>internal/scan/queue.go</code>: adds <code>View(ctx, id) (JobView, error)</code> and <code>Findings(ctx, id) ([]Finding, error)</code>, which pass through to the store.</li>
+  <li><code>internal/httpapi/scans.go</code>:
+    <ul>
+      <li>The <code>ScanQueue</code> interface gains <code>View</code> and <code>Findings</code>, and the test fake gains both.</li>
+      <li>A new handler, <code>get</code>, is registered as <code>protected.HandleFunc("GET /api/scans/{id}", sc.get)</code> in <code>server.go</code>.</li>
+      <li><code>/api/scans/latest</code> is still matched as a literal: Go 1.22's ServeMux prefers the more specific pattern, so <code>GET /api/scans/latest</code> keeps winning over <code>{id}</code>. A handler test guards this.</li>
+      <li><code>get</code> follows <code>usersHandler.delete</code>: <code>!ids.Valid(id)</code> gives 404 <code>not_found</code>; <code>scan.ErrNotFound</code> gives 404 <code>not_found</code>; any other error gives 500 <code>internal</code>. For a succeeded job it loads <code>Findings</code>; for any other status <code>findings</code> is <code>[]</code>.</li>
+    </ul>
+  </li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<ul>
+  <li><code>core/scans/scans.model.ts</code>: adds <code>scanUrl(id)</code>, <code>Severity</code>, <code>Finding</code>, <code>ScanDetail</code>, the <code>GetScanResult</code> union, and the <code>isFinding</code> / <code>isScanDetail</code> guards.
+<pre><code>export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
+
+export interface Finding {
+  vulnerabilityId: string;   // "CVE-2024-6387", "GHSA-…"
+  severity: Severity;
+  pkgName: string;
+  installedVersion: string;
+  fixedVersion: string;      // '' = no fix
+  title: string;
+  primaryUrl: string;        // '' when Trivy gave none
+  targets: string[];
+}
+
+export type ScanDetail = ScanJob &amp; {
+  trivyVersion: string;      // '' until the scan has run
+  dbUpdatedAt: string | null;
+};
+
+export type GetScanResult =
+  | { kind: 'ok'; scan: ScanDetail; findings: Finding[] }
+  | { kind: 'not-found' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };</code></pre></li>
+  <li><code>core/scans/scans.service.ts</code>: <code>get(id: string): Observable&lt;GetScanResult&gt;</code>. A 404 with <code>{error:'not_found'}</code> maps to <code>not-found</code>; everything else goes through the existing <code>toFailed</code>.</li>
+  <li><code>scans/findings-filter.ts</code> (new, pure functions):
+<pre><code>export interface FindingsFilter { severity: Severity | null; hasFix: boolean; q: string }
+export const NO_FILTER: FindingsFilter;
+export function filterFindings(all: readonly Finding[], f: FindingsFilter): Finding[];
+export function parseFilter(params: ParamMap): FindingsFilter;     // ?severity=high&amp;fix=1&amp;q=ssl
+export function filterParams(f: FindingsFilter): Params;           // nulls drop the key
+export function findingKey(f: Finding): string;                     // track key</code></pre></li>
+  <li><code>scans/severity-tile.ts</code> (new): <code>SeverityTile</code> with inputs <code>severity</code>, <code>count</code> and <code>pressed</code>, and output <code>toggle</code>. Its host is a <code>&lt;button&gt;</code> with <code>aria-pressed</code>, and <code>aria-disabled</code> when the count is 0.</li>
+  <li><code>scans/scan-result-page.{ts,html,scss}</code> (new): <code>ScanResultPage</code>.
+<pre><code>export type ScanResultState =
+  | { kind: 'loading' }
+  | { kind: 'ok'; scan: ScanDetail; findings: Finding[] }
+  | { kind: 'not-found' }
+  | { kind: 'error'; reason: 'server' | 'unreachable' };
+
+state = signal&lt;ScanResultState&gt;({ kind: 'loading' });
+filter = signal&lt;FindingsFilter&gt;(parseFilter(route.snapshot.queryParamMap));
+rows = computed(() =&gt; filterFindings(findings(), filter()));
+active = computed(() =&gt; isActive(scan()));          // queued | running
+// actions: toggleSeverity(sev), setSeverity(sev | null), toggleFix(), setQuery(q), clearFilters(), load()</code></pre>
+    It reads <code>id</code> from <code>route.paramMap</code>, and reloads when the id changes. It calls <code>pollWhile(active, load)</code>: a poll keeps the current content on screen until the answer arrives, and polling stops once the scan is <code>succeeded</code> or <code>failed</code>. Filter changes call <code>router.navigate([], { queryParams: filterParams(f), replaceUrl: true })</code>, with <code>q</code> debounced by 300 ms.</li>
+  <li><code>shared/severity-counts/severity-counts.ts</code>: exports <code>SEVERITIES</code> (key, API value, letter, label, CSS class) and reuses it in <code>ORDER</code>. Its rendering doesn't change.</li>
+  <li><code>scans/scans-page.html</code>: a new last column holding a <code>View</code> link (<code>[routerLink]="['/scans', j.id]"</code>, <code>aria-label</code> "View result for nginx:1.25.3") for succeeded and failed rows. The error row's <code>colspan</code> becomes 5.</li>
+  <li><code>images/scan-cell.ts</code>: imports <code>RouterLink</code>. The <code>succeeded</code> case wraps <code>&lt;app-severity-counts&gt;</code> in <code>&lt;a class="counts-link" [routerLink]="['/scans', j.id]"&gt;</code>, which gets a focus ring and an underline-free hover lift.</li>
+  <li><code>app.routes.ts</code>: <code>{ path: 'scans/:id', loadComponent: () =&gt; import('./scans/scan-result-page').then(m =&gt; m.ScanResultPage), title: 'Scan result · dctri' }</code>.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>No schema change.</strong> Everything comes from <code>scan_jobs</code> and <code>scan_vulnerabilities</code> (migration 0006). The <code>scan_vulnerabilities_scan</code> index already covers <code>WHERE scan_id = ?</code>.</li>
+  <li><strong>Endpoint</strong>: <code>GET /api/scans/{id}</code>, behind the session (as on <code>protected</code>). Any signed-in user can call it, not only admins, as with the other scan reads.
+<pre><code>200 OK
+{
+  "scan": {
+    "id": "0193a…", "imageId": "sha256:a875…", "imageRef": "nginx:1.25.3",
+    "status": "succeeded", "trigger": "user", "triggeredBy": "admin", "scheduleName": null,
+    "queuedAt": "…", "startedAt": "…", "finishedAt": "2026-12-07T10:15:02.114Z", "error": "",
+    "counts": { "critical": 3, "high": 18, "medium": 41, "low": 77, "unknown": 2 },
+    "trivyVersion": "0.77.0", "dbUpdatedAt": "2026-12-06T06:12:44.000Z"
+  },
+  "findings": [
+    { "vulnerabilityId": "CVE-2024-6387", "severity": "CRITICAL", "pkgName": "openssh-client",
+      "installedVersion": "1:9.2p1-2", "fixedVersion": "1:9.2p1-2+deb12u3",
+      "title": "openssh: regreSSHion: RCE in sshd's privsep process",
+      "primaryUrl": "https://avd.aquasec.com/nvd/cve-2024-6387",
+      "targets": ["nginx:1.25.3 (debian 12.4)"] }
+  ]
+}
+404 {"error":"not_found"}   // malformed id, or no such scan
+500 {"error":"internal"}</code></pre></li>
+  <li><strong>Go types</strong>: <code>scanDetailJSON</code> embeds <code>scanJobJSON</code> and adds <code>TrivyVersion string `json:"trivyVersion"`</code> and <code>DBUpdatedAt *time.Time `json:"dbUpdatedAt"`</code>. <code>findingJSON</code> mirrors <code>scan.Finding</code>, and <code>Targets</code> is always a non-nil slice. <code>ScanDetailBody{Scan scanDetailJSON; Findings []findingJSON}</code> always has a non-nil <code>Findings</code>.</li>
+  <li><strong>Mapping</strong>: <code>scan_vulnerabilities</code> rows → <code>scan.Vulnerability</code> → <code>scan.Finding</code> (grouped and sorted, in <code>scan</code>) → <code>findingJSON</code> (in <code>httpapi</code>) → <code>Finding</code> (TypeScript, checked by <code>isFinding</code>). The UI never groups or sorts; it only filters.</li>
+  <li><strong>Count consistency</strong>: <code>addCounts</code> counts <code>DISTINCT (severity, vulnerability_id, pkg_name, installed_version)</code>, and <code>Findings</code> groups on that same key. So for every severity, <code>counts[sev]</code> equals the number of <code>findings</code> with that severity. A store test checks this.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Malformed or unknown id</strong> (<code>/scans/abc</code> or a deleted scan) → 404 → the "Scan not found" card with a link to the Scan queue.</li>
+  <li><strong>Server error</strong> (500) → "Couldn’t load the scan." with the server-logs hint (<code>docker compose logs dctri</code>) and Try again.</li>
+  <li><strong>No response</strong> (status 0, or a body that isn't JSON) → "Couldn’t load the scan." with the <code>docker compose ps</code> hint and Try again. The wording matches the Scan queue page.</li>
+  <li><strong>A poll fails while the page already has content</strong> → the content stays on screen and the next poll tries again. This is the same rule as <code>ScansPage.load</code>.</li>
+  <li><strong>Queued or running scan</strong> → a status chip ("Queued" or "Scanning…") and an <code>info</code> banner: "This scan hasn’t finished yet. The result appears here as soon as it does." The page polls every 2 s while the tab is visible. When the scan finishes it renders as content, no-vulnerabilities or failed, without a reload.</li>
+  <li><strong>Scan interrupted by a restart</strong> → it is <code>failed</code> with the error "interrupted by restart", and shows like any other failure.</li>
+  <li><strong>Filters match nothing</strong> → the "No CVEs match these filters." card with a Clear filters button. The tiles and the filter bar stay visible.</li>
+  <li><strong><code>?severity=LOW</code> when LOW is 0</strong> → the same filtered-empty card. The LOW tile shows as pressed, even though zero tiles otherwise ignore clicks.</li>
+  <li><strong>Bad query values</strong> → anything that isn't a known severity is ignored; <code>fix</code> is on only when it equals <code>1</code>; <code>q</code> is trimmed.</li>
+  <li><strong>Missing or unsafe URL</strong> → when <code>primaryUrl</code> is empty or doesn't start with <code>https://</code> or <code>http://</code>, the CVE ID shows as plain bold text with no link. Links use <code>target="_blank" rel="noopener noreferrer"</code>.</li>
+  <li><strong>Image removed from the host</strong> → the scan still renders, because the page reads only the database. The "Image a8758716bb6a" link opens the image page's own "Image not found" state.</li>
+  <li><strong>Untagged image</strong> (<code>imageRef</code> is <code>''</code>) → the title and breadcrumb show the 12-character id.</li>
+  <li><strong>Trivy DB date missing</strong> (<code>dbUpdatedAt</code> null) → "Trivy DB unknown".</li>
+  <li><strong>Large scan</strong> (~2,000 rows) → every row is rendered once. Filters are recomputed in a <code>computed()</code>, and <code>track findingKey</code> keeps the DOM rows stable. A virtual scroll is out of scope.</li>
+  <li><strong>Very long values</strong> → titles and targets are cut off with an ellipsis and the full text in <code>title</code>. The table scrolls sideways inside its card.</li>
+  <li><strong>Session expired</strong> → the existing <code>authInterceptor</code> sends the user to login, with a return URL that keeps the query string.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go, <code>internal/natural</code></strong>: move the existing <code>naturalLess</code> cases. Add CVE cases: <code>CVE-2024-999 &lt; CVE-2024-10000</code>, and a <code>GHSA-…</code> vs <code>CVE-…</code> ordering.</li>
+  <li><strong>Go, <code>internal/scan/store_findings_test.go</code></strong>:
+    <ul>
+      <li><code>TestFindingsGroupsAcrossTargets</code>: the same CVE, package and version under two targets gives one row with both targets in first-seen order.</li>
+      <li><code>TestFindingsKeepsDifferentVersionsApart</code>.</li>
+      <li><code>TestFindingsFirstNonEmptyFix</code>.</li>
+      <li><code>TestFindingsSortOrder</code>: severity rank, then natural CVE order, then package.</li>
+      <li><code>TestFindingsMatchCounts</code>: per severity, <code>len</code> equals <code>Counts</code>, using the <code>report-dctri.json</code> fixture.</li>
+      <li><code>TestFindingsEmpty</code>: returns a non-nil empty slice.</li>
+      <li><code>TestGetViewSucceededHasCounts</code>, <code>TestGetViewFailedNoCounts</code>, <code>TestGetViewDeletedUser</code> and <code>TestGetViewNotFound</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Go, <code>internal/httpapi/scans_get_test.go</code></strong>:
+    <ul>
+      <li><code>TestGetScanSucceeded</code>: the body shape, <code>findings</code> and <code>dbUpdatedAt</code>.</li>
+      <li><code>TestGetScanFailedHasEmptyFindings</code>: <code>[]</code>, never <code>null</code>.</li>
+      <li><code>TestGetScanQueued</code>.</li>
+      <li><code>TestGetScanMalformedID404</code>.</li>
+      <li><code>TestGetScanUnknown404</code>.</li>
+      <li><code>TestGetScanInternal500</code>.</li>
+      <li><code>TestGetScanRequiresSession</code>.</li>
+      <li><code>TestScansLatestStillRoutes</code>: <code>/api/scans/latest</code> doesn't reach <code>get</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Angular, <code>scans.model</code>/<code>scans.service.spec.ts</code></strong>: <code>get</code> maps 200 to <code>ok</code>, a 404 <code>not_found</code> to <code>not-found</code>, 500 to <code>failed/server</code>, status 0 to <code>failed/unreachable</code>, and a malformed body to <code>failed/unreachable</code>. <code>isFinding</code> rejects an unknown severity and a missing <code>targets</code>.</li>
+  <li><strong>Angular, <code>findings-filter.spec.ts</code></strong>:
+    <ul>
+      <li>Filter by severity only; Has fix only; search by CVE ID (case-insensitive); search by package; all three combined; an empty result.</li>
+      <li><code>parseFilter</code> ignores <code>severity=bogus</code> and <code>fix=yes</code>.</li>
+      <li>A <code>filterParams</code> round-trip.</li>
+    </ul>
+  </li>
+  <li><strong>Angular, <code>severity-tile.spec.ts</code></strong>: <code>aria-pressed</code> follows <code>pressed</code>; a click emits <code>toggle</code>; a zero count sets <code>aria-disabled</code> and doesn't emit; the accessible name is "Critical: 3 CVEs. Show only critical".</li>
+  <li><strong>Angular, <code>scan-result-page.spec.ts</code></strong>:
+    <ul>
+      <li>Shows a skeleton while loading.</li>
+      <li>Renders the tiles with their counts, the scan date and the DB date.</li>
+      <li>Renders rows in API order, with the CVE link and "no fix".</li>
+      <li>A CVE without a URL renders without a link; <code>javascript:</code> URLs are not linked.</li>
+      <li>Clicking the HIGH tile filters and sets <code>?severity=high</code>; clicking it again clears the filter.</li>
+      <li>The segmented control and the tiles stay in sync.</li>
+      <li>Has fix hides rows without a fix and sets <code>fix=1</code>.</li>
+      <li>Search filters rows and writes <code>q</code> after 300 ms (fake timers).</li>
+      <li>The page reads its initial filter from the query.</li>
+      <li>The filtered-empty state appears, and Clear filters resets it.</li>
+      <li>The no-vulnerabilities state shows the banner, all zeros and no table.</li>
+      <li>The failed state shows the error and no table.</li>
+      <li>A running scan polls and renders the result once it succeeds, then stops polling.</li>
+      <li>The not-found state appears; the load-error state appears and Try again reloads.</li>
+      <li>The heading is focused after load.</li>
+    </ul>
+  </li>
+  <li><strong>Angular, existing specs</strong>:
+    <ul>
+      <li><code>scans-page.spec.ts</code>: View links appear for succeeded and failed rows only.</li>
+      <li><code>scan-cell.spec.ts</code>: succeeded counts are a link to <code>/scans/:id</code> with the "View scan result: …" label.</li>
+      <li><code>app.routes.spec.ts</code>: <code>scans/:id</code> lazy-loads <code>ScanResultPage</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Manual check</strong>: run <code>make dev</code> (or the compose stack), scan <code>nginx:1.25</code> and <code>alpine:3.19</code>, then open both from the Scan queue. Check the counts, the sort order, tile toggles, Has fix, search, reloading with filters in the URL, and the back button. Force a failure with a removed tag. Check dark mode and a 1024px-wide window, where the filter bar should wrap.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Comparing scans (story 015) and scan history (story 014). This page is their drill-down target only.</li>
+  <li>Severity summaries and host totals on the Images page (story 013), beyond turning the existing counts into a link.</li>
+  <li>A "Scan again" button on the result page. Re-scanning stays on the Images page.</li>
+  <li>Column sorting, pagination or virtual scroll, CSV/PDF export (the epic excludes export), CVSS scores, and the vulnerability description.</li>
+  <li>Search on title or target text (only CVE ID and package name).</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☑ Move <code>naturalLess</code>/<code>digitPrefix</code> into <code>internal/natural</code> with tests. <code>httpapi.scanRef</code> uses <code>natural.Less</code>.</li>
+  <li>☑ <code>scan.Finding</code>, <code>Store.Findings</code> (group in Go, then sort) and <code>Store.GetView</code>, passed through by <code>Queue.View</code>/<code>Queue.Findings</code>, plus store tests (including counts consistency).</li>
+  <li>☑ <code>GET /api/scans/{id}</code> handler, <code>ScanDetailBody</code>/<code>findingJSON</code>, the route in <code>server.go</code>, the <code>ScanQueue</code> interface and fake, plus handler tests (including the <code>/latest</code> routing guard).</li>
+  <li>☑ Frontend model and service: the <code>Finding</code>/<code>ScanDetail</code> types, the guards, <code>ScansService.get</code>, and specs.</li>
+  <li>☑ <code>findings-filter.ts</code> (filter, parse and serialize) with specs, and the <code>SEVERITIES</code> export from <code>severity-counts.ts</code>.</li>
+  <li>☑ <code>SeverityTile</code> component with its spec.</li>
+  <li>☑ <code>ScanResultPage</code> and the <code>scans/:id</code> route, covering every state in the mockups, URL sync and polling, plus the page spec and the route spec.</li>
+  <li>☑ Entry points: the Scan queue View column and the <code>ScanCell</code> counts link, with spec updates.</li>
+  <li>☑ Polish: compare against each mockup in light and dark mode, rebuild <code>internal/web/dist</code> the way the repo does, and run the manual check.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-scan-result-content" data-screen="scan-result" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — content</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>nginx:1.25.3</span></div>
+  <h3>Scan · nginx:1.25.3</h3>
+  <p class="meta">Scanned 2026-12-07 10:15 · Trivy DB 2026-12-06 · Trivy 0.77.0 · Image <u>a8758716bb6a</u></p>
+  <div class="tiles">
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev critical">CRITICAL</span><b>3</b></div>
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev high">HIGH</span><b>18</b></div>
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev medium">MEDIUM</span><b>41</b></div>
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev low">LOW</span><b>77</b></div>
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev unknown">UNKNOWN</span><b>2</b></div>
+  </div>
+  <div class="filters">
+    <span class="small muted"><strong>Severity</strong></span>
+    <div class="seg"><span class="on">All</span><span>Critical</span><span>High</span><span>Medium</span><span>Low</span><span>Unknown</span></div>
+    <span class="switch"><span class="tog"></span> Has fix</span>
+    <div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search CVE or package</div>
+    <span class="count">Showing 141 of 141 CVEs</span>
+  </div>
+  <div class="card tablewrap"><table><thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Installed</th><th>Fixed in</th><th>Title</th></tr></thead><tbody>
+    <tr><td class="cve"><u>CVE-2024-6387</u><svg class="ext" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></td><td><span class="sev critical">CRITICAL</span></td><td class="pkg"><b>openssh-client</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">1:9.2p1-2</td><td class="ver">1:9.2p1-2+deb12u3</td><td class="title"><span>openssh: regreSSHion: RCE in sshd's privsep process</span></td></tr>
+    <tr><td class="cve"><u>CVE-2024-45491</u><svg class="ext" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></td><td><span class="sev critical">CRITICAL</span></td><td class="pkg"><b>libexpat1</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">2.5.0-1</td><td class="ver">2.5.0-1+deb12u1</td><td class="title"><span>libexpat: Integer Overflow or Wraparound</span></td></tr>
+    <tr><td class="cve"><u>CVE-2023-44487</u><svg class="ext" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></td><td><span class="sev high">HIGH</span></td><td class="pkg"><b>libnghttp2-14</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">1.52.0-1</td><td class="ver">1.52.0-1+deb12u1</td><td class="title"><span>HTTP/2 Rapid Reset: denial of service via request cancellation</span></td></tr>
+    <tr><td class="cve"><u>CVE-2024-2961</u><svg class="ext" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></td><td><span class="sev high">HIGH</span></td><td class="pkg"><b>libc6</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">2.36-9+deb12u4</td><td class="ver">2.36-9+deb12u7</td><td class="title"><span>glibc: out of bounds write in iconv may lead to RCE</span></td></tr>
+    <tr><td class="cve"><u>CVE-2024-2511</u><svg class="ext" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></td><td><span class="sev medium">MEDIUM</span></td><td class="pkg"><b>libssl3</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">3.0.11-1~deb12u2</td><td class="ver">3.0.13-1~deb12u1</td><td class="title"><span>openssl: Unbounded memory growth with session handling in TLSv1.3</span></td></tr>
+    <tr><td class="cve"><b>CVE-2011-3374</b></td><td><span class="sev low">LOW</span></td><td class="pkg"><b>apt</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">2.6.1</td><td class="ver"><span class="nofix">no fix</span></td><td class="title"><span>It was found that apt-key in apt, all versions, do not correctly validate…</span></td></tr>
+    <tr><td class="cve"><u>CVE-2024-56433</u><svg class="ext" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></td><td><span class="sev unknown">UNKNOWN</span></td><td class="pkg"><b>login</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">1:4.13+dfsg1-1</td><td class="ver"><span class="nofix">no fix</span></td><td class="title"><span>shadow-utils: Default subordinate ID config may allow account takeover</span></td></tr>
+    <tr><td class="more" colspan="6">(mockup only: the other 134 rows follow in the same order; every row renders, no pagination)</td></tr>
+  </tbody></table></div>
+  <p class="callout">CVE-2011-3374 has no primaryUrl, so it is plain bold text with no link icon.</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-filtered" data-screen="scan-result" data-state="filtered" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — filtered (HIGH tile pressed, Has fix on; URL <code>/scans/0193a…?severity=high&amp;fix=1</code>)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>nginx:1.25.3</span></div>
+  <h3>Scan · nginx:1.25.3</h3>
+  <p class="meta">Scanned 2026-12-07 10:15 · Trivy DB 2026-12-06 · Trivy 0.77.0 · Image <u>a8758716bb6a</u></p>
+  <div class="tiles">
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev critical">CRITICAL</span><b>3</b></div>
+    <div class="card tile pressed" data-component="new:SeverityTile"><span class="hint">✓ Filtering</span><span class="sev high">HIGH</span><b>18</b></div>
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev medium">MEDIUM</span><b>41</b></div>
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev low">LOW</span><b>77</b></div>
+    <div class="card tile" data-component="new:SeverityTile"><span class="sev unknown">UNKNOWN</span><b>2</b></div>
+  </div>
+  <div class="filters">
+    <span class="small muted"><strong>Severity</strong></span>
+    <div class="seg"><span>All</span><span>Critical</span><span class="on">High</span><span>Medium</span><span>Low</span><span>Unknown</span></div>
+    <span class="switch"><span class="tog on"></span> Has fix</span>
+    <div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search CVE or package</div>
+    <span class="count">Showing 16 of 141 CVEs</span>
+  </div>
+  <div class="card tablewrap"><table><thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Installed</th><th>Fixed in</th><th>Title</th></tr></thead><tbody>
+    <tr><td class="cve"><u>CVE-2023-44487</u></td><td><span class="sev high">HIGH</span></td><td class="pkg"><b>libnghttp2-14</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">1.52.0-1</td><td class="ver">1.52.0-1+deb12u1</td><td class="title"><span>HTTP/2 Rapid Reset: denial of service via request cancellation</span></td></tr>
+    <tr><td class="cve"><u>CVE-2023-52425</u></td><td><span class="sev high">HIGH</span></td><td class="pkg"><b>libexpat1</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">2.5.0-1</td><td class="ver">2.5.0-1+deb12u1</td><td class="title"><span>expat: parsing large tokens can trigger a denial of service</span></td></tr>
+    <tr><td class="cve"><u>CVE-2024-2961</u></td><td><span class="sev high">HIGH</span></td><td class="pkg"><b>libc6</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">2.36-9+deb12u4</td><td class="ver">2.36-9+deb12u7</td><td class="title"><span>glibc: out of bounds write in iconv may lead to RCE</span></td></tr>
+    <tr><td class="cve"><u>CVE-2024-2961</u></td><td><span class="sev high">HIGH</span></td><td class="pkg"><b>libc-bin</b><span>nginx:1.25.3 (debian 12.4)</span></td><td class="ver">2.36-9+deb12u4</td><td class="ver">2.36-9+deb12u7</td><td class="title"><span>glibc: out of bounds write in iconv may lead to RCE</span></td></tr>
+    <tr><td class="more" colspan="6">(mockup only: 12 more HIGH rows with a fix)</td></tr>
+  </tbody></table></div>
+  <p class="callout">Same CVE on two packages = two rows (the key includes the package). The tile and the "High" segment show the same filter; clicking either again returns to All.</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-filtered-empty" data-screen="scan-result" data-state="filtered-empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — filtered-empty (UNKNOWN + Has fix, nothing matches)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>nginx:1.25.3</span></div>
+  <h3>Scan · nginx:1.25.3</h3>
+  <p class="meta">Scanned 2026-12-07 10:15 · Trivy DB 2026-12-06 · Trivy 0.77.0 · Image <u>a8758716bb6a</u></p>
+  <div class="tiles">
+    <div class="card tile"><span class="sev critical">CRITICAL</span><b>3</b></div>
+    <div class="card tile"><span class="sev high">HIGH</span><b>18</b></div>
+    <div class="card tile"><span class="sev medium">MEDIUM</span><b>41</b></div>
+    <div class="card tile"><span class="sev low">LOW</span><b>77</b></div>
+    <div class="card tile pressed"><span class="hint">✓ Filtering</span><span class="sev unknown">UNKNOWN</span><b>2</b></div>
+  </div>
+  <div class="filters">
+    <span class="small muted"><strong>Severity</strong></span>
+    <div class="seg"><span>All</span><span>Critical</span><span>High</span><span>Medium</span><span>Low</span><span class="on">Unknown</span></div>
+    <span class="switch"><span class="tog on"></span> Has fix</span>
+    <div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search CVE or package</div>
+    <span class="count">Showing 0 of 141 CVEs</span>
+  </div>
+  <div class="card empty">
+    <h4>No CVEs match these filters.</h4>
+    <p class="muted">Try another severity, turn off Has fix, or clear the search.</p>
+    <span class="btn">Clear filters</span>
+  </div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-no-vulnerabilities" data-screen="scan-result" data-state="no-vulnerabilities" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — no-vulnerabilities</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>alpine:3.19</span></div>
+  <h3>Scan · alpine:3.19</h3>
+  <p class="meta">Scanned 2026-12-07 10:15 · Trivy DB 2026-12-06 · Trivy 0.77.0 · Image <u>05455a08881e</u></p>
+  <div class="tiles">
+    <div class="card tile zero" data-component="new:SeverityTile"><span class="sev zero">CRITICAL</span><b>0</b></div>
+    <div class="card tile zero" data-component="new:SeverityTile"><span class="sev zero">HIGH</span><b>0</b></div>
+    <div class="card tile zero" data-component="new:SeverityTile"><span class="sev zero">MEDIUM</span><b>0</b></div>
+    <div class="card tile zero" data-component="new:SeverityTile"><span class="sev zero">LOW</span><b>0</b></div>
+    <div class="card tile zero" data-component="new:SeverityTile"><span class="sev zero">UNKNOWN</span><b>0</b></div>
+  </div>
+  <div class="banner ok" data-component="Banner"><strong>No vulnerabilities found</strong></div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-failed" data-screen="scan-result" data-state="failed" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — failed</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>redis:7.2</span></div>
+  <h3>Scan · redis:7.2 <span class="chip bad" data-component="StatusChip">✕ failed</span></h3>
+  <p class="meta">Failed 2026-12-07 10:16 · Image <u>7fb25e4e1c41</u></p>
+  <div class="banner err" data-component="Banner"><strong>Scan failed</strong>
+    <pre class="err" data-component="ScanError">image scan error: unable to find the specified image "redis:7.2" in ["docker"]: docker error: Error response from daemon: No such image: redis:7.2</pre>
+  </div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-running" data-screen="scan-result" data-state="running" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — running (queued is identical with a neutral "Queued" chip); polls every 2 s</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>postgres:16.4</span></div>
+  <h3>Scan · postgres:16.4 <span class="chip run" data-component="StatusChip"><span class="dot"></span>Scanning…</span></h3>
+  <p class="meta">Queued 2 min ago · Image <u>b2a9c7d10e33</u></p>
+  <div class="banner info" data-component="Banner">This scan hasn’t finished yet. The result appears here as soon as it does.</div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-loading" data-screen="scan-result" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — loading</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span class="skel" style="width:90px"></span></div>
+  <h3><span class="skel big" style="width:260px"></span></h3>
+  <p class="meta"><span class="skel" style="width:420px"></span></p>
+  <div class="tiles">
+    <div class="card tile"><span class="skel" style="width:64px"></span><span class="skel num"></span></div>
+    <div class="card tile"><span class="skel" style="width:48px"></span><span class="skel num"></span></div>
+    <div class="card tile"><span class="skel" style="width:60px"></span><span class="skel num"></span></div>
+    <div class="card tile"><span class="skel" style="width:40px"></span><span class="skel num"></span></div>
+    <div class="card tile"><span class="skel" style="width:66px"></span><span class="skel num"></span></div>
+  </div>
+  <div class="card tablewrap"><table><thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Installed</th><th>Fixed in</th><th>Title</th></tr></thead><tbody>
+    <tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:120px"></span></td><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:260px"></span></td></tr>
+    <tr><td><span class="skel" style="width:120px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:220px"></span></td></tr>
+    <tr><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:280px"></span></td></tr>
+  </tbody></table></div>
+  <p class="callout">Screen readers get "Loading scan result…" (sr-only, aria-busy on the card).</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-not-found" data-screen="scan-result" data-state="not-found" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — not-found</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>Not found</span></div>
+  <h3>Scan not found</h3>
+  <div class="card empty" style="margin-top:14px">
+    <h4>This scan doesn’t exist.</h4>
+    <p class="muted">The link may be wrong, or the scan was removed. See every recent scan on the <u>Scan queue</u>.</p>
+  </div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-result-load-error" data-screen="scan-result" data-state="load-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan result — load error (server variant; the unreachable variant swaps the hint as on the Scan queue page)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="new:ScanResultPage">
+  <div class="crumbs"><u>Scans</u><span>›</span><span>Scan</span></div>
+  <h3>Scan</h3>
+  <div class="banner err" data-component="Banner"><strong>Couldn’t load the scan.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.<br><span class="btn">Try again</span></div>
+  <p class="callout">Unreachable variant: "The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again."</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-scan-queue-view-link" data-screen="scan-queue" data-state="view-link" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan queue — View link (changed: new last column; highlighted)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="ScansPage">
+  <h3>Scan queue</h3>
+  <p class="muted" style="margin-bottom:14px">Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.</p>
+  <div class="card tablewrap"><table><thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th>Duration</th><th></th></tr></thead><tbody>
+    <tr><td><u>postgres:16.4</u></td><td><span class="chip run"><span class="dot"></span>running</span></td><td>admin</td><td>2 min ago</td><td>1m 48s</td><td></td></tr>
+    <tr><td><u>nginx:1.25.3</u></td><td><span class="chip ok">✓ succeeded</span></td><td>admin</td><td>10:14</td><td>38s</td><td><span class="btn sm hl">View</span></td></tr>
+    <tr><td><u>redis:7.2</u></td><td><span class="chip bad">✕ failed ▾</span></td><td>admin</td><td>10:12</td><td>3s</td><td><span class="btn sm hl">View</span></td></tr>
+  </tbody></table></div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-images-counts-link" data-screen="images" data-state="counts-link" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — Latest scan counts become a link (changed: ScanCell; highlighted)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: <strong>docker 27.3</strong></span><span>admin · <span class="btn sm">Log out</span></span></div>
+<div class="content" data-component="ImagesPage">
+  <h3>Images</h3>
+  <div class="card tablewrap" style="margin-top:12px"><table><thead><tr><th>Repository : tag</th><th>Image ID</th><th>Size</th><th>Latest scan</th><th></th></tr></thead><tbody>
+    <tr><td><u>nginx:1.25.3</u></td><td><code>a8758716bb6a</code></td><td>187 MB</td><td><span class="hl" data-component="ScanCell" style="display:inline-flex;gap:4px;padding:2px"><span class="sev mini critical">C 3</span><span class="sev mini high">H 18</span><span class="sev mini medium">M 41</span><span class="sev mini low">L 77</span><span class="sev mini unknown">U 2</span></span></td><td><span class="btn sm">Scan</span></td></tr>
+    <tr><td><u>alpine:3.19</u></td><td><code>05455a08881e</code></td><td>7.4 MB</td><td><span class="hl" style="display:inline-flex;gap:4px;padding:2px"><span class="sev mini zero">C 0</span><span class="sev mini zero">H 0</span><span class="sev mini zero">M 0</span><span class="sev mini zero">L 0</span><span class="sev mini zero">U 0</span></span></td><td><span class="btn sm">Scan</span></td></tr>
+    <tr><td><u>redis:7.2</u></td><td><code>7fb25e4e1c41</code></td><td>117 MB</td><td><span class="chip bad">✕ Scan failed ▾</span></td><td><span class="btn sm">Scan</span></td></tr>
+  </tbody></table></div>
+  <p class="callout">Link label: "View scan result: 3 critical, 18 high, 41 medium, 77 low, 2 unknown". The Scan failed button keeps toggling its error row.</p>
+</div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

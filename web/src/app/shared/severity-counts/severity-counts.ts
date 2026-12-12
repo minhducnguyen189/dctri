@@ -8,7 +8,7 @@ import {
   input,
 } from '@angular/core';
 
-import { SeverityCountsData } from '../../core/scans/scans.model';
+import { Severity, SeverityCountsData } from '../../core/scans/scans.model';
 
 interface Pill {
   key: keyof SeverityCountsData;
@@ -16,13 +16,24 @@ interface Pill {
   n: number;
 }
 
-const ORDER: readonly { key: keyof SeverityCountsData; letter: string }[] = [
-  { key: 'critical', letter: 'C' },
-  { key: 'high', letter: 'H' },
-  { key: 'medium', letter: 'M' },
-  { key: 'low', letter: 'L' },
-  { key: 'unknown', letter: 'U' },
+/** One severity: its counts key, API value, pill letter, label and CSS class (= key). */
+export interface SeverityInfo {
+  key: keyof SeverityCountsData;
+  value: Severity;
+  letter: string;
+  label: string;
+}
+
+/** The five severities, most severe first. */
+export const SEVERITIES: readonly SeverityInfo[] = [
+  { key: 'critical', value: 'CRITICAL', letter: 'C', label: 'Critical' },
+  { key: 'high', value: 'HIGH', letter: 'H', label: 'High' },
+  { key: 'medium', value: 'MEDIUM', letter: 'M', label: 'Medium' },
+  { key: 'low', value: 'LOW', letter: 'L', label: 'Low' },
+  { key: 'unknown', value: 'UNKNOWN', letter: 'U', label: 'Unknown' },
 ];
+
+const ORDER = SEVERITIES;
 
 /** "0 critical, 2 high, 5 medium, 1 low, 0 unknown" */
 export function countsText(c: SeverityCountsData): string {
