@@ -115,3 +115,17 @@ describe('app routes: scan queue (story 011)', () => {
     expect(await (scans?.loadComponent as () => Promise<unknown>)()).toBe(ScansPage);
   });
 });
+
+describe('app routes: scan result (story 012)', () => {
+  it('lazy-loads the scan result page at scans/:id, with no runtime flag', async () => {
+    const page = routes
+      .flatMap((r) => r.children ?? [])
+      .flatMap((r) => (r.children ? r.children : [r]))
+      .find((r) => r.path === 'scans/:id');
+    expect(page?.title).toBe('Scan result · dctri');
+    expect(page?.canActivate).toBeUndefined();
+    expect(page?.data?.['runtime']).toBeUndefined();
+    const { ScanResultPage } = await import('./scans/scan-result-page');
+    expect(await (page?.loadComponent as () => Promise<unknown>)()).toBe(ScanResultPage);
+  });
+});

@@ -2,14 +2,15 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/engine"
+	"github.com/minhducnguyen189/dctri/internal/ids"
+	"github.com/minhducnguyen189/dctri/internal/natural"
 	"github.com/minhducnguyen189/dctri/internal/scan"
 )
 
@@ -19,6 +20,8 @@ type ScanQueue interface {
 	Active(ctx context.Context) ([]scan.JobView, error)
 	Recent(ctx context.Context, limit int) ([]scan.JobView, error)
 	Latest(ctx context.Context) ([]scan.JobView, error)
+	View(ctx context.Context, id string) (scan.JobView, error)
+	Findings(ctx context.Context, scanID string) ([]scan.Finding, error)
 }
 
 // recentScansLimit is how many finished jobs the Scan queue page shows.
@@ -70,6 +73,30 @@ type ScansListBody struct {
 // ScansLatestBody is the GET /api/scans/latest 200 body.
 type ScansLatestBody struct {
 	Scans []scanJobJSON `json:"scans"`
+}
+
+type scanDetailJSON struct {
+	scanJobJSON
+	TrivyVersion string     `json:"trivyVersion"` // "" until the scan has run
+	DBUpdatedAt  *time.Time `json:"dbUpdatedAt"`  // null when Trivy didn't report it
+}
+
+type findingJSON struct {
+	VulnerabilityID  string        `json:"vulnerabilityId"`
+	Severity         scan.Severity `json:"severity"`
+	PkgName          string        `json:"pkgName"`
+	InstalledVersion string        `json:"installedVersion"`
+	FixedVersion     string        `json:"fixedVersion"` // "" = no fix
+	Title            string        `json:"title"`
+	PrimaryURL       string        `json:"primaryUrl"`
+	Targets          []string      `json:"targets"`
+}
+
+// ScanDetailBody is the GET /api/scans/{id} 200 body. Findings is empty
+// unless the scan succeeded.
+type ScanDetailBody struct {
+	Scan     scanDetailJSON `json:"scan"`
+	Findings []findingJSON  `json:"findings"`
 }
 
 type scansHandler struct {
@@ -187,6 +214,48 @@ func (h *scansHandler) latest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ScansLatestBody{Scans: toScansJSON(views)})
 }
 
+// get returns one scan and, when it succeeded, its findings (story 012). It
+// reads only the database, so it works while the runtime is down.
+func (h *scansHandler) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !ids.Valid(id) {
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	}
+	v, err := h.deps.Scans.View(r.Context(), id)
+	if errors.Is(err, scan.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	}
+	if err != nil {
+		h.internal(w, err)
+		return
+	}
+	body := ScanDetailBody{
+		Scan:     scanDetailJSON{scanJobJSON: toScanJSON(v), TrivyVersion: v.TrivyVersion, DBUpdatedAt: utcPtr(v.DBUpdatedAt)},
+		Findings: []findingJSON{},
+	}
+	if v.Status == scan.StatusSucceeded {
+		findings, err := h.deps.Scans.Findings(r.Context(), id)
+		if err != nil {
+			h.internal(w, err)
+			return
+		}
+		for _, f := range findings {
+			targets := f.Targets
+			if targets == nil {
+				targets = []string{}
+			}
+			body.Findings = append(body.Findings, findingJSON{
+				VulnerabilityID: f.VulnerabilityID, Severity: f.Severity, PkgName: f.PkgName,
+				InstalledVersion: f.InstalledVersion, FixedVersion: f.FixedVersion,
+				Title: f.Title, PrimaryURL: f.PrimaryURL, Targets: targets,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
 func (h *scansHandler) internal(w http.ResponseWriter, err error) {
 	h.deps.Logger.Error("scan query failed", "err", err)
 	writeJSON(w, http.StatusInternalServerError, errorBody("internal"))
@@ -229,42 +298,9 @@ func scanRef(img engine.Image) string {
 	best := ""
 	for _, t := range img.Tags {
 		ref := t.Repository + ":" + t.Tag
-		if best == "" || naturalLess(ref, best) {
+		if best == "" || natural.Less(ref, best) {
 			best = ref
 		}
 	}
 	return best
-}
-
-// naturalLess compares case-insensitively, with digit runs compared as
-// numbers, so "nginx:1.9" sorts before "nginx:1.10".
-func naturalLess(a, b string) bool {
-	a, b = strings.ToLower(a), strings.ToLower(b)
-	for a != "" && b != "" {
-		da, db := digitPrefix(a), digitPrefix(b)
-		if da != "" && db != "" {
-			na, nb := strings.TrimLeft(da, "0"), strings.TrimLeft(db, "0")
-			if len(na) != len(nb) {
-				return len(na) < len(nb)
-			}
-			if na != nb {
-				return na < nb
-			}
-			a, b = a[len(da):], b[len(db):]
-			continue
-		}
-		if a[0] != b[0] {
-			return a[0] < b[0]
-		}
-		a, b = a[1:], b[1:]
-	}
-	return len(a) < len(b)
-}
-
-func digitPrefix(s string) string {
-	i := 0
-	for i < len(s) && unicode.IsDigit(rune(s[i])) {
-		i++
-	}
-	return s[:i]
 }

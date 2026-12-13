@@ -291,6 +291,20 @@ func (s *Store) LatestPerImage(ctx context.Context) ([]JobView, error) {
 		ORDER BY id`)
 }
 
+// GetView returns one job as the UI shows it (with username and counts), or
+// ErrNotFound.
+func (s *Store) GetView(ctx context.Context, id string) (JobView, error) {
+	views, err := s.listViews(ctx, "get scan", `
+		SELECT `+jobColumns+`, username FROM `+jobsWithUser+` WHERE id = ?`, id)
+	if err != nil {
+		return JobView{}, err
+	}
+	if len(views) == 0 {
+		return JobView{}, ErrNotFound
+	}
+	return views[0], nil
+}
+
 func (s *Store) listViews(ctx context.Context, what, query string, args ...any) ([]JobView, error) {
 	rows, err := s.DB.QueryContext(ctx, query, args...)
 	if err != nil {

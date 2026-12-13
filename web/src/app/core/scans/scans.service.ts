@@ -5,12 +5,16 @@ import { Observable, catchError, map, of } from 'rxjs';
 import { isRuntimeUnavailable } from '../runtime/runtime.model';
 import {
   EnqueueResult,
+  GetScanResult,
   LatestScansResult,
   ListScansResult,
   SCANS_LATEST_URL,
   SCANS_URL,
   isEnqueuedJob,
+  isFinding,
+  isScanDetail,
   isScanJob,
+  scanUrl,
 } from './scans.model';
 
 type Failed = { kind: 'failed'; reason: 'server' | 'unreachable' };
@@ -66,6 +70,26 @@ export class ScansService {
           : UNREACHABLE,
       ),
       catchError((err: unknown) => of(toFailed(err))),
+    );
+  }
+
+  /** GET /api/scans/{id}: one scan and, when it succeeded, its findings. */
+  get(id: string): Observable<GetScanResult> {
+    return this.http.get<{ scan?: unknown; findings?: unknown }>(scanUrl(id)).pipe(
+      map((b): GetScanResult =>
+        isScanDetail(b?.scan) && Array.isArray(b.findings) && b.findings.every(isFinding)
+          ? { kind: 'ok', scan: b.scan, findings: b.findings }
+          : UNREACHABLE,
+      ),
+      catchError((err: unknown) =>
+        of<GetScanResult>(
+          err instanceof HttpErrorResponse &&
+            err.status === 404 &&
+            (err.error as { error?: unknown } | null)?.error === 'not_found'
+            ? { kind: 'not-found' }
+            : toFailed(err),
+        ),
+      ),
     );
   }
 }

@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { ScanJob } from '../core/scans/scans.model';
-import { SeverityCounts } from '../shared/severity-counts/severity-counts';
+import { SeverityCounts, countsText } from '../shared/severity-counts/severity-counts';
 import { StatusChip } from '../shared/status-chip/status-chip';
 
 /**
@@ -12,7 +13,7 @@ import { StatusChip } from '../shared/status-chip/status-chip';
 @Component({
   selector: 'app-scan-cell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SeverityCounts, StatusChip],
+  imports: [RouterLink, SeverityCounts, StatusChip],
   template: `
     @let j = job();
     @switch (j?.status) {
@@ -59,7 +60,13 @@ import { StatusChip } from '../shared/status-chip/status-chip';
         </button>
       }
       @case ('succeeded') {
-        <app-severity-counts [counts]="j!.counts!" [scannedAt]="j!.finishedAt" />
+        <a
+          class="counts-link"
+          [routerLink]="['/scans', j!.id]"
+          [attr.aria-label]="'View scan result: ' + countsText(j!.counts!)"
+        >
+          <app-severity-counts [counts]="j!.counts!" [scannedAt]="j!.finishedAt" />
+        </a>
       }
       @default {
         <span class="none">Not scanned</span>
@@ -70,6 +77,21 @@ import { StatusChip } from '../shared/status-chip/status-chip';
     :host {
       display: inline-flex;
       align-items: center;
+    }
+    .counts-link {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 9px;
+      color: inherit;
+      text-decoration: none;
+      transition: transform 0.12s ease-out;
+      &:hover {
+        transform: translateY(-1px);
+      }
+      &:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
     }
     .none {
       color: var(--muted);
@@ -107,8 +129,12 @@ import { StatusChip } from '../shared/status-chip/status-chip';
       transform: rotate(180deg);
     }
     @media (prefers-reduced-motion: reduce) {
-      .caret {
+      .caret,
+      .counts-link {
         transition: none;
+      }
+      .counts-link:hover {
+        transform: none;
       }
     }
   `,
@@ -120,4 +146,6 @@ export class ScanCell {
   /** The error row's id, for aria-controls. */
   readonly errorId = input<string | null>(null);
   readonly toggleError = output<void>();
+
+  protected readonly countsText = countsText;
 }

@@ -2,6 +2,11 @@
 export const SCANS_URL = '/api/scans';
 export const SCANS_LATEST_URL = '/api/scans/latest';
 
+/** GET /api/scans/{id}: one scan and its findings. */
+export function scanUrl(id: string): string {
+  return `${SCANS_URL}/${encodeURIComponent(id)}`;
+}
+
 /** While any job is queued or running, poll this often. */
 export const SCAN_POLL_MS = 2_000;
 
@@ -49,6 +54,35 @@ export type ListScansResult =
 export type LatestScansResult =
   { kind: 'ok'; scans: ScanJob[] } | { kind: 'failed'; reason: 'server' | 'unreachable' };
 
+/** A vulnerability severity as Trivy reports it. */
+export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
+
+/**
+ * One row of a scan result: the scan's vulnerabilities grouped by (severity,
+ * CVE ID, package, installed version), the key the severity counts use.
+ */
+export interface Finding {
+  vulnerabilityId: string; // "CVE-2024-6387", "GHSA-…"
+  severity: Severity;
+  pkgName: string;
+  installedVersion: string;
+  fixedVersion: string; // '' = no fix
+  title: string;
+  primaryUrl: string; // '' when Trivy gave none
+  targets: string[];
+}
+
+/** A scan job with the details its result page shows. */
+export type ScanDetail = ScanJob & {
+  trivyVersion: string; // '' until the scan has run
+  dbUpdatedAt: string | null;
+};
+
+export type GetScanResult =
+  | { kind: 'ok'; scan: ScanDetail; findings: Finding[] }
+  | { kind: 'not-found' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
 export function isActive(job: ScanJob | undefined): boolean {
   return job?.status === 'queued' || job?.status === 'running';
 }
@@ -86,4 +120,28 @@ export function isScanJob(v: unknown): v is ScanJob {
 
 export function isEnqueuedJob(v: unknown): v is EnqueuedJob {
   return isScanJob(v) && typeof (v as unknown as Record<string, unknown>)['created'] === 'boolean';
+}
+
+const SEVERITY_VALUES: readonly string[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
+
+export function isFinding(v: unknown): v is Finding {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r['vulnerabilityId'] === 'string' &&
+    SEVERITY_VALUES.includes(r['severity'] as string) &&
+    typeof r['pkgName'] === 'string' &&
+    typeof r['installedVersion'] === 'string' &&
+    typeof r['fixedVersion'] === 'string' &&
+    typeof r['title'] === 'string' &&
+    typeof r['primaryUrl'] === 'string' &&
+    Array.isArray(r['targets']) &&
+    r['targets'].every((t) => typeof t === 'string')
+  );
+}
+
+export function isScanDetail(v: unknown): v is ScanDetail {
+  if (!isScanJob(v)) return false;
+  const r = v as unknown as Record<string, unknown>;
+  return typeof r['trivyVersion'] === 'string' && strOrNull(r['dbUpdatedAt']);
 }

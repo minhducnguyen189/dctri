@@ -42,6 +42,7 @@
             <th>Triggered by</th>
             <th>Queued</th>
             <th class="num">Duration</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -52,6 +53,7 @@
               <td><span class="skel" style="width: 60px"></span></td>
               <td><span class="skel" style="width: 40px"></span></td>
               <td class="num"><span class="skel" style="width: 30px"></span></td>
+              <td></td>
             </tr>
           }
         </tbody>
@@ -94,6 +96,7 @@
               <th scope="col">Triggered by</th>
               <th scope="col">Queued</th>
               <th scope="col" class="num">Duration</th>
+              <th scope="col"><span class="sr-only">Result</span></th>
             </tr>
           </thead>
           <tbody>
@@ -154,11 +157,22 @@
                   <time [attr.datetime]="j.queuedAt">{{ queued(j) }}</time>
                 </td>
                 <td class="num">{{ duration(j) }}</td>
+                <td class="view">
+                  @if (j.status === 'succeeded' || j.status === 'failed') {
+                    <a
+                      matButton
+                      class="stitched sm"
+                      [routerLink]="['/scans', j.id]"
+                      [attr.aria-label]="'View result for ' + imageLabel(j)"
+                      >View</a
+                    >
+                  }
+                </td>
               </tr>
               @if (open) {
                 <tr class="errrow">
                   <td></td>
-                  <td colspan="4">
+                  <td colspan="5">
                     <app-scan-error [id]="'job-error-' + j.id" [text]="j.error" />
                   </td>
                 </tr>

@@ -122,6 +122,30 @@ describe('ScansPage', () => {
       expect(el.querySelector('td.repo a')?.getAttribute('href')).toBe(`/images/${'a'.repeat(64)}`);
     });
 
+    it('links finished jobs to their result page, but not queued or running ones', () => {
+      answer({
+        kind: 'ok',
+        active: [job({ id: '1', status: 'running' }), job({ id: '2', imageRef: 'postgres:16.1' })],
+        recent: [
+          job({ id: '3', imageRef: '', imageId: hexId('c'), status: 'succeeded' }),
+          job({ id: '4', imageRef: 'redis:7.2', status: 'failed', error: 'boom' }),
+        ],
+      });
+      const links = [...el.querySelectorAll<HTMLAnchorElement>('td.view a')];
+      expect(
+        links.map((a) => [
+          a.textContent?.trim(),
+          a.getAttribute('href'),
+          a.getAttribute('aria-label'),
+        ]),
+      ).toEqual([
+        ['View', '/scans/3', 'View result for cccccccccccc'],
+        ['View', '/scans/4', 'View result for redis:7.2'],
+      ]);
+      expect(el.querySelectorAll('tbody tr')[0].querySelector('td.view a')).toBeNull();
+      expect(el.querySelector('thead th:last-child .sr-only')?.textContent).toBe('Result');
+    });
+
     it('opens the error row of a failed job', () => {
       answer({
         kind: 'ok',

@@ -113,6 +113,11 @@ tbody tr:last-child td {
   }
 }
 
+.view {
+  width: 1%;
+  text-align: right;
+}
+
 .who.deleted {
   color: var(--muted);
 }
