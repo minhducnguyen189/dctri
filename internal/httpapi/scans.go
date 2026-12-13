@@ -20,6 +20,7 @@ type ScanQueue interface {
 	Active(ctx context.Context) ([]scan.JobView, error)
 	Recent(ctx context.Context, limit int) ([]scan.JobView, error)
 	Latest(ctx context.Context) ([]scan.JobView, error)
+	LatestSucceeded(ctx context.Context) ([]scan.JobView, error)
 	View(ctx context.Context, id string) (scan.JobView, error)
 	Findings(ctx context.Context, scanID string) ([]scan.Finding, error)
 }
@@ -72,7 +73,8 @@ type ScansListBody struct {
 
 // ScansLatestBody is the GET /api/scans/latest 200 body.
 type ScansLatestBody struct {
-	Scans []scanJobJSON `json:"scans"`
+	Scans     []scanJobJSON `json:"scans"`     // each image's newest job
+	Succeeded []scanJobJSON `json:"succeeded"` // each image's newest succeeded job (story 013)
 }
 
 type scanDetailJSON struct {
@@ -203,15 +205,22 @@ func (h *scansHandler) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ScansListBody{Active: toScansJSON(active), Recent: toScansJSON(recent)})
 }
 
-// latest returns each image's newest job, including images no longer on the
-// host; the client ignores ids it doesn't list.
+// latest returns each image's newest job and each image's newest succeeded
+// job, including images no longer on the host; the client ignores ids it
+// doesn't list. The Images page shows the succeeded job's counts while a newer
+// job is queued, running or failed (story 013).
 func (h *scansHandler) latest(w http.ResponseWriter, r *http.Request) {
 	views, err := h.deps.Scans.Latest(r.Context())
 	if err != nil {
 		h.internal(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ScansLatestBody{Scans: toScansJSON(views)})
+	succeeded, err := h.deps.Scans.LatestSucceeded(r.Context())
+	if err != nil {
+		h.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ScansLatestBody{Scans: toScansJSON(views), Succeeded: toScansJSON(succeeded)})
 }
 
 // get returns one scan and, when it succeeded, its findings (story 012). It

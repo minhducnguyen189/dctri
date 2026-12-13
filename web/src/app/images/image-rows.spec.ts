@@ -1,5 +1,20 @@
 import { ImageSummary } from '../core/images/images.model';
-import { filterRows, formatSize, shortId, toRows } from './image-rows';
+import { ScanJob, SeverityCountsData } from '../core/scans/scans.model';
+import { job } from '../core/scans/scans.fixtures';
+import {
+  filterRows,
+  formatSize,
+  hostTotals,
+  parseSort,
+  shortId,
+  sortRows,
+  toRows,
+} from './image-rows';
+
+const done = (imageId: string, c: number, h: number, m = 0, l = 0): [string, ScanJob] => {
+  const counts: SeverityCountsData = { critical: c, high: h, medium: m, low: l, unknown: 0 };
+  return [imageId, job({ imageId, status: 'succeeded', counts })];
+};
 
 const img = (
   id: string,
@@ -111,5 +126,78 @@ describe('image rows', () => {
     expect(formatSize(999_600)).toBe('1 MB');
     expect(formatSize(1_600_000_000)).toBe('1.6 GB');
     expect(formatSize(-1)).toBe('—');
+  });
+
+  describe('sortRows', () => {
+    const rows = toRows([
+      img('sha256:a', [['alpine', '3.19']]),
+      img('sha256:b', [['busybox', '1.36']]),
+      img('sha256:n', [
+        ['nginx', '1.25.3'],
+        ['nginx', 'latest'],
+      ]),
+      img('sha256:p', [['postgres', '16.1']]),
+      img('sha256:r', [['redis', '7.2']]),
+      img('sha256:t', [['traefik', '3.0']]),
+      img('sha256:z', [['zz', '1']]),
+    ]);
+    const names = (rs: typeof rows) => rs.map((r) => `${r.repository}:${r.tag}`);
+    const sums = new Map([
+      done('sha256:a', 0, 0, 1),
+      done('sha256:n', 3, 18, 41, 77),
+      done('sha256:p', 1, 9),
+      done('sha256:r', 0, 0, 4, 12),
+      done('sha256:z', 1, 9), // ties postgres: name order
+    ]);
+
+    it('orders by critical, then high, then medium and low, unscanned last in name order (AC 3)', () => {
+      expect(names(sortRows(rows, sums, 'severity'))).toEqual([
+        'nginx:1.25.3',
+        'nginx:latest',
+        'postgres:16.1',
+        'zz:1',
+        'redis:7.2',
+        'alpine:3.19',
+        'busybox:1.36',
+        'traefik:3.0',
+      ]);
+    });
+
+    it('ignores jobs without counts and returns name order unchanged', () => {
+      const queued = new Map([['sha256:t', job({ imageId: 'sha256:t', status: 'queued' })]]);
+      expect(names(sortRows(rows, queued, 'severity'))).toEqual(names(rows));
+      expect(sortRows(rows, sums, 'name')).toBe(rows);
+    });
+  });
+
+  describe('hostTotals', () => {
+    it('counts each image once, untagged included, and sums critical and high (AC 4)', () => {
+      const rows = toRows([
+        img('sha256:n', [
+          ['nginx', '1.25.3'],
+          ['nginx', 'latest'],
+        ]),
+        img('sha256:p', [['postgres', '16.1']]),
+        img('sha256:u', []),
+        img('sha256:b', [['busybox', '1.36']]),
+      ]);
+      const sums = new Map([
+        done('sha256:n', 3, 18),
+        done('sha256:p', 1, 9),
+        done('sha256:u', 0, 2),
+        done('sha256:gone', 9, 9), // no longer on the host
+      ]);
+      expect(hostTotals(rows, sums)).toEqual({ images: 4, scanned: 3, critical: 4, high: 29 });
+    });
+
+    it('is all zeros for an empty host', () => {
+      expect(hostTotals([], new Map())).toEqual({ images: 0, scanned: 0, critical: 0, high: 0 });
+    });
+  });
+
+  it('parseSort accepts only severity', () => {
+    expect(parseSort('severity')).toBe('severity');
+    expect(parseSort(null)).toBe('name');
+    expect(parseSort('size')).toBe('name');
   });
 });

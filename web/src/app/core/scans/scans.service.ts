@@ -61,12 +61,15 @@ export class ScansService {
     );
   }
 
-  /** GET /api/scans/latest: each image's newest job. */
+  /** GET /api/scans/latest: each image's newest job and newest succeeded job. */
   latest(): Observable<LatestScansResult> {
-    return this.http.get<{ scans?: unknown }>(SCANS_LATEST_URL).pipe(
+    return this.http.get<{ scans?: unknown; succeeded?: unknown }>(SCANS_LATEST_URL).pipe(
       map((b): LatestScansResult =>
-        Array.isArray(b?.scans) && b.scans.every(isScanJob)
-          ? { kind: 'ok', scans: b.scans }
+        Array.isArray(b?.scans) &&
+        b.scans.every(isScanJob) &&
+        Array.isArray(b.succeeded) &&
+        b.succeeded.every(isScanJob)
+          ? { kind: 'ok', scans: b.scans, succeeded: b.succeeded }
           : UNREACHABLE,
       ),
       catchError((err: unknown) => of(toFailed(err))),

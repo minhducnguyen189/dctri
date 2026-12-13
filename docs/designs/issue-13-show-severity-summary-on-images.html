@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="13">
+<meta name="doc:story" content="013">
+<meta name="doc:status" content="implemented">
+<title>Design: Show latest severity summary on the image list (issue #13)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups — token names mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --err-bg:#F3CCC6;--err-st:#C23B2F;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--red-t:#F08A7E;--err-bg:#4D2226;--err-st:#F08A7E;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1}
+  #mockups h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;color:var(--ink);border:0;padding:0}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} #mockups .sp{justify-content:space-between}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.off{opacity:.45;box-shadow:none} #mockups .btn.sm{padding:4px 10px;font-size:12px;border-radius:9px;outline-offset:-3px}
+  /* Host totals (new:HostTotals) */
+  #mockups .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 16px}
+  #mockups .tile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:76px;padding:14px 18px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .tile .lbl{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  #mockups .tile b{font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  #mockups .tile b .of{font-size:18px;color:var(--muted)}
+  #mockups .tile.zero b{color:var(--muted)}
+  #mockups .bar{width:100%;height:8px;background:var(--gray);border-radius:4px;overflow:hidden} #mockups .bar i{display:block;height:100%;background:var(--green)}
+  /* Toolbar */
+  #mockups .toolbar{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+  #mockups .search{display:flex;align-items:center;gap:8px;width:300px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--input);color:var(--muted)}
+  #mockups .tog{display:inline-block;width:30px;height:16px;border-radius:8px;background:var(--gray);vertical-align:middle;margin-right:6px;outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .count{margin-left:auto;color:var(--muted);font-weight:700;font-size:13px}
+  /* Table */
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16);padding:8px 14px}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups th.num,#mockups td.num{text-align:right}
+  #mockups .cb{display:inline-block;width:14px;height:14px;border:1.5px dashed var(--muted);border-radius:4px;vertical-align:middle;background:var(--input)}
+  #mockups a.repo{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-style:dashed;text-underline-offset:3px}
+  #mockups .sortbtn{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;margin:-4px -8px;border-radius:8px;color:var(--muted);font:inherit;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+  #mockups .sortbtn.on{color:var(--ink);background:var(--code)}
+  #mockups .sortbtn svg{flex:none}
+  /* Latest scan cell (ScanCell) */
+  #mockups .cell{display:inline-flex;flex-direction:column;align-items:flex-start;gap:3px}
+  #mockups .meta{display:inline-flex;align-items:center;gap:6px;min-height:24px}
+  #mockups .pills{display:inline-flex;gap:4px;padding:2px;border-radius:9px}
+  #mockups .sev{display:inline-block;min-width:38px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.critical{background:var(--red);color:#fff} #mockups .sev.high{background:var(--orange);color:#fff}
+  #mockups .sev.medium{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .sev.low{background:var(--denim);color:#fff}
+  #mockups .sev.unknown{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{background:transparent;color:var(--muted);outline:1px dashed var(--line);box-shadow:none}
+  #mockups .when{color:var(--muted);font-size:12.5px;font-weight:600}
+  #mockups .none{color:var(--muted);font-style:italic;font-weight:700;font-size:13px}
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px;white-space:nowrap}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.sm{padding:1px 8px;font-size:11.5px}
+  #mockups .failed{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 11px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px}
+  #mockups .failed.sm{min-height:24px;padding:0 9px;font-size:11.5px}
+  #mockups .errrow td{padding-top:0}
+  #mockups .errbox{border-radius:10px;padding:8px 12px;background:var(--err-bg);outline:1.5px dashed var(--err-st);outline-offset:-4px;font-size:12.5px;white-space:normal}
+  #mockups .more td{color:var(--muted);font-style:italic;text-align:center}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--code);vertical-align:middle}
+  #mockups .skel.big{height:26px;width:90px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Show latest severity summary on the image list (issue #13)</h1>
+<p>Story: <a href="../stories/story-013-show-severity-summary-on-images.html">story-013-show-severity-summary-on-images</a> · Epic: <a href="../epics/epic-003-scan-images-for-cves.html">epic-003-scan-images-for-cves</a></p>
+
+<h2>Summary</h2>
+<p>Story 011 already puts each image's newest scan job in the Images page's "Latest scan" column. This story makes that column show the image's <strong>last succeeded</strong> scan, with "scanned &lt;relative time&gt;", even while a rescan is queued, running or has failed. It also lets the admin sort the list by severity from that column's header, and adds three host-total tiles (images scanned / total, CRITICAL, HIGH) above the toolbar. The backend adds one list to the existing <code>GET /api/scans/latest</code> response. Everything else is client-side derivation on the Images page.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given an image has a succeeded scan, when I view Images, then the row shows C/H/M/L badges with counts and "scanned &lt;relative time&gt;".</td><td><code>GET /api/scans/latest</code> returns <code>succeeded</code>: each image's newest succeeded job, with counts. <code>ScanCell</code> takes that job as <code>summary</code> and renders <code>SeverityCounts</code> (C H M L U pills, linked to <code>/scans/:id</code>) plus "scanned 2 h ago" from <code>relativeTime(finishedAt, now)</code>. The summary stays visible while a newer job is queued, running or failed; that newer job shows as a small chip beside it.</td></tr>
+    <tr><td>AC 2: Given an image was never scanned, when I view Images, then the row shows "Not scanned".</td><td>With no <code>summary</code> and no <code>job</code>, <code>ScanCell</code> shows "Not scanned" (unchanged from story 011). With no summary but an active or failed job, it shows Queued / Scanning… / Scan failed, as it does today.</td></tr>
+    <tr><td>AC 3: Given I sort by severity, then images are ordered by CRITICAL count, then HIGH, descending.</td><td>The "Latest scan" column header is a sort button that toggles <code>?sort=severity</code>. <code>sortRows(rows, summaries)</code> orders by critical, then high, medium and low, all descending. Ties keep the default name order, and rows without a succeeded scan come last. The header carries <code>aria-sort="descending"</code> while the sort is on.</td></tr>
+    <tr><td>AC 4: Given a dashboard header, when I view Images, then I see host totals: images scanned / total, and total CRITICAL and HIGH across latest scans.</td><td>The new <code>HostTotals</code> component shows three tiles above the toolbar, fed by <code>hostTotals(images, summaries)</code>. It counts each distinct image ID once (untagged included; search and Show untagged don't change it) and sums critical and high once per image from its last succeeded scan.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Screens:</strong> only the Images page (<code>/images</code>) changes. No new routes. The page gains one optional query parameter, <code>sort=severity</code>; with no value it uses name order, as today.</li>
+  <li><strong>Host totals tiles</strong> sit between the intro line and the toolbar:
+    <ul>
+      <li>"Images scanned": <strong>12 / 14</strong>, with a thin green bar filled to the scanned fraction. The bar is decorative: the text carries the meaning, and the bar is <code>aria-hidden</code>.</li>
+      <li>CRITICAL and HIGH: the severity badge (same look as the scan result page tiles), the total, and the caption "across latest scans". A zero total is drawn in <code>--muted</code>.</li>
+      <li>The tiles are static and not buttons; making them filters is out of scope. As built, the <code>app-host-totals</code> host carries <code>role="region"</code> and <code>aria-label="Host totals"</code>, each tile is a <code>&lt;dl&gt;</code>, and "12 / 14" gets a screen-reader suffix, "of 14 images". Below 720px the tiles stack.</li>
+      <li>While the image list loads, each tile shows a skeleton. They are hidden on empty, runtime-down and error.</li>
+      <li>The tiles use the image list and the scan summaries. If <code>/api/scans/latest</code> fails, they keep the last map; on a fresh page that means they read "0 / 14" until the next poll or Refresh. That matches what the rows show.</li>
+    </ul>
+  </li>
+  <li><strong>Latest scan cell states</strong> (the <code>ScanCell</code> inputs are <code>summary</code> = last succeeded job and <code>job</code> = newest job):
+    <ul>
+      <li>No summary, no job: "Not scanned".</li>
+      <li>No summary, job queued or running: the Queued / Scanning… chip, unchanged.</li>
+      <li>No summary, job failed: the "Scan failed ▾" button that toggles the error row, unchanged.</li>
+      <li>Summary, and the job is that same succeeded scan: pills plus "scanned 2 h ago".</li>
+      <li>Summary, plus a newer queued or running job: pills, the time, and a small Queued / Scanning… chip.</li>
+      <li>Summary, plus a newer failed job: pills, the time, and a small "Rescan failed ▾" button that opens the existing error row (<code>ScanError</code>) with the failed job's error.</li>
+    </ul>
+  </li>
+  <li><strong>Cell layout:</strong> when a summary exists, the pills sit on the first line. The second line holds "scanned 2 h ago" in muted 12.5px text, followed by the rescan chip or button if there is one. Every scanned row has the same shape, so the column stays narrow enough for a 1280px window with the sidebar. An inline layout overflowed the table card in the mockup check.</li>
+  <li><strong>Relative time copy:</strong> "scanned just now" (under 1 minute), "scanned 5 min ago", "scanned 2 h ago" (under 24 h), "scanned 3 d ago" (under 30 d), then "scanned 2026-11-02". The hover title stays "Scanned 2026-12-13 10:14" (existing <code>SeverityCounts</code> title). The page's <code>now</code> signal ticks every 60 s, like <code>ScansPage</code>. The ticker stops while the tab is hidden and runs one tick when it is shown again.</li>
+  <li><strong>Screen readers:</strong> the counts link keeps its story 011 label, "View scan result: 3 critical, 18 high, …". The time is a separate visible <code>&lt;time datetime&gt;</code> ("scanned 2 h ago"), after the link and not <code>aria-hidden</code>. The small rescan chip and button carry their own text. <em>As built: the design first put the time inside the link label. Keeping it as its own element avoids reading the counts twice, and leaves the link label as tested in story 011.</em></li>
+  <li><strong>Sort header:</strong> the "Latest scan" <code>&lt;th&gt;</code> holds a <code>&lt;button&gt;</code> labelled "Latest scan" with an arrow icon. In name order the icon is a neutral ↕ and the <code>th</code> has no <code>aria-sort</code>; the button's accessible name is "Latest scan, sort by severity". In severity order the icon is a ↓, the button gets a <code>--code</code> background, the <code>th</code> has <code>aria-sort="descending"</code>, and the name is "Latest scan, sorted by severity. Sort by name". Clicking writes the param with <code>replaceUrl</code>, so sorting doesn't fill history. Keyboard: the button is in tab order and has the shared focus ring.</li>
+  <li>The other headers stay plain text. Name order is the default, and sorting by other columns is out of scope.</li>
+  <li><strong>Reused components:</strong> <code>SeverityCounts</code> (5 pills including U; the story sketch showed 4, but the shipped component shows U too and stays as it is), <code>StatusChip</code>, <code>ScanError</code>, <code>ScanCell</code> (extended), the existing table, toolbar and buttons.</li>
+  <li><strong>New components:</strong> <code>HostTotals</code> (presentational, <code>web/src/app/images/host-totals.ts</code>).</li>
+  <li><strong>New theme tokens:</strong> none. Every color in the mockups is an existing token in <code>_tokens.scss</code>.</li>
+  <li><strong>ui-ux-pro-max:</strong> I ran <code>"KPI summary cards" --domain chart</code>. Its guidance is to put the number and target as text next to any gauge or bar and never rely on color alone, so "12 / 14" is text and the bar is decoration. <code>"sortable table header" --domain ux</code> returned only a table-overflow rule; the table already sits in an <code>overflow-x:auto</code> wrapper. The sort-header semantics (<code>aria-sort</code> on the <code>th</code>, a real button inside it) come from WAI-ARIA practice as a fallback, not from that database. Pre-delivery checks: contrast holds in both themes (pills and chips reuse colors already shipped), focus rings on every new control, no emoji icons, and the 60 s ticker doesn't animate.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>These are rendered below the document body; open this file in a browser. Each mockup is the build target for its screen and state, and they follow the OS light or dark theme. The story's sketch showed four pills, no Refresh button and a "Scan selected" button without a count. These mockups follow the shipped page instead: five pills, "Scan selected (0)" and Refresh.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Images</td><td>with-summary (name order; every cell state, one error row open)</td><td><a href="#mockup-images-with-summary">mockup-images-with-summary</a></td><td>new:HostTotals, ScanCell, SeverityCounts, StatusChip, ScanError</td></tr>
+    <tr><td>Images</td><td>sorted-by-severity</td><td><a href="#mockup-images-sorted-by-severity">mockup-images-sorted-by-severity</a></td><td>new:HostTotals, ScanCell, SeverityCounts, StatusChip</td></tr>
+    <tr><td>Images</td><td>loading</td><td><a href="#mockup-images-loading">mockup-images-loading</a></td><td>new:HostTotals (skeleton)</td></tr>
+  </tbody>
+</table>
+<p>Implementation screenshots (podman host, seeded scans) are in <code>docs/designs/ui/story-013/</code>: <code>impl-images-loading.jpg</code>, <code>impl-images-with-summary.jpg</code>, <code>impl-images-sorted-by-severity.jpg</code>, <code>impl-images-rescan-failed-open.jpg</code> and <code>impl-images-sorted-dark.jpg</code>.</p>
+<p>The empty, only-untagged, no-match, runtime-down and error states are unchanged from stories 007 and 008, except that the tiles are hidden on empty, runtime-down and error. They stay visible on no-match and only-untagged, because host totals don't depend on the filter.</p>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<ul>
+  <li><code>internal/scan/store.go</code>: new <code>LatestSucceededPerImage(ctx) ([]JobView, error)</code>, reusing <code>listViews</code> (which adds the counts):
+<pre><code>SELECT …, username FROM jobsWithUser
+WHERE id IN (SELECT max(id) FROM scan_jobs WHERE status = 'succeeded' GROUP BY image_id)
+ORDER BY id</code></pre>
+  Ids are UUIDv7 in enqueue order and the worker runs one job at a time, so the max succeeded id is also the most recently finished success. The existing index <code>scan_jobs_image</code> serves the GROUP BY, so no migration is needed.</li>
+  <li><code>internal/scan/queue.go</code>: <code>func (q *Queue) LatestSucceeded(ctx) ([]JobView, error)</code>, delegating to the store.</li>
+  <li><code>internal/httpapi/scans.go</code>: add <code>LatestSucceeded(ctx) ([]scan.JobView, error)</code> to the <code>Scans</code> interface, and add <code>Succeeded []scanJobJSON `json:"succeeded"`</code> to <code>ScansLatestBody</code>. <code>latest()</code> calls both methods; either error returns 500 <code>internal</code>. The doc comment on <code>latest</code> is updated.</li>
+  <li>Test fakes that implement <code>Scans</code> (<code>internal/httpapi/*_test.go</code>) gain the method.</li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<ul>
+  <li><code>core/scans/scans.model.ts</code>: <code>LatestScansResult</code> becomes <code>{ kind: 'ok'; scans: ScanJob[]; succeeded: ScanJob[] } | { kind: 'failed'; … }</code>.</li>
+  <li><code>core/scans/scans.service.ts</code>: <code>latest()</code> validates <code>succeeded</code> as well. If it is missing or invalid, the result is <code>UNREACHABLE</code>, the same as for <code>scans</code>.</li>
+  <li><code>core/scans/scan-status.service.ts</code>: adds a <code>succeeded</code> signal (<code>ReadonlyMap&lt;imageId, ScanJob&gt;</code>), set with <code>latest</code> on every load. <code>scan()</code> leaves it alone, because a new queued job doesn't change the last success.</li>
+  <li><code>images/image-rows.ts</code>: new pure functions:
+<pre><code>export type SortKey = 'name' | 'severity';
+/** Severity order: C, H, M, L descending; rows with no summary last; ties keep input (name) order. */
+export function sortRows(rows: ImageRow[], summaries: ReadonlyMap&lt;string, ScanJob&gt;, sort: SortKey): ImageRow[];
+
+export interface HostTotalsData { images: number; scanned: number; critical: number; high: number; }
+/** Distinct image ids in rows (all rows, untagged included); counts once per id. */
+export function hostTotals(rows: ImageRow[], summaries: ReadonlyMap&lt;string, ScanJob&gt;): HostTotalsData;
+
+export function parseSort(v: string | null): SortKey; // 'severity' → 'severity', anything else → 'name'</code></pre></li>
+  <li><code>scans/scan-time.ts</code> (shared with the Scans page): add <code>relativeTime(iso: string, now: Date): string</code>, which returns "just now", "5 min ago", "2 h ago", "3 d ago" or "2026-11-02". The cell prefixes "scanned ". A future time (clock skew) reads "just now".</li>
+  <li><code>images/scan-cell.ts</code>: new input <code>summary = input&lt;ScanJob | undefined&gt;()</code> and <code>now = input.required&lt;Date&gt;()</code>. If no summary is given and the newest job itself succeeded, the cell shows that job's counts. That keeps the story 011 behavior when the two maps briefly disagree. The template is restructured around the state list in UI / UX. The failed toggle button keeps its <code>aria-expanded</code> and <code>aria-controls</code>; in the small rescan variant its text is "Rescan failed".</li>
+  <li><code>images/host-totals.ts</code> (new): <code>HostTotals</code>, a presentational component with <code>totals = input&lt;HostTotalsData | null&gt;()</code>; <code>null</code> renders the skeleton.</li>
+  <li><code>images/images-page.ts</code>:
+<pre><code>readonly succeeded = this.scanStatus.succeeded;
+readonly sort = signal&lt;SortKey&gt;(parseSort(route.snapshot.queryParamMap.get('sort')));
+readonly now = signal(new Date());                 // ticks every 60 s while visible
+readonly visibleRows = computed(() =&gt;
+  sortRows(filterRows(this.rows(), this.query(), this.showUntagged()), this.succeeded(), this.sort()));
+readonly totals = computed(() =&gt; hostTotals(this.rows(), this.succeeded()));
+toggleSort(): void   // flips sort, router.navigate([], { queryParams: { sort: 'severity' | null }, replaceUrl: true })</code></pre>
+  The template passes <code>[summary]</code> and <code>[now]</code> to <code>app-scan-cell</code>, renders <code>&lt;app-host-totals&gt;</code>, and swaps the "Latest scan" <code>th</code> for the sort button. The error row opens when the newest job has failed, whether or not a summary exists. The loading skeleton table gets the same header text.</li>
+  <li>Selection, Scan all and the other actions work on ids, not on row order, so the sort doesn't affect them.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Schema:</strong> no change; the existing index <code>scan_jobs_image</code> covers the new query.</li>
+  <li><strong>API:</strong> <code>GET /api/scans/latest</code> 200:
+<pre><code>{
+  "scans":     [ScanJob, …],   // each image's newest job (unchanged)
+  "succeeded": [ScanJob, …]    // each image's newest succeeded job, with counts (new)
+}</code></pre>
+  The change is additive. An image whose newest job succeeded appears in both lists with the same job. Images no longer on the host may appear in both; the client ignores ids not in the image list (the existing rule).</li>
+  <li><strong>Mapping:</strong> <code>ScanJob</code> (API) → <code>ScanStatusService.succeeded</code> map keyed by <code>imageId</code> → <code>sortRows</code>, <code>hostTotals</code> and <code>ScanCell.summary</code>. The counts come from the existing <code>addCounts</code> grouping (story 012 key).</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>A rescan is in progress:</strong> the row keeps its last counts and time, plus a Queued / Scanning… chip. Its totals and sort position don't change until the new scan succeeds. When it finishes, the next poll swaps the summary in and the row may move in severity order. That is expected, and focus is not moved.</li>
+  <li><strong>A rescan failed:</strong> the old counts stay, next to "Rescan failed ▾". Retry is on the row's button, as today.</li>
+  <li><strong>The first scan failed:</strong> "Scan failed ▾", unchanged. The row counts as not scanned and sorts last.</li>
+  <li><strong>One image with several tags:</strong> every tag row shows the same summary and sorts by the same counts. The totals count the image once.</li>
+  <li><strong>Untagged images:</strong> they count toward "Images scanned" and the totals even while hidden, because host totals ignore the filter. Shown untagged rows sort by severity like any other row.</li>
+  <li><strong><code>/api/scans/latest</code> fails or returns an old body without <code>succeeded</code>:</strong> the service treats it as failed and keeps the last maps (existing rule). On a first load, every row reads "Not scanned" and the tiles read "0 / N" until the next successful load (Refresh). No banner is added, matching story 011.</li>
+  <li><strong>Runtime down, or the image list errors:</strong> no tiles and no table, as today.</li>
+  <li><strong>The sort param is set but nothing has been scanned:</strong> every row is "unscanned", so it falls back to name order; the header still shows ↓.</li>
+  <li><strong>An unknown <code>?sort=</code> value:</strong> treated as name order and left in the URL until the next toggle.</li>
+  <li><strong>The tab is hidden for hours:</strong> when the tab is shown again, the 60 s ticker updates <code>now</code> once, so relative times correct themselves.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go, <code>internal/scan/views_test.go</code>:</strong>
+    <ul>
+      <li><code>TestLatestSucceededPerImage_skipsNewerFailedAndActive</code>: image A runs succeeded → failed, image B runs succeeded → queued. Both return their succeeded job with its counts.</li>
+      <li><code>TestLatestSucceededPerImage_omitsNeverSucceeded</code>: an image with only a failed job is absent.</li>
+      <li><code>TestLatestSucceededPerImage_newestOfSeveral</code>: of two succeeded jobs, the later id wins.</li>
+    </ul>
+  </li>
+  <li><strong>Go, <code>internal/httpapi/scans_test.go</code>:</strong> <code>TestScansLatest_includesSucceeded</code> checks the body has both keys and that <code>succeeded</code> is <code>[]</code> (not null) when there are none. <code>TestScansLatest_succeededError500</code> checks the error path.</li>
+  <li><strong>Angular, <code>scan-time.spec.ts</code>:</strong> <code>relativeTime</code> boundaries at 59 s, 1 min, 59 min, 1 h, 23 h, 24 h, 29 d and 30 d, plus a future time.</li>
+  <li><strong>Angular, <code>image-rows.spec.ts</code>:</strong>
+    <ul>
+      <li><code>sortRows</code>: the critical/high ordering from the AC, ties broken by medium and then low, equal counts keeping name order, unscanned rows last in name order, and <code>'name'</code> returning the input unchanged.</li>
+      <li><code>hostTotals</code>: distinct ids (one image with two tags counted once), untagged counted, summaries for ids not on the host ignored, and an empty list giving 0 / 0.</li>
+      <li><code>parseSort</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Angular, <code>scan-cell.spec.ts</code>:</strong> one test per state in UI / UX, covering visible text, the link target, the "Rescan failed" button's <code>aria-expanded</code> and its emit, and the time text.</li>
+  <li><strong>Angular, <code>host-totals.spec.ts</code>:</strong> renders 12 / 14, 4 and 27; a zero total is muted; <code>null</code> renders the skeleton.</li>
+  <li><strong>Angular, <code>images-page.spec.ts</code>:</strong>
+    <ul>
+      <li>Rows use the summary map.</li>
+      <li>Clicking the sort header reorders rows, sets <code>aria-sort</code>, and navigates with <code>sort=severity</code> and <code>replaceUrl</code>.</li>
+      <li>A <code>?sort=severity</code> deep link starts in severity order.</li>
+      <li>The tiles are hidden on runtime-down and error, and stay visible on no-match.</li>
+      <li>The <code>now</code> tick updates the time text (fake timers).</li>
+    </ul>
+  </li>
+  <li><strong>Angular, <code>scans.service.spec.ts</code> and <code>scan-status.service.spec.ts</code>:</strong> parsing <code>succeeded</code>, and an invalid body treated as failed. <code>scan()</code> doesn't touch <code>succeeded</code>.</li>
+  <li><strong>Manual check</strong> (<code>make</code> dev with Docker):
+    <ul>
+      <li>Scan nginx and alpine, then check the counts, the time and the totals.</li>
+      <li>Rescan nginx, then check that the counts stay with a Scanning… chip.</li>
+      <li>Stop the trivy DB download mid-rescan to force a failure, then check "Rescan failed" and the error row.</li>
+      <li>Sort by severity, reload, then go back.</li>
+      <li>Check both color schemes, and a 1024 px wide window (the table scrolls horizontally).</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Sorting by any other column, or ascending severity.</li>
+  <li>Making the totals tiles clickable filters (for example "show only images with CRITICAL").</li>
+  <li>MEDIUM, LOW and UNKNOWN host totals (the AC names only CRITICAL and HIGH).</li>
+  <li>Showing the trend since the previous scan (epic 004, stories 014 and 015).</li>
+  <li>Excluding images no longer on the host from the database response; the client already ignores them.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☑ <strong>Store:</strong> add <code>LatestSucceededPerImage</code> and <code>Queue.LatestSucceeded</code>, with the three store tests.</li>
+  <li>☑ <strong>API:</strong> extend the <code>Scans</code> interface and the test fakes, add <code>succeeded</code> to <code>ScansLatestBody</code> and the handler, with the two handler tests.</li>
+  <li>☑ <strong>Client data:</strong> update <code>LatestScansResult</code>, <code>ScansService.latest()</code> validation, and the <code>ScanStatusService.succeeded</code> map, with service specs.</li>
+  <li>☑ <strong>Pure helpers:</strong> add <code>relativeTime</code> in <code>scan-time.ts</code>, and <code>sortRows</code>, <code>hostTotals</code> and <code>parseSort</code> in <code>image-rows.ts</code>, with specs.</li>
+  <li>☑ <strong><code>ScanCell</code>:</strong> add the <code>summary</code> and <code>now</code> inputs and the new states, with specs. The Images page passes <code>[summary]</code> and <code>[now]</code> (60 s ticker) and opens the error row for "Rescan failed".</li>
+  <li>☑ <strong>Sort:</strong> add the "Latest scan" header button, the <code>sort</code> signal synced to <code>?sort=severity</code>, and <code>visibleRows</code> sorting, with page specs.</li>
+  <li>☑ <strong><code>HostTotals</code>:</strong> add the component and the page wiring (loading skeleton, hidden states), with specs.</li>
+  <li>☑ <strong>Polish:</strong> walk the manual checks in both themes, update the story and epic status, and add screenshots under <code>docs/designs/ui/story-013/</code>.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-images-with-summary" data-screen="images" data-state="with-summary" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — with-summary (name order, every Latest scan state, rescan error row open)</figcaption>
+  <div class="frame frame-desktop" data-component="ImagesPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div>
+<div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div>
+<div class="content">
+  <div class="row sp"><h3>Images</h3><div class="row"><span class="btn pri off">Scan selected (0)</span><span class="btn">Scan all</span><span class="btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div></div>
+  <p class="muted">Images on this host. Each tag is its own row.</p>
+
+  <section class="tiles" aria-label="Host totals" data-component="new:HostTotals">
+    <div class="tile"><span class="lbl">Images scanned</span><b>12 <span class="of">/ 14</span></b><span class="bar" aria-hidden="true"><i style="width:86%"></i></span></div>
+    <div class="tile"><span class="sev critical">CRITICAL</span><b>4</b><span class="muted small">across latest scans</span></div>
+    <div class="tile"><span class="sev high">HIGH</span><b>27</b><span class="muted small">across latest scans</span></div>
+  </section>
+
+  <div class="toolbar"><div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Search repository or tag</div><span class="muted small"><span class="tog"></span>Show untagged</span><span class="count">14 images</span></div>
+
+  <div class="card"><table>
+    <thead><tr><th><span class="cb"></span></th><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th>
+      <th><span class="sortbtn" role="button" aria-label="Latest scan, sort by severity">Latest scan <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></span></th><th></th></tr></thead>
+    <tbody>
+      <tr><td><span class="cb"></span></td><td><a class="repo">alpine</a></td><td>3.19</td><td><code>05455a08881e</code></td><td class="num">7 MB</td><td>2024-01-27</td><td class="num">0</td>
+        <td data-component="ScanCell"><span class="cell"><span class="pills" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span><span class="meta"><span class="when">scanned 1 d ago</span></span></span></td><td><span class="btn sm">Scan</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">busybox</a></td><td>1.36</td><td><code>3f57d9401f8d</code></td><td class="num">4.26 MB</td><td>2023-07-18</td><td class="num">0</td>
+        <td data-component="ScanCell"><span class="none">Not scanned</span></td><td><span class="btn sm">Scan</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">nginx</a></td><td>1.25.3</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td>
+        <td data-component="ScanCell"><span class="cell"><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 77</span><span class="sev unknown">U 2</span></span><span class="meta"><span class="when">scanned 2 h ago</span></span></span></td><td><span class="btn sm">Scan</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">postgres</a></td><td>16.1</td><td><code>d2c94e258dcb</code></td><td class="num">412 MB</td><td>2024-01-09</td><td class="num">1</td>
+        <td data-component="ScanCell"><span class="cell"><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 1</span><span class="sev high">H 9</span><span class="sev medium">M 22</span><span class="sev low">L 60</span><span class="sev unknown zero">U 0</span></span><span class="meta"><span class="when">scanned 3 d ago</span><span class="chip run sm" data-component="StatusChip">Scanning…</span></span></span></td><td><span class="btn sm off" title="Already queued">Scan</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">redis</a></td><td>7.2</td><td><code>7fb2c8e0a1d4</code></td><td class="num">138 MB</td><td>2024-03-02</td><td class="num">1</td>
+        <td data-component="ScanCell"><span class="cell"><span class="pills" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 4</span><span class="sev low">L 12</span><span class="sev unknown zero">U 0</span></span><span class="meta"><span class="when">scanned 5 d ago</span><span class="failed sm" role="button" aria-expanded="true"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Rescan failed<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true" style="transform:rotate(180deg)"><path d="M6 9l6 6 6-6"/></svg></span></span></span></td><td><span class="btn sm">Retry</span></td></tr>
+      <tr class="errrow"><td></td><td colspan="8"><div class="errbox" data-component="ScanError"><strong>Trivy failed:</strong> <code>FATAL failed to download vulnerability DB: context deadline exceeded</code></div></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">traefik</a></td><td>3.0</td><td><code>b1d3e94f0c27</code></td><td class="num">171 MB</td><td>2024-04-29</td><td class="num">1</td>
+        <td data-component="ScanCell"><span class="chip" data-component="StatusChip">Queued</span></td><td><span class="btn sm off" title="Already queued">Scan</span></td></tr>
+      <tr class="more"><td colspan="9">… 8 more rows (the build shows every row)</td></tr>
+    </tbody>
+  </table></div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-images-sorted-by-severity" data-screen="images" data-state="sorted-by-severity" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — sorted-by-severity (URL <code>/images?sort=severity</code>)</figcaption>
+  <div class="frame frame-desktop" data-component="ImagesPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div>
+<div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div>
+<div class="content">
+  <div class="row sp"><h3>Images</h3><div class="row"><span class="btn pri off">Scan selected (0)</span><span class="btn">Scan all</span><span class="btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</span></div></div>
+  <p class="muted">Images on this host. Each tag is its own row.</p>
+  <section class="tiles" aria-label="Host totals" data-component="new:HostTotals">
+    <div class="tile"><span class="lbl">Images scanned</span><b>12 <span class="of">/ 14</span></b><span class="bar" aria-hidden="true"><i style="width:86%"></i></span></div>
+    <div class="tile"><span class="sev critical">CRITICAL</span><b>4</b><span class="muted small">across latest scans</span></div>
+    <div class="tile"><span class="sev high">HIGH</span><b>27</b><span class="muted small">across latest scans</span></div>
+  </section>
+  <div class="toolbar"><div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Search repository or tag</div><span class="muted small"><span class="tog"></span>Show untagged</span><span class="count">14 images</span></div>
+  <div class="card"><table>
+    <thead><tr><th><span class="cb"></span></th><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th>
+      <th aria-sort="descending"><span class="sortbtn on" role="button" aria-label="Latest scan, sorted by severity. Sort by name">Latest scan <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></th><th></th></tr></thead>
+    <tbody>
+      <tr><td><span class="cb"></span></td><td><a class="repo">nginx</a></td><td>1.25.3</td><td><code>a8758716bb6a</code></td><td class="num">187 MB</td><td>2024-02-14</td><td class="num">2</td>
+        <td><span class="cell"><span class="pills"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 77</span><span class="sev unknown">U 2</span></span><span class="meta"><span class="when">scanned 2 h ago</span></span></span></td><td><span class="btn sm">Scan</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">postgres</a></td><td>16.1</td><td><code>d2c94e258dcb</code></td><td class="num">412 MB</td><td>2024-01-09</td><td class="num">1</td>
+        <td><span class="cell"><span class="pills"><span class="sev critical">C 1</span><span class="sev high">H 9</span><span class="sev medium">M 22</span><span class="sev low">L 60</span><span class="sev unknown zero">U 0</span></span><span class="meta"><span class="when">scanned 3 d ago</span><span class="chip run sm">Scanning…</span></span></span></td><td><span class="btn sm off">Scan</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">redis</a></td><td>7.2</td><td><code>7fb2c8e0a1d4</code></td><td class="num">138 MB</td><td>2024-03-02</td><td class="num">1</td>
+        <td><span class="cell"><span class="pills"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 4</span><span class="sev low">L 12</span><span class="sev unknown zero">U 0</span></span><span class="meta"><span class="when">scanned 5 d ago</span><span class="failed sm" role="button" aria-expanded="false"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Rescan failed<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></span></span></td><td><span class="btn sm">Retry</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">alpine</a></td><td>3.19</td><td><code>05455a08881e</code></td><td class="num">7 MB</td><td>2024-01-27</td><td class="num">0</td>
+        <td><span class="cell"><span class="pills"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span><span class="meta"><span class="when">scanned 1 d ago</span></span></span></td><td><span class="btn sm">Scan</span></td></tr>
+      <tr class="more"><td colspan="9">… 6 more scanned rows, then the unscanned rows in name order</td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">busybox</a></td><td>1.36</td><td><code>3f57d9401f8d</code></td><td class="num">4.26 MB</td><td>2023-07-18</td><td class="num">0</td>
+        <td><span class="none">Not scanned</span></td><td><span class="btn sm">Scan</span></td></tr>
+      <tr><td><span class="cb"></span></td><td><a class="repo">traefik</a></td><td>3.0</td><td><code>b1d3e94f0c27</code></td><td class="num">171 MB</td><td>2024-04-29</td><td class="num">1</td>
+        <td><span class="chip">Queued</span></td><td><span class="btn sm off">Scan</span></td></tr>
+    </tbody>
+  </table></div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-images-loading" data-screen="images" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Images — loading (tile skeletons above the existing table skeleton)</figcaption>
+  <div class="frame frame-desktop" data-component="ImagesPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div>
+<div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div>
+<div class="content">
+  <div class="row sp"><h3>Images</h3><div class="row"><span class="btn pri off">Scan selected (0)</span><span class="btn off">Scan all</span><span class="btn off">Refresh</span></div></div>
+  <p class="muted">Images on this host. Each tag is its own row.</p>
+  <section class="tiles" aria-busy="true" data-component="new:HostTotals">
+    <div class="tile"><span class="lbl">Images scanned</span><span class="skel big"></span><span class="skel" style="width:100%;height:8px"></span></div>
+    <div class="tile"><span class="sev critical">CRITICAL</span><span class="skel big" style="width:40px"></span><span class="muted small">across latest scans</span></div>
+    <div class="tile"><span class="sev high">HIGH</span><span class="skel big" style="width:40px"></span><span class="muted small">across latest scans</span></div>
+  </section>
+  <div class="toolbar"><div class="search" style="opacity:.6">Search repository or tag</div><span class="muted small"><span class="tog"></span>Show untagged</span></div>
+  <div class="card"><table>
+    <thead><tr><th></th><th>Repository</th><th>Tag</th><th>Image ID</th><th class="num">Size</th><th>Created</th><th class="num">Containers</th><th>Latest scan</th><th></th></tr></thead>
+    <tbody>
+      <tr><td><span class="skel" style="width:14px"></span></td><td><span class="skel" style="width:220px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:96px"></span></td><td class="num"><span class="skel" style="width:52px"></span></td><td><span class="skel" style="width:80px"></span></td><td class="num"><span class="skel" style="width:18px"></span></td><td><span class="skel" style="width:240px"></span></td><td><span class="skel" style="width:52px"></span></td></tr>
+      <tr><td><span class="skel" style="width:14px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:96px"></span></td><td class="num"><span class="skel" style="width:52px"></span></td><td><span class="skel" style="width:80px"></span></td><td class="num"><span class="skel" style="width:18px"></span></td><td><span class="skel" style="width:240px"></span></td><td><span class="skel" style="width:52px"></span></td></tr>
+      <tr><td><span class="skel" style="width:14px"></span></td><td><span class="skel" style="width:140px"></span></td><td><span class="skel" style="width:50px"></span></td><td><span class="skel" style="width:96px"></span></td><td class="num"><span class="skel" style="width:52px"></span></td><td><span class="skel" style="width:80px"></span></td><td class="num"><span class="skel" style="width:18px"></span></td><td><span class="skel" style="width:240px"></span></td><td><span class="skel" style="width:52px"></span></td></tr>
+    </tbody>
+  </table></div>
+</div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

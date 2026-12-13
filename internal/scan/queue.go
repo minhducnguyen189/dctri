@@ -76,3 +76,8 @@ func (q *Queue) Recent(ctx context.Context, limit int) ([]JobView, error) {
 
 // Latest returns each image's newest job.
 func (q *Queue) Latest(ctx context.Context) ([]JobView, error) { return q.store.LatestPerImage(ctx) }
+
+// LatestSucceeded returns each image's newest succeeded job.
+func (q *Queue) LatestSucceeded(ctx context.Context) ([]JobView, error) {
+	return q.store.LatestSucceededPerImage(ctx)
+}

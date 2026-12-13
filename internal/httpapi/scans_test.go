@@ -288,6 +288,51 @@ func TestScansLatest(t *testing.T) {
 	}
 }
 
+func TestScansLatest_IncludesSucceeded(t *testing.T) {
+	e := newScanServer(t)
+	admin := e.adminToken(t)
+	type body struct {
+		Scans     []scanJobOut  `json:"scans"`
+		Succeeded *[]scanJobOut `json:"succeeded"`
+	}
+	get := func() body {
+		t.Helper()
+		rec := e.do(http.MethodGet, "/api/scans/latest", "", withCookie(admin))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code = %d %s", rec.Code, rec.Body)
+		}
+		return decodeInto[body](t, rec.Body.Bytes())
+	}
+	if b := get(); b.Succeeded == nil || len(*b.Succeeded) != 0 {
+		t.Fatalf("succeeded = %v, want []", b.Succeeded)
+	}
+
+	ok := e.postScans(t, admin, hexID("a")).Jobs[0].ID
+	e.finish(t, ok, "succeeded", "2026-12-12T10:00:00.000Z")
+	rescan := e.postScans(t, admin, hexID("a")).Jobs[0].ID
+	b := get()
+	if len(b.Scans) != 1 || b.Scans[0].ID != rescan || b.Scans[0].Status != "queued" {
+		t.Fatalf("scans = %+v", b.Scans)
+	}
+	s := *b.Succeeded
+	if len(s) != 1 || s[0].ID != ok || s[0].Status != "succeeded" || s[0].Counts == nil {
+		t.Fatalf("succeeded = %+v", s)
+	}
+}
+
+func TestScansLatest_Internal500(t *testing.T) {
+	e := newScanServer(t)
+	admin := e.adminToken(t)
+	id := e.postScans(t, admin, hexID("a")).Jobs[0].ID
+	e.finish(t, id, "succeeded", "2026-12-12T10:00:00.000Z")
+	if _, err := e.conn.Exec(`DROP TABLE scan_vulnerabilities`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.do(http.MethodGet, "/api/scans/latest", "", withCookie(admin)); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("code = %d, want 500", rec.Code)
+	}
+}
+
 func TestScans_RequireSession(t *testing.T) {
 	e := newScanServer(t)
 	for _, c := range []struct{ method, path, body string }{

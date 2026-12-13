@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 
 import { ImageSummary, ListImagesResult } from '../core/images/images.model';
@@ -11,7 +11,7 @@ import { RuntimeState } from '../core/runtime/runtime.model';
 import { ScanStatusService } from '../core/scans/scan-status.service';
 import { EnqueueResult, ScanJob } from '../core/scans/scans.model';
 import { job } from '../core/scans/scans.fixtures';
-import { FEEDBACK_MS, ImagesPage, feedbackFor } from './images-page';
+import { FEEDBACK_MS, ImagesPage, NOW_TICK_MS, feedbackFor } from './images-page';
 import { ScanAllDialog, ScanAllDialogResult } from './scan-all-dialog';
 
 const NGINX_ID = 'sha256:a8758716bb6aa4d90071160d27028fe4eaee7ce8166221a97d30440c8eac2be6';
@@ -55,6 +55,8 @@ describe('ImagesPage', () => {
   let list: ReturnType<typeof vi.fn>;
   let runtime: ReturnType<typeof signal<RuntimeState>>;
   let latest: ReturnType<typeof signal<ReadonlyMap<string, ScanJob>>>;
+  let succeeded: ReturnType<typeof signal<ReadonlyMap<string, ScanJob>>>;
+  let route: { snapshot: { queryParamMap: ReturnType<typeof convertToParamMap> } };
   let scanCalls: Subject<EnqueueResult>[];
   let scan: ReturnType<typeof vi.fn>;
   let loadScans: ReturnType<typeof vi.fn>;
@@ -70,6 +72,8 @@ describe('ImagesPage', () => {
     });
     runtime = signal<RuntimeState>({ kind: 'up', info: { runtime: 'docker', version: '27.3.1' } });
     latest = signal<ReadonlyMap<string, ScanJob>>(new Map());
+    succeeded = signal<ReadonlyMap<string, ScanJob>>(new Map());
+    route = { snapshot: { queryParamMap: convertToParamMap({}) } };
     scanCalls = [];
     scan = vi.fn(() => {
       const s = new Subject<EnqueueResult>();
@@ -83,11 +87,17 @@ describe('ImagesPage', () => {
       imports: [ImagesPage],
       providers: [
         provideRouter([]),
+        { provide: ActivatedRoute, useValue: route },
         { provide: ImagesService, useValue: { list } },
         { provide: RuntimeStatusService, useValue: { state: runtime.asReadonly() } },
         {
           provide: ScanStatusService,
-          useValue: { latest: latest.asReadonly(), scan, load: loadScans },
+          useValue: {
+            latest: latest.asReadonly(),
+            succeeded: succeeded.asReadonly(),
+            scan,
+            load: loadScans,
+          },
         },
         { provide: MatDialog, useValue: { open: openDialog } },
       ],
@@ -564,6 +574,166 @@ describe('ImagesPage', () => {
       expect(text('.scan-status .sr-only')).toBe(
         'postgres:16.1 scan finished: 0 critical, 2 high, 0 medium, 0 low, 0 unknown',
       );
+    });
+  });
+
+  describe('severity summary (story 013)', () => {
+    const counts = (critical: number, high: number, medium = 0, low = 0) => ({
+      critical,
+      high,
+      medium,
+      low,
+      unknown: 0,
+    });
+    const ok1 = (imageId: string, c: ReturnType<typeof counts>, id = `ok-${imageId.slice(7, 9)}`) =>
+      job({
+        id,
+        imageId,
+        status: 'succeeded',
+        finishedAt: new Date(Date.now() - 2.5 * 3_600_000).toISOString(),
+        counts: c,
+      });
+    async function setSucceeded(...jobs: ScanJob[]) {
+      succeeded.set(new Map(jobs.map((j) => [j.imageId, j])));
+      await fixture.whenStable();
+    }
+    const repos = () => rows().map((r) => `${r[0]}:${r[1]}`);
+    const sortButton = () => el.querySelector<HTMLButtonElement>('th button.sort')!;
+    const button = (cls: string) => el.querySelector<HTMLButtonElement>(`button.${cls}`)!;
+    const tiles = () =>
+      Array.from(el.querySelectorAll('app-host-totals dl')).map((d) =>
+        d.querySelector('dd b')?.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+
+    it('keeps the last succeeded counts while a rescan runs (AC 1)', async () => {
+      await ok(postgres);
+      await setSucceeded(ok1(postgres.id, counts(1, 9)));
+      latest.set(
+        new Map([[postgres.id, job({ id: 'n', imageId: postgres.id, status: 'running' })]]),
+      );
+      await fixture.whenStable();
+      const cell = el.querySelector('td.scan')!;
+      expect(cell.querySelector('.sev.critical')?.textContent?.trim()).toBe('C 1');
+      expect(cell.querySelector('time.when')?.textContent?.trim()).toBe('scanned 2 h ago');
+      expect(cell.querySelector('app-status-chip')?.textContent?.trim()).toBe('Scanning…');
+    });
+
+    it('opens the error row for a failed rescan, keeping the counts', async () => {
+      await ok(postgres);
+      await setSucceeded(ok1(postgres.id, counts(0, 2)));
+      latest.set(
+        new Map([
+          [postgres.id, job({ id: 'n', imageId: postgres.id, status: 'failed', error: 'boom' })],
+        ]),
+      );
+      await fixture.whenStable();
+      el.querySelector<HTMLButtonElement>('td.scan button.failed')!.click();
+      await fixture.whenStable();
+      expect(el.querySelector('tr.errrow')?.textContent).toContain('boom');
+      expect(el.querySelector('td.scan .sev.high')?.textContent?.trim()).toBe('H 2');
+    });
+
+    it('sorts by severity from the Latest scan header and keeps it in the URL (AC 3)', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await ok(postgres, nginx, homeAssistant);
+      await setSucceeded(ok1(postgres.id, counts(1, 9)), ok1(NGINX_ID, counts(3, 18)));
+      expect(repos()).toEqual([
+        'ghcr.io/home-assistant/home-assistant:2024.1',
+        'nginx:1.25.3',
+        'nginx:latest',
+        'postgres:16.1',
+      ]);
+      const th = sortButton().closest('th')!;
+      expect(th.getAttribute('aria-sort')).toBeNull();
+      expect(sortButton().getAttribute('aria-label')).toBe('Latest scan, sort by severity');
+
+      sortButton().click();
+      await fixture.whenStable();
+      expect(repos()).toEqual([
+        'nginx:1.25.3',
+        'nginx:latest',
+        'postgres:16.1',
+        'ghcr.io/home-assistant/home-assistant:2024.1',
+      ]);
+      expect(th.getAttribute('aria-sort')).toBe('descending');
+      expect(sortButton().classList).toContain('on');
+      expect(navigate).toHaveBeenLastCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { sort: 'severity' },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        }),
+      );
+
+      sortButton().click();
+      await fixture.whenStable();
+      expect(repos()[0]).toBe('ghcr.io/home-assistant/home-assistant:2024.1');
+      expect(navigate).toHaveBeenLastCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { sort: null },
+        }),
+      );
+    });
+
+    it('starts in severity order from a ?sort=severity link', async () => {
+      route.snapshot.queryParamMap = convertToParamMap({ sort: 'severity' });
+      const f2 = TestBed.createComponent(ImagesPage);
+      await f2.whenStable();
+      responses.at(-1)!.next({ kind: 'ok', images: [postgres, nginx] });
+      responses.at(-1)!.complete();
+      succeeded.set(new Map([[postgres.id, ok1(postgres.id, counts(1, 0))]]));
+      await f2.whenStable();
+      const el2 = f2.nativeElement as HTMLElement;
+      expect(el2.querySelector('td.repo')?.textContent?.trim()).toBe('postgres');
+      expect(el2.querySelector('th[aria-sort=descending]')).not.toBeNull();
+    });
+
+    it('shows host totals over every image, whatever the filter (AC 4)', async () => {
+      expect(el.querySelector('app-host-totals')?.getAttribute('aria-busy')).toBe('true');
+      await ok(postgres, nginx, homeAssistant, dangling);
+      await setSucceeded(
+        ok1(postgres.id, counts(1, 9)),
+        ok1(NGINX_ID, counts(3, 18)),
+        ok1(dangling.id, counts(0, 1)),
+      );
+      expect(tiles()).toEqual(['3 / 4 of 4 images', '4', '28']);
+      await type('zzz');
+      expect(el.querySelector('app-host-totals')).not.toBeNull(); // no-match keeps the totals
+      expect(tiles()[0]).toBe('3 / 4 of 4 images');
+    });
+
+    it('hides the totals on an empty host, runtime down and error', async () => {
+      await ok();
+      expect(el.querySelector('app-host-totals')).toBeNull();
+      button('refresh').click();
+      await answer({ kind: 'failed', reason: 'server' });
+      expect(el.querySelector('app-host-totals')).toBeNull();
+      button('refresh').click();
+      await answer({ kind: 'runtime-down' });
+      expect(el.querySelector('app-host-totals')).toBeNull();
+    });
+
+    it('refreshes "scanned … ago" every minute', async () => {
+      vi.useFakeTimers();
+      try {
+        const f2 = TestBed.createComponent(ImagesPage);
+        responses.at(-1)!.next({ kind: 'ok', images: [postgres] });
+        responses.at(-1)!.complete();
+        succeeded.set(new Map([[postgres.id, ok1(postgres.id, counts(0, 0))]]));
+        f2.detectChanges();
+        const when = () =>
+          (f2.nativeElement as HTMLElement).querySelector('time.when')?.textContent?.trim();
+        expect(when()).toBe('scanned 2 h ago');
+        vi.setSystemTime(Date.now() + 3_600_000);
+        vi.advanceTimersByTime(NOW_TICK_MS);
+        f2.detectChanges();
+        expect(when()).toBe('scanned 3 h ago');
+        f2.destroy();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

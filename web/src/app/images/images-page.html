@@ -79,8 +79,9 @@
 }
 
 @let s = state();
-<!-- One toolbar for every state, so the search box keeps focus while the results change. -->
+<!-- Host totals, then one toolbar for every state, so the search box keeps focus while the results change. -->
 @if (s.kind === 'loading' || (s.kind === 'ok' && view() !== 'empty')) {
+  <app-host-totals [totals]="totals()" />
   <div class="toolbar">
     <div class="search">
       <svg
@@ -247,7 +248,46 @@
                 <th scope="col" class="num">Size</th>
                 <th scope="col">Created</th>
                 <th scope="col" class="num">Containers</th>
-                <th scope="col">Latest scan</th>
+                <th scope="col" [attr.aria-sort]="sort() === 'severity' ? 'descending' : null">
+                  <button
+                    type="button"
+                    class="sort"
+                    [class.on]="sort() === 'severity'"
+                    [attr.aria-label]="
+                      sort() === 'severity'
+                        ? 'Latest scan, sorted by severity. Sort by name'
+                        : 'Latest scan, sort by severity'
+                    "
+                    (click)="toggleSort()"
+                  >
+                    Latest scan
+                    @if (sort() === 'severity') {
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 5v14M6 13l6 6 6-6" />
+                      </svg>
+                    } @else {
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        aria-hidden="true"
+                      >
+                        <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />
+                      </svg>
+                    }
+                  </button>
+                </th>
                 <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -303,6 +343,8 @@
                   <td class="scan">
                     <app-scan-cell
                       [job]="job"
+                      [summary]="summary(r)"
+                      [now]="now()"
                       [expanded]="open"
                       [errorId]="'scan-error-' + $index"
                       (toggleError)="toggleError(r)"
