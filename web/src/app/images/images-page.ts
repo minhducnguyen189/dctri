@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DOCUMENT, DatePipe } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -14,7 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { imageRouteId } from '../core/images/images.model';
@@ -25,7 +25,17 @@ import { EnqueueResult, ScanJob, isActive } from '../core/scans/scans.model';
 import { Banner, BannerTone } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
 import { countsText } from '../shared/severity-counts/severity-counts';
-import { ImageRow, filterRows, formatSize, toRows } from './image-rows';
+import { HostTotals } from './host-totals';
+import {
+  ImageRow,
+  SortKey,
+  filterRows,
+  formatSize,
+  hostTotals,
+  parseSort,
+  sortRows,
+  toRows,
+} from './image-rows';
 import {
   Selection,
   headerState,
@@ -51,6 +61,9 @@ export type ScanFeedback =
 /** ok and info feedback clears itself after this long. */
 export const FEEDBACK_MS = 6_000;
 
+/** "scanned 2 h ago" refreshes this often while the tab is visible (story 013). */
+export const NOW_TICK_MS = 60_000;
+
 /** What the content area shows once the list has loaded. */
 export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
 
@@ -62,11 +75,15 @@ export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
  * Story 011 adds scanning: row checkboxes (selection is per image id), a Scan
  * button per row, Scan selected, Scan all, and the Latest scan column, kept
  * current by ScanStatusService.
+ *
+ * Story 013 keeps each image's last succeeded counts in that column with
+ * "scanned 2 h ago", sorts by severity from its header (?sort=severity), and
+ * shows host totals above the toolbar.
  */
 @Component({
   selector: 'app-images-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, Banner, ScanCell, ScanError],
+  imports: [DatePipe, MatButton, RouterLink, Banner, HostTotals, ScanCell, ScanError],
   templateUrl: './images-page.html',
   styleUrl: './images-page.scss',
 })
@@ -75,6 +92,8 @@ export class ImagesPage implements AfterViewInit {
   private readonly runtime = inject(RuntimeStatusService);
   private readonly scanStatus = inject(ScanStatusService);
   private readonly injector = inject(Injector);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
   private request?: Subscription;
@@ -90,7 +109,23 @@ export class ImagesPage implements AfterViewInit {
     const s = this.state();
     return s.kind === 'ok' ? s.rows : [];
   });
-  readonly visibleRows = computed(() => filterRows(this.rows(), this.query(), this.showUntagged()));
+  /** Name order (default) or severity order, from ?sort=severity. */
+  readonly sort = signal<SortKey>(parseSort(this.route.snapshot.queryParamMap.get('sort')));
+  /** Each image's newest succeeded job: the counts the row and the totals use. */
+  readonly succeeded = this.scanStatus.succeeded;
+  readonly visibleRows = computed(() =>
+    sortRows(
+      filterRows(this.rows(), this.query(), this.showUntagged()),
+      this.succeeded(),
+      this.sort(),
+    ),
+  );
+  /** Host totals over every image, whatever the filter hides; null while loading. */
+  readonly totals = computed(() =>
+    this.state().kind === 'ok' ? hostTotals(this.rows(), this.succeeded()) : null,
+  );
+  /** The clock for "scanned 2 h ago". */
+  readonly now = signal(new Date());
   readonly untaggedCount = computed(() => this.rows().filter((r) => r.untagged).length);
   readonly taggedCount = computed(() => this.rows().length - this.untaggedCount());
   readonly searching = computed(() => this.query().trim() !== '');
@@ -141,9 +176,11 @@ export class ImagesPage implements AfterViewInit {
     });
     this.scanStatus.load();
     this.announceTransitions();
+    const stopClock = this.startClock();
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
       clearTimeout(this.feedbackTimer);
+      stopClock();
     });
   }
 
@@ -180,6 +217,22 @@ export class ImagesPage implements AfterViewInit {
 
   scanJob(row: ImageRow): ScanJob | undefined {
     return this.scans().get(row.id);
+  }
+
+  summary(row: ImageRow): ScanJob | undefined {
+    return this.succeeded().get(row.id);
+  }
+
+  /** The Latest scan header: name order ⇄ severity order, kept in the URL without new history. */
+  toggleSort(): void {
+    const next: SortKey = this.sort() === 'severity' ? 'name' : 'severity';
+    this.sort.set(next);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { sort: next === 'severity' ? 'severity' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   toggleRow(row: ImageRow): void {
@@ -296,6 +349,21 @@ export class ImagesPage implements AfterViewInit {
       }
       prev = next;
     });
+  }
+
+  /** Tick now every NOW_TICK_MS while the tab is visible, and at once when it is shown again. */
+  private startClock(): () => void {
+    const doc = inject(DOCUMENT);
+    const visible = () => doc.visibilityState !== 'hidden';
+    const tick = () => {
+      if (visible()) this.now.set(new Date());
+    };
+    const timer = setInterval(tick, NOW_TICK_MS);
+    doc.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      doc.removeEventListener('visibilitychange', tick);
+    };
   }
 
   onSearch(value: string): void {

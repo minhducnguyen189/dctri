@@ -291,6 +291,17 @@ func (s *Store) LatestPerImage(ctx context.Context) ([]JobView, error) {
 		ORDER BY id`)
 }
 
+// LatestSucceededPerImage returns each image's newest succeeded job, with its
+// counts (story 013): the summary the Images page keeps showing while a newer
+// job is queued, running or failed. The worker runs one job at a time in id
+// order, so the max succeeded id is also the most recently finished success.
+func (s *Store) LatestSucceededPerImage(ctx context.Context) ([]JobView, error) {
+	return s.listViews(ctx, "list latest succeeded scans", `
+		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		WHERE id IN (SELECT max(id) FROM scan_jobs WHERE status = 'succeeded' GROUP BY image_id)
+		ORDER BY id`)
+}
+
 // GetView returns one job as the UI shows it (with username and counts), or
 // ErrNotFound.
 func (s *Store) GetView(ctx context.Context, id string) (JobView, error) {

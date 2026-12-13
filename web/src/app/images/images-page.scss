@@ -413,3 +413,39 @@ tr.errrow td {
   padding: 0 8px 10px;
   white-space: normal;
 }
+
+// Story 013: the Latest scan header sorts by severity.
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &.on {
+    color: var(--ink);
+    background: var(--code);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  svg {
+    flex: none;
+  }
+}

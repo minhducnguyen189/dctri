@@ -7,17 +7,22 @@ import { ScansService } from './scans.service';
 
 /**
  * Each image's newest scan job, kept current while any job is queued or
- * running (story 011). The Images page reads latest(); scan() queues jobs
- * and shows them at once, before the next poll.
+ * running (story 011), and each image's newest succeeded job, whose counts
+ * the Images page summarises (story 013). scan() queues jobs and shows them
+ * at once, before the next poll; it leaves succeeded() alone, since a new
+ * queued job doesn't change the last success.
  */
 @Injectable({ providedIn: 'root' })
 export class ScanStatusService {
   private readonly scans = inject(ScansService);
   private readonly _latest = signal<ReadonlyMap<string, ScanJob>>(new Map());
+  private readonly _succeeded = signal<ReadonlyMap<string, ScanJob>>(new Map());
   private loading = false;
 
   /** Newest job per image id. */
   readonly latest = this._latest.asReadonly();
+  /** Newest succeeded job per image id. */
+  readonly succeeded = this._succeeded.asReadonly();
   readonly anyActive = computed(() => [...this._latest().values()].some((j) => isActive(j)));
 
   constructor() {
@@ -35,7 +40,9 @@ export class ScanStatusService {
       .latest()
       .pipe(finalize(() => (this.loading = false)))
       .subscribe((r) => {
-        if (r.kind === 'ok') this._latest.set(new Map(r.scans.map((j) => [j.imageId, j])));
+        if (r.kind !== 'ok') return;
+        this._latest.set(byImage(r.scans));
+        this._succeeded.set(byImage(r.succeeded));
       });
   }
 
@@ -50,4 +57,8 @@ export class ScanStatusService {
       }),
     );
   }
+}
+
+function byImage(jobs: ScanJob[]): ReadonlyMap<string, ScanJob> {
+  return new Map(jobs.map((j) => [j.imageId, j]));
 }

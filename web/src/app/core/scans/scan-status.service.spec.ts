@@ -35,7 +35,7 @@ describe('ScanStatusService', () => {
 
   function loadWith(...scans: ReturnType<typeof job>[]) {
     svc.load();
-    http.expectOne(SCANS_LATEST_URL).flush({ scans });
+    http.expectOne(SCANS_LATEST_URL).flush({ scans, succeeded: [] });
     TestBed.tick();
   }
 
@@ -64,10 +64,12 @@ describe('ScanStatusService', () => {
     vi.advanceTimersByTime(SCAN_POLL_MS - 1);
     http.expectNone(SCANS_LATEST_URL);
     vi.advanceTimersByTime(1);
-    http.expectOne(SCANS_LATEST_URL).flush({ scans: [job({ status: 'running' })] });
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [job({ status: 'running' })], succeeded: [] });
     TestBed.tick();
     tick();
-    http.expectOne(SCANS_LATEST_URL).flush({ scans: [job({ status: 'succeeded' })] });
+    http
+      .expectOne(SCANS_LATEST_URL)
+      .flush({ scans: [job({ status: 'succeeded' })], succeeded: [] });
     TestBed.tick();
     tick();
     http.expectNone(SCANS_LATEST_URL);
@@ -83,10 +85,10 @@ describe('ScanStatusService', () => {
     http.expectNone(SCANS_LATEST_URL);
     hidden = false;
     doc.dispatchEvent(new Event('visibilitychange'));
-    http.expectOne(SCANS_LATEST_URL).flush({ scans: [job({ status: 'running' })] });
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [job({ status: 'running' })], succeeded: [] });
     TestBed.tick();
     tick();
-    http.expectOne(SCANS_LATEST_URL).flush({ scans: [] });
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [], succeeded: [] });
   });
 
   it('scan() merges the returned jobs at once and starts polling', () => {
@@ -100,7 +102,27 @@ describe('ScanStatusService', () => {
     expect(svc.latest().get(hexId('a'))).toEqual(queued);
     expect(svc.anyActive()).toBe(true);
     tick();
-    http.expectOne(SCANS_LATEST_URL).flush({ scans: [] });
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [], succeeded: [] });
+  });
+
+  it('keys the newest succeeded jobs by image id, and scan() leaves them alone', () => {
+    const ok = job({
+      status: 'succeeded',
+      counts: { critical: 1, high: 0, medium: 0, low: 0, unknown: 0 },
+    });
+    const rescan = job({ id: 'new', status: 'queued' });
+    svc.load();
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [rescan], succeeded: [ok] });
+    TestBed.tick();
+    expect(svc.latest().get(hexId('a'))).toEqual(rescan);
+    expect(svc.succeeded().get(hexId('a'))).toEqual(ok);
+    svc.scan([hexId('b')]).subscribe();
+    const queuedB = job({ id: 'b1', imageId: hexId('b'), status: 'queued' });
+    http.expectOne(SCANS_URL).flush({ jobs: [{ ...queuedB, created: true }], missing: [] });
+    expect(svc.succeeded().get(hexId('a'))).toEqual(ok);
+    expect(svc.succeeded().has(hexId('b'))).toBe(false);
+    tick();
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [], succeeded: [] });
   });
 
   it('a failed poll keeps the last map', () => {
@@ -109,12 +131,12 @@ describe('ScanStatusService', () => {
     http.expectOne(SCANS_LATEST_URL).flush({ error: 'internal' }, { status: 500, statusText: 'x' });
     expect(svc.latest().get(hexId('a'))?.status).toBe('running');
     tick();
-    http.expectOne(SCANS_LATEST_URL).flush({ scans: [] });
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [], succeeded: [] });
   });
 
   it('skips a load while one is in flight', () => {
     svc.load();
     svc.load();
-    http.expectOne(SCANS_LATEST_URL).flush({ scans: [] });
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [], succeeded: [] });
   });
 });

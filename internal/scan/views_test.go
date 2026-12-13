@@ -147,6 +147,53 @@ func TestLatestPerImage_CountsOnlyForSucceeded(t *testing.T) {
 	}
 }
 
+func TestLatestSucceededPerImage_SkipsNewerFailedAndActive(t *testing.T) {
+	q, c, _ := newTestQueue(t)
+	crit := []Vulnerability{{Target: "os", VulnerabilityID: "CVE-1", PkgName: "openssl", InstalledVersion: "1", Severity: SeverityCritical}}
+	mustEnqueue(t, q, scheduleReq(imageID("a")))
+	okA := runToEnd(t, q, c, true, crit)
+	mustEnqueue(t, q, scheduleReq(imageID("b")))
+	okB := runToEnd(t, q, c, true, nil)
+	mustEnqueue(t, q, scheduleReq(imageID("a")))
+	runToEnd(t, q, c, false, nil)                // a: newer failed
+	mustEnqueue(t, q, scheduleReq(imageID("b"))) // b: newer queued
+	got, err := q.LatestSucceeded(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	eqIDs(t, got, okA.ID, okB.ID)
+	if got[0].Status != StatusSucceeded || got[0].Counts == nil || got[0].Counts.Critical != 1 {
+		t.Fatalf("a = %+v counts %+v", got[0].Job, got[0].Counts)
+	}
+}
+
+func TestLatestSucceededPerImage_OmitsNeverSucceeded(t *testing.T) {
+	q, c, _ := newTestQueue(t)
+	mustEnqueue(t, q, scheduleReq(imageID("a")))
+	runToEnd(t, q, c, false, nil)
+	mustEnqueue(t, q, scheduleReq(imageID("b")))
+	got, err := q.LatestSucceeded(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || len(got) != 0 {
+		t.Fatalf("latest succeeded = %+v, want empty non-nil", got)
+	}
+}
+
+func TestLatestSucceededPerImage_NewestOfSeveral(t *testing.T) {
+	q, c, _ := newTestQueue(t)
+	mustEnqueue(t, q, scheduleReq(imageID("a")))
+	runToEnd(t, q, c, true, nil)
+	mustEnqueue(t, q, scheduleReq(imageID("a")))
+	second := runToEnd(t, q, c, true, nil)
+	got, err := q.LatestSucceeded(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	eqIDs(t, got, second.ID)
+}
+
 func TestList_DeletedUser_UsernameNull(t *testing.T) {
 	q, c, conn := newTestQueue(t)
 	ctx := context.Background()

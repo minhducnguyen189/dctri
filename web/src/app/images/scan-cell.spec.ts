@@ -8,9 +8,13 @@ import { ScanCell } from './scan-cell';
 describe('ScanCell', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
 
-  function render(j: ScanJob | undefined, expanded = false) {
+  const NOW = new Date('2026-12-13T12:00:00.000Z');
+
+  function render(j: ScanJob | undefined, expanded = false, summary?: ScanJob) {
     const fixture = TestBed.createComponent(ScanCell);
     fixture.componentRef.setInput('job', j);
+    fixture.componentRef.setInput('summary', summary);
+    fixture.componentRef.setInput('now', NOW);
     fixture.componentRef.setInput('expanded', expanded);
     fixture.componentRef.setInput('errorId', 'err-1');
     fixture.detectChanges();
@@ -76,5 +80,59 @@ describe('ScanCell', () => {
         .el.querySelector('button')
         ?.getAttribute('aria-expanded'),
     ).toBe('true');
+  });
+
+  describe('with a succeeded summary (story 013)', () => {
+    const ok = job({
+      id: 'ok-1',
+      status: 'succeeded',
+      finishedAt: '2026-12-13T10:00:00.000Z',
+      counts: { critical: 3, high: 18, medium: 41, low: 77, unknown: 2 },
+    });
+
+    it('shows the counts and "scanned 2 h ago" (AC 1)', () => {
+      const { el } = render(ok, false, ok);
+      expect(el.querySelector('a.counts-link')?.getAttribute('href')).toBe('/scans/ok-1');
+      const when = el.querySelector('time.when')!;
+      expect(when.textContent?.trim()).toBe('scanned 2 h ago');
+      expect(when.getAttribute('datetime')).toBe(ok.finishedAt);
+      expect(el.querySelector('app-status-chip, button')).toBeNull();
+    });
+
+    it('keeps the counts while a rescan is queued or running', () => {
+      const queued = render(job({ id: 'n', status: 'queued' }), false, ok).el;
+      expect(queued.querySelector('a.counts-link')?.getAttribute('href')).toBe('/scans/ok-1');
+      expect(queued.querySelector('.meta time.when')?.textContent?.trim()).toBe('scanned 2 h ago');
+      expect(queued.querySelector('.meta app-status-chip')?.textContent?.trim()).toBe('Queued');
+      const running = render(job({ id: 'n', status: 'running' }), false, ok).el;
+      expect(running.querySelector('.meta app-status-chip.run')?.textContent?.trim()).toBe(
+        'Scanning…',
+      );
+    });
+
+    it('keeps the counts and shows a Rescan failed toggle when the rescan failed', () => {
+      const { fixture, el } = render(job({ id: 'n', status: 'failed', error: 'boom' }), true, ok);
+      expect(el.querySelector('a.counts-link')).not.toBeNull();
+      const btn = el.querySelector('button.failed.sm') as HTMLButtonElement;
+      expect(btn.textContent?.trim()).toBe('Rescan failed');
+      expect(btn.title).toBe('boom');
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
+      expect(btn.getAttribute('aria-controls')).toBe('err-1');
+      let toggled = 0;
+      fixture.componentInstance.toggleError.subscribe(() => toggled++);
+      btn.click();
+      expect(toggled).toBe(1);
+    });
+
+    it('updates the time when now moves on', () => {
+      const { fixture, el } = render(ok, false, ok);
+      fixture.componentRef.setInput('now', new Date('2026-12-16T12:00:00.000Z'));
+      fixture.detectChanges();
+      expect(el.querySelector('time.when')?.textContent?.trim()).toBe('scanned 3 d ago');
+    });
+
+    it('falls back to the newest job when it succeeded and no summary was given', () => {
+      expect(render(ok).el.querySelector('time.when')?.textContent?.trim()).toBe('scanned 2 h ago');
+    });
   });
 });

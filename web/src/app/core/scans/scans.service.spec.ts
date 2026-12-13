@@ -105,10 +105,18 @@ describe('ScansService', () => {
   });
 
   describe('latest', () => {
-    it('returns the scans', async () => {
+    it('returns the scans and the succeeded scans', async () => {
       const p = firstValueFrom(service.latest());
-      http.expectOne(SCANS_LATEST_URL).flush({ scans: [succeeded] });
-      expect(await p).toEqual({ kind: 'ok', scans: [succeeded] });
+      http.expectOne(SCANS_LATEST_URL).flush({ scans: [succeeded], succeeded: [succeeded] });
+      expect(await p).toEqual({ kind: 'ok', scans: [succeeded], succeeded: [succeeded] });
+    });
+
+    it('treats a body without a valid succeeded list as unreachable', async () => {
+      for (const body of [{ scans: [succeeded] }, { scans: [], succeeded: [{ id: 1 }] }]) {
+        const p = firstValueFrom(service.latest());
+        http.expectOne(SCANS_LATEST_URL).flush(body);
+        expect(await p).toEqual({ kind: 'failed', reason: 'unreachable' });
+      }
     });
 
     it('maps failures', async () => {

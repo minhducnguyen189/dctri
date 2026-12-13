@@ -51,8 +51,10 @@ export type ListScansResult =
   | { kind: 'ok'; active: ScanJob[]; recent: ScanJob[] }
   | { kind: 'failed'; reason: 'server' | 'unreachable' };
 
+/** GET /api/scans/latest: each image's newest job, and its newest succeeded job (story 013). */
 export type LatestScansResult =
-  { kind: 'ok'; scans: ScanJob[] } | { kind: 'failed'; reason: 'server' | 'unreachable' };
+  | { kind: 'ok'; scans: ScanJob[]; succeeded: ScanJob[] }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
 
 /** A vulnerability severity as Trivy reports it. */
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
