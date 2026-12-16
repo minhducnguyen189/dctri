@@ -86,3 +86,34 @@ func (q *Queue) LatestSucceeded(ctx context.Context) ([]JobView, error) {
 func (q *Queue) History(ctx context.Context, repo string) ([]JobView, error) {
 	return q.store.ListByRepository(ctx, repo)
 }
+
+// Compare loads two succeeded scans, orders them by FinishedAt (then id, which
+// is UUIDv7) and diffs their findings (story 015). It returns ErrNotFound if
+// either scan is missing, and ErrNotSucceeded if either hasn't succeeded.
+func (q *Queue) Compare(ctx context.Context, a, b string) (older, newer JobView, c Comparison, err error) {
+	views := [2]JobView{}
+	for i, id := range [2]string{a, b} {
+		v, err := q.store.GetView(ctx, id)
+		if err != nil {
+			return JobView{}, JobView{}, Comparison{}, err
+		}
+		if v.Status != StatusSucceeded || v.FinishedAt == nil {
+			return JobView{}, JobView{}, Comparison{}, ErrNotSucceeded
+		}
+		views[i] = v
+	}
+	older, newer = views[0], views[1]
+	if newer.FinishedAt.Before(*older.FinishedAt) ||
+		(newer.FinishedAt.Equal(*older.FinishedAt) && newer.ID < older.ID) {
+		older, newer = newer, older
+	}
+	of, err := q.store.Findings(ctx, older.ID)
+	if err != nil {
+		return JobView{}, JobView{}, Comparison{}, err
+	}
+	nf, err := q.store.Findings(ctx, newer.ID)
+	if err != nil {
+		return JobView{}, JobView{}, Comparison{}, err
+	}
+	return older, newer, Diff(of, nf), nil
+}

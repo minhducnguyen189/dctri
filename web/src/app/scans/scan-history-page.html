@@ -32,16 +32,27 @@
   @if (s.kind === 'ok' && s.scans.length > 0) {
     <div class="compare">
       <span class="hint" id="compare-hint">{{ compareHint() }}</span>
-      <button
-        matButton="filled"
-        type="button"
-        class="compare-btn"
-        aria-disabled="true"
-        aria-describedby="compare-hint"
-        [title]="compareHint()"
-      >
-        Compare
-      </button>
+      @if (compareQuery(); as q) {
+        <a
+          matButton="filled"
+          class="compare-btn"
+          routerLink="/scans/compare"
+          [queryParams]="q"
+          aria-describedby="compare-hint"
+          >Compare</a
+        >
+      } @else {
+        <button
+          matButton="filled"
+          type="button"
+          class="compare-btn"
+          aria-disabled="true"
+          aria-describedby="compare-hint"
+          [title]="compareHint()"
+        >
+          Compare
+        </button>
+      }
     </div>
   }
 </div>
@@ -121,6 +132,9 @@
           </caption>
           <thead>
             <tr>
+              @if (canSelect()) {
+                <th scope="col"><span class="sr-only">Select</span></th>
+              }
               <th scope="col">Date</th>
               <th scope="col">Tag</th>
               <th scope="col">Image ID</th>
@@ -133,7 +147,26 @@
           <tbody>
             @for (j of s.scans; track j.id) {
               @let at = scanTime(j);
-              <tr class="click" (click)="openRow(j, $event)">
+              <tr class="click" [class.sel]="isSelected(j)" (click)="openRow(j, $event)">
+                @if (canSelect()) {
+                  <td class="pick">
+                    @if (j.status === 'succeeded') {
+                      <label
+                        class="pickhit"
+                        [title]="isPickable(j) ? '' : twoSelectedTitle"
+                        [class.off]="!isPickable(j)"
+                      >
+                        <input
+                          type="checkbox"
+                          [checked]="isSelected(j)"
+                          [disabled]="!isPickable(j)"
+                          [attr.aria-label]="pickLabel(j)"
+                          (change)="toggle(j)"
+                        />
+                      </label>
+                    }
+                  </td>
+                }
                 <td class="date">
                   <a [routerLink]="['/scans', j.id]" [title]="fullDateTime(at)"
                     ><time [attr.datetime]="at">{{ dateTime(at) }}</time></a

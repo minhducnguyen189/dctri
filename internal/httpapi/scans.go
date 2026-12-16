@@ -24,6 +24,7 @@ type ScanQueue interface {
 	History(ctx context.Context, repo string) ([]scan.JobView, error)
 	View(ctx context.Context, id string) (scan.JobView, error)
 	Findings(ctx context.Context, scanID string) ([]scan.Finding, error)
+	Compare(ctx context.Context, a, b string) (older, newer scan.JobView, c scan.Comparison, err error)
 }
 
 // recentScansLimit is how many finished jobs the Scan queue page shows.
@@ -106,6 +107,32 @@ type findingJSON struct {
 type ScanDetailBody struct {
 	Scan     scanDetailJSON `json:"scan"`
 	Findings []findingJSON  `json:"findings"`
+}
+
+type compareRowJSON struct {
+	VulnerabilityID string        `json:"vulnerabilityId"`
+	Severity        scan.Severity `json:"severity"`
+	PkgName         string        `json:"pkgName"`
+	OlderVersions   []string      `json:"olderVersions"` // [] for new rows
+	NewerVersions   []string      `json:"newerVersions"` // [] for fixed rows
+	FixedVersion    string        `json:"fixedVersion"`  // "" = no fix
+	Title           string        `json:"title"`
+	PrimaryURL      string        `json:"primaryUrl"`
+}
+
+type compareGroupJSON struct {
+	Counts countsJSON       `json:"counts"`
+	Rows   []compareRowJSON `json:"rows"`
+}
+
+// ScanCompareBody is the GET /api/scans/compare 200 body (story 015). Older
+// and Newer are ordered by finish time, never by the query order.
+type ScanCompareBody struct {
+	Older scanDetailJSON   `json:"older"`
+	Newer scanDetailJSON   `json:"newer"`
+	Fixed compareGroupJSON `json:"fixed"` // in older only
+	New   compareGroupJSON `json:"new"`   // in newer only
+	Still compareGroupJSON `json:"still"` // in both
 }
 
 type scansHandler struct {
@@ -247,6 +274,32 @@ func (h *scansHandler) history(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ScanHistoryBody{Repository: repo, Scans: toScansJSON(views)})
 }
 
+// compare diffs two succeeded scans (story 015). It reads only the database,
+// so it works while the runtime is down and for images deleted from the host.
+func (h *scansHandler) compare(w http.ResponseWriter, r *http.Request) {
+	a, b := r.URL.Query().Get("a"), r.URL.Query().Get("b")
+	if !ids.Valid(a) || !ids.Valid(b) || a == b {
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid_ids"))
+		return
+	}
+	older, newer, c, err := h.deps.Scans.Compare(r.Context(), a, b)
+	switch {
+	case errors.Is(err, scan.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	case errors.Is(err, scan.ErrNotSucceeded):
+		writeJSON(w, http.StatusConflict, errorBody("not_succeeded"))
+		return
+	case err != nil:
+		h.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ScanCompareBody{
+		Older: toScanDetailJSON(older), Newer: toScanDetailJSON(newer),
+		Fixed: toCompareGroupJSON(c.Fixed), New: toCompareGroupJSON(c.New), Still: toCompareGroupJSON(c.Still),
+	})
+}
+
 // get returns one scan and, when it succeeded, its findings (story 012). It
 // reads only the database, so it works while the runtime is down.
 func (h *scansHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -265,7 +318,7 @@ func (h *scansHandler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := ScanDetailBody{
-		Scan:     scanDetailJSON{scanJobJSON: toScanJSON(v), TrivyVersion: v.TrivyVersion, DBUpdatedAt: utcPtr(v.DBUpdatedAt)},
+		Scan:     toScanDetailJSON(v),
 		Findings: []findingJSON{},
 	}
 	if v.Status == scan.StatusSucceeded {
@@ -314,6 +367,34 @@ func toScanJSON(v scan.JobView) scanJobJSON {
 			Low: v.Counts.Low, Unknown: v.Counts.Unknown}
 	}
 	return j
+}
+
+func toScanDetailJSON(v scan.JobView) scanDetailJSON {
+	return scanDetailJSON{scanJobJSON: toScanJSON(v), TrivyVersion: v.TrivyVersion, DBUpdatedAt: utcPtr(v.DBUpdatedAt)}
+}
+
+func toCompareGroupJSON(g scan.DiffGroup) compareGroupJSON {
+	out := compareGroupJSON{
+		Counts: countsJSON{Critical: g.Counts.Critical, High: g.Counts.High, Medium: g.Counts.Medium,
+			Low: g.Counts.Low, Unknown: g.Counts.Unknown},
+		Rows: make([]compareRowJSON, 0, len(g.Rows)),
+	}
+	for _, r := range g.Rows {
+		out.Rows = append(out.Rows, compareRowJSON{
+			VulnerabilityID: r.VulnerabilityID, Severity: r.Severity, PkgName: r.PkgName,
+			OlderVersions: nonNil(r.OlderVersions), NewerVersions: nonNil(r.NewerVersions),
+			FixedVersion: r.FixedVersion, Title: r.Title, PrimaryURL: r.PrimaryURL,
+		})
+	}
+	return out
+}
+
+// nonNil keeps an empty list a JSON [] instead of null.
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 func utcPtr(t *time.Time) *time.Time {

@@ -32,6 +32,7 @@ import {
   findingKey,
   parseFilter,
 } from './findings-filter';
+import { safeUrl } from './safe-url';
 import { queuedLabel } from './scan-time';
 import { SeverityTile } from './severity-tile';
 
@@ -49,11 +50,6 @@ const CHIPS: Partial<Record<ScanJob['status'], { tone: ChipTone; label: string }
   running: { tone: 'run', label: 'Scanning…' },
   failed: { tone: 'bad', label: 'failed' },
 };
-
-/** Only http(s) links are followed; anything else shows as plain text. */
-function safeUrl(url: string): boolean {
-  return /^https?:\/\//i.test(url);
-}
 
 /**
  * One scan's result (story 012): a count per severity, the scan and Trivy DB

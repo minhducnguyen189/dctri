@@ -1,0 +1,271 @@
+@let s = state();
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a routerLink="/scans">Scans</a>
+  <span aria-hidden="true">›</span>
+  @if (s.kind === 'loading') {
+    <span class="skel" style="width: 90px" aria-hidden="true"></span>
+    <span aria-hidden="true">›</span>
+  } @else if (repo(); as r) {
+    <a routerLink="/scans/history" [queryParams]="{ repo: r }">{{ r }}</a>
+    <span aria-hidden="true">›</span>
+  }
+  <span aria-current="page">Compare</span>
+</nav>
+<h1 #heading tabindex="-1">
+  Compare scans
+  @if (s.kind === 'loading') {
+    <span class="sr-only">Loading comparison…</span>
+  }
+</h1>
+
+@switch (s.kind) {
+  @case ('loading') {
+    <div class="ends" aria-busy="true" aria-hidden="true">
+      @for (e of [1, 2]; track e) {
+        @if (e === 2) {
+          <span class="arrow">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+            >
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </span>
+        }
+        <div class="card end">
+          <span class="skel" style="width: 50px"></span>
+          <span class="skel big" style="width: 150px"></span>
+          <span class="skel" style="width: 180px"></span>
+        </div>
+      }
+    </div>
+    <div class="groups" aria-hidden="true">
+      @for (w of [70, 50, 100]; track $index) {
+        <div class="card grp-skel">
+          <span class="skel" [style.width.px]="w"></span>
+          <span class="skel num"></span>
+          <span class="skel" style="width: 230px; max-width: 100%"></span>
+        </div>
+      }
+    </div>
+    <div class="card tablewrap skel-table" aria-hidden="true">
+      <table>
+        <thead>
+          <tr>
+            <th>CVE</th>
+            <th>Severity</th>
+            <th>Package</th>
+            <th>Older version</th>
+            <th>Newer version</th>
+            <th>Fixed in</th>
+            <th>Title</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (w of [110, 120, 100]; track $index) {
+            <tr>
+              <td><span class="skel" [style.width.px]="w"></span></td>
+              <td><span class="skel" style="width: 60px"></span></td>
+              <td><span class="skel" style="width: 100px"></span></td>
+              <td><span class="skel" style="width: 100px"></span></td>
+              <td><span class="skel" style="width: 100px"></span></td>
+              <td><span class="skel" style="width: 90px"></span></td>
+              <td><span class="skel" style="width: 220px"></span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @case ('invalid') {
+    <div class="card empty">
+      <h2>Nothing to compare.</h2>
+      <p class="muted">
+        Pick two scans on an image’s scan history, then click Compare. Start from the
+        <a routerLink="/scans">Scan queue</a>.
+      </p>
+    </div>
+  }
+  @case ('not-found') {
+    <div class="card empty">
+      <h2>One of these scans doesn’t exist.</h2>
+      <p class="muted">
+        It may have been removed. Pick two scans from the scan history again, starting from the
+        <a routerLink="/scans">Scan queue</a>.
+      </p>
+    </div>
+  }
+  @case ('not-succeeded') {
+    <div class="card empty">
+      <h2>Only finished, successful scans can be compared.</h2>
+      <p class="muted">
+        Open each scan to see its status:
+        <a [routerLink]="['/scans', ids().a]">First scan</a> ·
+        <a [routerLink]="['/scans', ids().b]">Second scan</a>
+      </p>
+    </div>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load the comparison.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('ok') {
+    @let c = s.comparison;
+    <div class="ends">
+      @for (e of ends(c); track e.label) {
+        @if ($index === 1) {
+          <span class="arrow" aria-hidden="true">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+            >
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </span>
+        }
+        <section class="card end" [attr.aria-label]="e.label + ' scan'">
+          <span class="lbl">{{ e.label }}</span>
+          <a class="ref" [routerLink]="['/scans', e.scan.id]">
+            @if (e.scan.imageRef) {
+              {{ e.scan.imageRef }}
+            } @else {
+              <em class="untagged">untagged</em>
+            }
+          </a>
+          <span class="facts">
+            <code [title]="e.scan.imageId">{{ shortId(e.scan.imageId) }}</code>
+            <time [attr.datetime]="e.scan.finishedAt" [title]="fullDateTime(e.scan.finishedAt)">{{
+              dateTime(e.scan.finishedAt)
+            }}</time>
+            @if ($index === 1 && sameImage()) {
+              <span>· same image</span>
+            }
+          </span>
+        </section>
+      }
+    </div>
+
+    <div class="groups" role="group" aria-label="Comparison groups">
+      @for (k of groupKeys; track k) {
+        <button
+          appCompareGroup
+          [key]="k"
+          [group]="c[k]"
+          [pressed]="group() === k"
+          (select)="selectGroup($event)"
+        ></button>
+      }
+    </div>
+
+    <h2 class="tablehead">{{ groupInfo().heading }} ({{ rows().length }})</h2>
+    @if (rows().length === 0) {
+      <div class="card tbl-none">
+        <strong>None</strong>
+        <span class="muted">{{ groupInfo().none }}</span>
+      </div>
+    } @else {
+      <div class="card tablewrap">
+        <table>
+          <caption class="sr-only">
+            {{
+              groupInfo().heading
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">CVE</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Package</th>
+              <th scope="col">Older version</th>
+              <th scope="col">Newer version</th>
+              <th scope="col">Fixed in</th>
+              <th scope="col">Title</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rows(); track rowKey(r)) {
+              <tr>
+                <td class="cve">
+                  @if (safeUrl(r.primaryUrl)) {
+                    <a [href]="r.primaryUrl" target="_blank" rel="noopener noreferrer"
+                      >{{ r.vulnerabilityId
+                      }}<svg
+                        class="ext"
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                        /></svg
+                      ><span class="sr-only"> (opens in a new tab)</span></a
+                    >
+                  } @else {
+                    <strong>{{ r.vulnerabilityId }}</strong>
+                  }
+                </td>
+                <td>
+                  <span class="sev" [class]="'sev ' + r.severity.toLowerCase()">{{
+                    r.severity
+                  }}</span>
+                </td>
+                <td class="pkg">{{ r.pkgName }}</td>
+                <td class="ver">
+                  @if (r.olderVersions.length) {
+                    {{ versions(r.olderVersions) }}
+                  } @else {
+                    <span class="dash" aria-label="Not in the older scan">—</span>
+                  }
+                </td>
+                <td class="ver">
+                  @if (r.newerVersions.length === 0) {
+                    <span class="dash" aria-label="Not in the newer scan">—</span>
+                  } @else if (bumped(r)) {
+                    <span class="bump" title="Package changed; CVE still present">{{
+                      versions(r.newerVersions)
+                    }}</span>
+                  } @else {
+                    {{ versions(r.newerVersions) }}
+                  }
+                </td>
+                <td class="ver">
+                  @if (r.fixedVersion) {
+                    <span class="fix">{{ r.fixedVersion }}</span>
+                  } @else {
+                    <span class="nofix">No fix</span>
+                  }
+                </td>
+                <td class="title">
+                  <span [title]="r.title">{{ r.title }}</span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

@@ -34,14 +34,15 @@ export type ScanHistoryState =
   | { kind: 'error'; reason: 'server' | 'unreachable' };
 
 export const NEED_TWO_SCANS = 'Need at least two scans';
-export const COMPARE_SOON = 'Comparing scans is coming soon';
+export const SELECT_TWO = 'Select two scans to compare';
+export const TWO_SELECTED_TITLE = 'Two scans selected. Clear one to pick another.';
 
 /**
  * Scan history (/scans/history?repo=nginx, story 014): every scan of one
  * image repository across all its tags, newest first. Each row opens the scan
  * result. Reads only the database, so it lists scans of images deleted from
- * the host and works with the runtime down. Compare stays disabled until
- * story 015.
+ * the host and works with the runtime down. Ticking two succeeded scans
+ * turns Compare into a link to /scans/compare (story 015).
  */
 @Component({
   selector: 'app-scan-history-page',
@@ -69,11 +70,23 @@ export class ScanHistoryPage implements AfterViewInit {
   readonly succeededCount = computed(
     () => this.scans().filter((j) => j.status === 'succeeded').length,
   );
-  /** Why Compare is disabled; story 015 makes it work with two or more. */
-  readonly compareHint = computed(() =>
-    this.succeededCount() < 2 ? NEED_TWO_SCANS : COMPARE_SOON,
-  );
+  /** Up to two succeeded scan ids to compare, in click order (story 015). */
+  readonly selected = signal<readonly string[]>([]);
+  /** Checkboxes show only when there are two succeeded scans to pick from. */
+  readonly canSelect = computed(() => this.succeededCount() >= 2);
+  /** Compare's query once two scans are selected; undefined until then. */
+  readonly compareQuery = computed(() => {
+    const [a, b] = this.selected();
+    return a && b ? { a, b } : undefined;
+  });
+  /** The hint beside Compare, also its title while it is disabled. */
+  readonly compareHint = computed(() => {
+    if (!this.canSelect()) return NEED_TWO_SCANS;
+    const n = this.selected().length;
+    return n === 0 ? SELECT_TWO : `${n} of 2 selected`;
+  });
 
+  protected readonly twoSelectedTitle = TWO_SELECTED_TITLE;
   protected readonly tone = (j: ScanJob) => STATUS_TONES[j.status];
   protected readonly triggeredBy = triggeredByLabel;
   protected readonly tag = (j: ScanJob) => tagOf(j.imageRef);
@@ -112,9 +125,14 @@ export class ScanHistoryPage implements AfterViewInit {
       .pipe(finalize(() => (this.refreshing = false)))
       .subscribe((r) => {
         switch (r.kind) {
-          case 'ok':
+          case 'ok': {
             this.state.set({ kind: 'ok', repository: r.repository, scans: r.scans });
+            // Drop selected scans that are gone or no longer succeeded.
+            const ok = new Set(r.scans.filter((j) => j.status === 'succeeded').map((j) => j.id));
+            const kept = this.selected().filter((id) => ok.has(id));
+            if (kept.length !== this.selected().length) this.selected.set(kept);
             break;
+          }
           case 'invalid':
             this.state.set({ kind: 'invalid' });
             break;
@@ -145,12 +163,33 @@ export class ScanHistoryPage implements AfterViewInit {
     return formatDate(iso, 'yyyy-MM-dd HH:mm:ss', this.locale);
   }
 
+  isSelected(j: ScanJob): boolean {
+    return this.selected().includes(j.id);
+  }
+
+  /** A succeeded scan can be ticked while fewer than two are; a ticked one can be cleared. */
+  isPickable(j: ScanJob): boolean {
+    return j.status === 'succeeded' && (this.isSelected(j) || this.selected().length < 2);
+  }
+
+  toggle(j: ScanJob): void {
+    if (this.isSelected(j)) this.selected.update((ids) => ids.filter((id) => id !== j.id));
+    else if (this.isPickable(j)) this.selected.update((ids) => [...ids, j.id]);
+  }
+
+  /** "Select the scan of 2026-12-08 10:20, tag 1.27.3" */
+  pickLabel(j: ScanJob): string {
+    const tag = this.tag(j);
+    return `Select the scan of ${this.dateTime(this.scanTime(j))}${tag ? `, tag ${tag}` : ''}`;
+  }
+
   /**
    * A click anywhere on a row opens its scan, as the date link does. Clicks
-   * on a link (the link navigates itself) and text selections are left alone.
+   * on a link (the link navigates itself), on the selection checkbox and text
+   * selections are left alone.
    */
   openRow(j: ScanJob, ev: MouseEvent): void {
-    if ((ev.target as Element | null)?.closest('a')) return;
+    if ((ev.target as Element | null)?.closest('a, input, label')) return;
     if (globalThis.getSelection?.()?.toString()) return;
     void this.router.navigate(['/scans', j.id]);
   }

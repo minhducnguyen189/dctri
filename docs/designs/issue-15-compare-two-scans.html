@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="15">
+<meta name="doc:story" content="015">
+<meta name="doc:status" content="implemented">
+<title>Design: Compare two scans to see fixed and new CVEs (issue #15)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups — token names mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --err-bg:#F3CCC6;--err-st:#C23B2F;--warn-bg:#F1DDA6;--warn-st:#9C7420;--ok-bg:#D3E5CC;--ok-st:#417A3D;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--red-t:#F08A7E;--err-bg:#4D2226;--err-st:#F08A7E;--warn-bg:#4A3B17;--warn-st:#E2B348;--ok-bg:#22402A;--ok-st:#8BC683;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1;max-width:1040px}
+  #mockups h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;color:var(--ink);border:0;padding:0}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12);text-decoration:none}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.off{opacity:.45;box-shadow:none;cursor:not-allowed}
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16);padding:8px 14px;margin-top:12px}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups .sev{display:inline-block;min-width:38px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.critical{background:var(--red);color:#fff} #mockups .sev.high{background:var(--orange);color:#fff}
+  #mockups .sev.medium{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .sev.low{background:var(--denim);color:#fff}
+  #mockups .sev.unknown{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{background:transparent;color:var(--muted);outline:1px dashed var(--line);box-shadow:none}
+  #mockups .pills{display:inline-flex;gap:4px;flex-wrap:wrap}
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px;white-space:nowrap}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--code);vertical-align:middle}
+  #mockups .skel.big{height:26px} #mockups .skel.num{height:28px;width:56px;margin-top:4px}
+  #mockups .crumbs{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .crumbs a{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:4px}
+  #mockups .actions-r{display:flex;align-items:center;gap:10px}
+  #mockups .hint{color:var(--muted);font-size:12.5px;font-weight:700}
+  #mockups a.ink{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-style:dashed;text-underline-offset:3px}
+  #mockups .dash{color:var(--muted)}
+  #mockups .empty{padding:22px 24px;text-align:center}
+  #mockups .empty h4{margin:0 0 4px;font-size:16px;font-weight:800}
+  #mockups .empty a,#mockups .banner a{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .banner{border-radius:12px;padding:12px 16px;margin-top:12px;background:var(--err-bg);color:var(--ink);outline:1.5px dashed var(--err-st);outline-offset:-5px}
+  #mockups .banner .btn{margin-top:8px}
+  #mockups .note{margin-top:14px}
+  /* Scan history: selection column (ScanHistoryPage, changed) */
+  #mockups tr.click td{cursor:pointer}
+  #mockups tr.sel td{background:var(--code)}
+  #mockups a.date{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-style:dashed;text-underline-offset:3px;font-variant-numeric:tabular-nums}
+  #mockups .tag{font-weight:700}
+  #mockups .chev{color:var(--muted);text-align:right}
+  #mockups td.pick{width:28px;padding:0 4px}
+  #mockups .pickhit{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:-4px 0;cursor:pointer}
+  #mockups .cb{display:inline-block;width:16px;height:16px;border:1.5px dashed var(--muted);border-radius:4px;background:var(--input);position:relative}
+  #mockups .cb.on{background:var(--green-t);border:1.5px solid var(--green-t)}
+  #mockups .cb.on::after{content:"";position:absolute;left:4.5px;top:1px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  #mockups .cb.dis{opacity:.4;cursor:not-allowed}
+  /* Compare page (new:ScanComparePage) */
+  #mockups .ends{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;margin-top:12px}
+  #mockups .end{padding:12px 18px;margin:0}
+  #mockups .end .lbl{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  #mockups .end .ref{font-size:17px;font-weight:800;margin:2px 0}
+  #mockups .end .facts{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12.5px;font-weight:600;align-items:center}
+  #mockups .arrow{display:flex;align-items:center;color:var(--muted)}
+  #mockups .groups{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+  #mockups .grp{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 18px;text-align:left;color:var(--ink);cursor:pointer;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .grp.pressed{outline:2.5px solid var(--ink);outline-offset:-6px;box-shadow:0 1px 0 rgba(43,36,32,.12)}
+  #mockups .grp .name{display:flex;align-items:center;gap:7px;font-weight:800;font-size:15px}
+  #mockups .grp .sub{color:var(--muted);font-size:12.5px;font-weight:600;margin-top:-4px}
+  #mockups .grp b{font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  #mockups .grp .none{color:var(--muted);font-weight:800;font-size:15px}
+  #mockups .grp .showing{position:absolute;top:12px;right:14px;font-size:11.5px;font-weight:700}
+  #mockups .grp.fixed .name svg{color:var(--green-t)} #mockups .grp.new .name svg{color:var(--red-t)} #mockups .grp.still .name svg{color:var(--muted)}
+  #mockups .tablehead{display:flex;justify-content:space-between;align-items:center;margin-top:18px}
+  #mockups .tablehead h4{margin:0;font-size:16px;font-weight:800}
+  #mockups a.cve{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-style:dashed;text-underline-offset:3px;display:inline-flex;align-items:center;gap:4px}
+  #mockups td.title{white-space:normal;max-width:300px;color:var(--muted)}
+  #mockups .ver{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+  #mockups .fix{color:var(--green-t);font-weight:800} @media (prefers-color-scheme:dark){#mockups .fix{color:var(--ok-st)}}
+  #mockups .nofix{color:var(--muted);font-style:italic}
+  #mockups .bump{background:var(--warn-bg);outline:1px dashed var(--warn-st);outline-offset:-2px;border-radius:5px;padding:1px 5px}
+  #mockups .tbl-none{padding:18px 10px;text-align:center}
+  #mockups .tbl-none strong{display:block;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Compare two scans to see fixed and new CVEs (issue #15)</h1>
+<p>Story: <a href="../stories/story-015-compare-two-scans.html">story-015-compare-two-scans</a> · Epic: <a href="../epics/epic-004-compare-scan-history.html">epic-004-compare-scan-history</a></p>
+
+<h2>Summary</h2>
+<p>The History page gets a checkbox on each succeeded scan. Picking two turns on Compare, which opens <code>/scans/compare?a=&lt;id&gt;&amp;b=&lt;id&gt;</code>. The server does the diff. A new pure Go function, <code>scan.Diff(older, newer []Finding)</code>, matches findings by (CVE ID, package name) and splits them into Fixed, New and Still present. A new endpoint, <code>GET /api/scans/compare</code>, orders the two scans by date and returns both headers, the three groups and their per-severity counts. The new <code>ScanComparePage</code> shows the older scan left and the newer scan right, then three selectable group cards. Below them, one table lists the chosen group, which is kept in <code>?group=</code>. Story 017 reuses <code>scan.Diff</code> server-side for candidate evaluation.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given I select two scans in History and click Compare, then I see three groups: <strong>Fixed</strong> (in older only), <strong>New</strong> (in newer only), <strong>Still present</strong> (in both), each with counts per severity.</td><td><code>ScanHistoryPage</code> adds a checkbox to each succeeded row, and at most two can be checked. With exactly two, Compare becomes a link to <code>/scans/compare?a=&lt;first&gt;&amp;b=&lt;second&gt;</code>. <code>ScanComparePage</code> calls <code>GET /api/scans/compare</code>, which returns <code>fixed</code>, <code>new</code> and <code>still</code>, each with <code>counts</code> (C/H/M/L/U) and <code>rows</code>. The three group cards show each group's total and its <code>SeverityCounts</code> pills, and the table lists the chosen group's rows.</td></tr>
+    <tr><td>AC 2: Given a CVE appears in both scans on different packages/versions, when compared, then matching is by (CVE ID, package name) so a package version bump that keeps the CVE is "Still present".</td><td><code>scan.Diff</code> keys on <code>(VulnerabilityID, PkgName)</code>, ignoring installed version, severity and target. A pair in both scans is Still present, and its row shows the older and newer installed versions side by side; a changed version is highlighted. The same CVE on a <em>different</em> package is a different key, so it shows up in Fixed and in New. Covered by <code>TestDiffVersionBumpIsStillPresent</code> and <code>TestDiffSameCVEOtherPackageIsFixedAndNew</code>.</td></tr>
+    <tr><td>AC 3: Given the two scans are compared, then the header shows both tags, image IDs, and scan dates, with older always on the left regardless of selection order.</td><td>The server orders the pair by <code>finished_at</code> (tie: id, which is UUIDv7) and returns <code>older</code> and <code>newer</code>, so <code>?a=X&amp;b=Y</code> and <code>?a=Y&amp;b=X</code> give the same body. The page draws two "end" cards, Older on the left and Newer on the right, each with the full <code>imageRef</code> (or "untagged"), the 12-hex image ID and the scan date. Each card links to its result page.</td></tr>
+    <tr><td>AC 4: Given two identical scans, when compared, then Fixed and New show "None".</td><td>An empty group's card shows "None" in place of the count and pills. When that group is chosen, the table area shows "None" with a one-line explanation (copy in the mockup). The page defaults to <code>?group=fixed</code>; for identical scans that shows the Fixed "None", and the Still present card is one click away.</td></tr>
+    <tr><td>AC 5: Given I open a compare URL, when I share or reload it, then the same comparison renders (scan IDs in the URL).</td><td>Everything the page shows comes from <code>a</code>, <code>b</code> and <code>group</code> in the URL, and the API is a plain GET on the stored scans. A reload or a shared link renders the same comparison. Changing the group uses <code>router.navigate([], {queryParams, queryParamsHandling: 'merge', replaceUrl: true})</code>, as the result page's filters do.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>New route</strong> <code>scans/compare</code>, lazy-loaded <code>ScanComparePage</code>, title "Compare scans · dctri". It is listed <em>before</em> <code>scans/:id</code> (next to <code>scans/history</code>), with no <code>data.runtime</code>, because it reads only the database. The sidebar highlights <strong>Scans</strong>.</li>
+  <li><strong>Header</strong>: breadcrumb <code>Scans › nginx › Compare</code>, where the middle crumb is the newer scan's repository, linking to its History. An untagged newer scan drops that crumb. The <code>h1</code> is "Compare scans" and gets focus after navigation.
+    <ul>
+      <li>Two "end" cards sit side by side with an arrow between them. Each has the label <strong>Older</strong> or <strong>Newer</strong>, the <code>imageRef</code> as a link to <code>/scans/:id</code>, the 12-hex image ID in <code>code</code> (full id in <code>title</code>), and the scan date (<code>yyyy-MM-dd HH:mm</code> local, full in <code>title</code>).</li>
+      <li>When the two image IDs are equal, the newer card adds a muted "same image" note, which explains a diff that only reflects a Trivy DB update.</li>
+    </ul></li>
+  <li><strong>Group cards</strong> (<code>new:CompareGroupCard</code>, <code>button[appCompareGroup]</code>, modelled on <code>SeverityTile</code>): Fixed ("In the older scan only"), New ("In the newer scan only") and Still present ("In both scans"). Each card shows its total and a <code>SeverityCounts</code> pill row, or "None" when the group is empty.
+    <ul>
+      <li>The cards are toggle buttons with <code>aria-pressed</code>, and exactly one is pressed. The pressed card gets the solid ink outline and the "✓ Showing" hint, so colour is never the only signal.</li>
+      <li>An empty card can still be pressed, so you can see its "None".</li>
+      <li>A small icon beside each name: a check for Fixed, a plus for New, an equals sign for Still present. The icons are <code>aria-hidden</code>; the name carries the meaning.</li>
+    </ul></li>
+  <li><strong>Table</strong>: heading "Fixed CVEs (110)", "New CVEs (2)" or "Still present (49)". It is ordered by severity, then CVE id and package in natural order, as the result page orders findings.
+    <ul>
+      <li>The columns are CVE (linked to <code>primaryUrl</code> when it is http(s), plain text otherwise, as on the result page), Severity (one <code>sev</code> pill), Package, Older version, Newer version, Fixed in, and Title.</li>
+      <li>Fixed rows show "—" for Newer version. New rows show "—" for Older version.</li>
+      <li>Still present rows whose versions differ get the warn-tint highlight on the newer version, with the <code>title</code> "Package changed; CVE still present".</li>
+      <li>Several installed versions are joined with ", ".</li>
+      <li>"Fixed in" is the fix version, or "No fix" in muted italics.</li>
+      <li>Every row is listed, with no paging. The result page already renders full scans of this size, and the table sits in an <code>overflow-x:auto</code> wrapper.</li>
+    </ul></li>
+  <li><strong>Compare page states</strong>:
+    <ul>
+      <li><strong>loading</strong>: skeleton end cards, group cards and table, <code>aria-busy</code>, and the screen-reader text "Loading comparison…".</li>
+      <li><strong>content</strong>: as above.</li>
+      <li><strong>identical</strong>: Fixed and New are "None". This is the content state with empty groups, mocked up separately for AC 4.</li>
+      <li><strong>invalid</strong>: <code>a</code> or <code>b</code> missing, not a UUID, or equal, either checked client-side with no request or returned as a 400 <code>invalid_ids</code>. The empty card says "Nothing to compare." and "Pick two scans on an image’s scan history, then click Compare." with a link to the Scan queue.</li>
+      <li><strong>not-found</strong>: 404. The card says "One of these scans doesn’t exist." and "It may have been removed. Pick two scans from the scan history again."</li>
+      <li><strong>not-succeeded</strong>: 409 <code>not_succeeded</code>. The card says "Only finished, successful scans can be compared." and "Open each scan to see its status:", followed by links "First scan" and "Second scan", which open <code>/scans/a</code> and <code>/scans/b</code>. Polling is out of scope; the page doesn't wait for a running scan.</li>
+      <li><strong>error</strong>: the shared <code>Banner</code> with "Couldn’t load the comparison." plus the usual <code>docker compose ps</code> or <code>docker compose logs dctri</code> line and Try again.</li>
+    </ul></li>
+  <li><strong>History page changes</strong> (<code>ScanHistoryPage</code>):
+    <ul>
+      <li>A leading checkbox column. Only succeeded rows get a checkbox; the others get an empty cell. The checkbox's hit area is a 40×40 <code>label</code> around a native <code>input type="checkbox"</code>. Its <code>aria-label</code> is "Select the scan of 2026-12-08 10:20, tag 1.27.3".</li>
+      <li>A checked row gets the <code>--code</code> background.</li>
+      <li>Once two are checked, the other checkboxes are <code>disabled</code> with the <code>title</code> "Two scans selected. Clear one to pick another."</li>
+      <li>Clicking the checkbox doesn't open the row: <code>openRow</code> now also ignores clicks inside <code>input</code> and <code>label</code>.</li>
+      <li>The hint and Compare follow the selection:
+        <ul>
+          <li>Fewer than two succeeded scans: "Need at least two scans", Compare is <code>aria-disabled</code> (unchanged), and there are no checkboxes.</li>
+          <li>Nothing checked: "Select two scans to compare", Compare is <code>aria-disabled</code>.</li>
+          <li>One checked: "1 of 2 selected", Compare is <code>aria-disabled</code>.</li>
+          <li>Two checked: "2 of 2 selected". Compare becomes an <code>&lt;a matButton="filled" routerLink="/scans/compare" [queryParams]="{a, b}"&gt;</code>, with no <code>aria-disabled</code>.</li>
+        </ul></li>
+      <li>The selection is page state only; it isn't kept in the URL. A poll keeps it as long as the selected ids are still in the list.</li>
+    </ul></li>
+  <li><strong>Reused components</strong>: <code>SeverityCounts</code> and <code>SEVERITIES</code>, <code>Banner</code>, <code>StatusChip</code>, <code>MatButton</code>, <code>imageRouteId</code>, <code>repositoryOf</code> and <code>tagOf</code>, the result page's <code>safeUrl</code> (moved to <code>scans/safe-url.ts</code> so both pages use it), and the shared crumbs, card, table, skeleton and empty-card styles.</li>
+  <li><strong>New components</strong>: <code>ScanComparePage</code> and <code>CompareGroupCard</code>.</li>
+  <li><strong>New theme tokens</strong>: none. The changed-version highlight uses the existing <code>--warn-bg</code> and <code>--warn-st</code>, and "Fixed in" uses <code>--green-t</code> (<code>--ok-st</code> in dark).</li>
+  <li><strong>ui-ux-pro-max</strong>: three <code>--domain ux</code> queries and one <code>--stack angular</code> query.
+    <ul>
+      <li>"deep link filter state url": the URL reflects the view state, so <code>?group</code> is in the URL with <code>replaceUrl</code>.</li>
+      <li>"selectable card filter toggle": collections must wrap, never clip, so the group cards' pill rows use <code>flex-wrap</code>.</li>
+      <li>"table row selection checkbox limit": tables overflow in a scroll wrapper, so both tables keep the <code>overflow-x:auto</code> card.</li>
+      <li>The Angular query said to use the existing CSS custom properties and never hardcoded hex values.</li>
+      <li>Pre-delivery checklist: focus rings on cards, links, checkboxes and buttons; 40px checkbox hit areas; the icons are inline SVG, not emoji; the pressed state isn't colour-only; contrast reuses shipped pill and chip colours in both themes; and the only motion is <code>SeverityTile</code>'s 1px hover lift, which is turned off under <code>prefers-reduced-motion</code>.</li>
+    </ul></li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body; open this file in a browser. Each mockup is the build target for its screen and state, and they follow the OS light or dark theme. Differences from the story's sketches:</p>
+<ul>
+  <li>Three side-by-side lists with "…107 more" became three group cards and one full table for the chosen group, which was agreed in the brainstorm. A real upgrade can fix 100+ CVEs, and narrow columns had no room for versions.</li>
+  <li>The header uses Older and Newer end cards with full 12-hex image IDs and times, and the sidebar highlights Scans, not Images.</li>
+  <li>The identical-scans mockup draws two different scans of the same image a day apart (same image ID, same findings), which is how two scans become identical in practice.</li>
+  <li>Story 015's sketches have no History mockups; the two below show the new selection column.</li>
+</ul>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Compare scans</td><td>content (Fixed shown)</td><td><a href="#mockup-compare-content">mockup-compare-content</a></td><td>new:ScanComparePage, new:CompareGroupCard, SeverityCounts</td></tr>
+    <tr><td>Compare scans</td><td>still-present (version bumps)</td><td><a href="#mockup-compare-still">mockup-compare-still</a></td><td>new:ScanComparePage, new:CompareGroupCard, SeverityCounts</td></tr>
+    <tr><td>Compare scans</td><td>identical</td><td><a href="#mockup-compare-identical">mockup-compare-identical</a></td><td>new:ScanComparePage, new:CompareGroupCard, SeverityCounts</td></tr>
+    <tr><td>Compare scans</td><td>loading</td><td><a href="#mockup-compare-loading">mockup-compare-loading</a></td><td>new:ScanComparePage</td></tr>
+    <tr><td>Compare scans</td><td>invalid</td><td><a href="#mockup-compare-invalid">mockup-compare-invalid</a></td><td>new:ScanComparePage</td></tr>
+    <tr><td>Compare scans</td><td>not-found</td><td><a href="#mockup-compare-not-found">mockup-compare-not-found</a></td><td>new:ScanComparePage</td></tr>
+    <tr><td>Compare scans</td><td>not-succeeded</td><td><a href="#mockup-compare-not-succeeded">mockup-compare-not-succeeded</a></td><td>new:ScanComparePage</td></tr>
+    <tr><td>Compare scans</td><td>error</td><td><a href="#mockup-compare-error">mockup-compare-error</a></td><td>new:ScanComparePage, Banner</td></tr>
+    <tr><td>Scan history</td><td>selected-one</td><td><a href="#mockup-history-selected-one">mockup-history-selected-one</a></td><td>ScanHistoryPage (changed), SeverityCounts, StatusChip</td></tr>
+    <tr><td>Scan history</td><td>selected-two (Compare on)</td><td><a href="#mockup-history-selected-two">mockup-history-selected-two</a></td><td>ScanHistoryPage (changed), SeverityCounts, StatusChip, MatButton</td></tr>
+  </tbody>
+</table>
+
+<p>As built:</p>
+<ul>
+  <li>Implementation screenshots (podman host, seeded nginx scans, 1280×800) are in <code>docs/designs/ui/story-015/</code>: <code>impl-compare-content-dark.jpg</code>, <code>impl-compare-content-light.jpg</code>, <code>impl-compare-still.jpg</code>, <code>impl-compare-identical.jpg</code>, <code>impl-compare-not-succeeded.jpg</code>, <code>impl-history-selected-one.jpg</code> and <code>impl-history-selected-two.jpg</code>. The loading, invalid, not-found and error states are covered by <code>scan-compare-page.spec.ts</code>, and the invalid and not-found states were also checked on the running app.</li>
+  <li>Titles in the compare table wrap to at most two lines (line clamp, full text in <code>title</code>), so all seven columns fit at 1280px without scrolling sideways. The mockup's titles wrapped freely.</li>
+  <li>The History checkbox is a native <code>input type="checkbox"</code> restyled with <code>appearance: none</code> to match the mockup's stitched box.</li>
+</ul>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<ul>
+  <li><code>internal/scan/diff.go</code> (new): pure, no I/O. Story 017 calls it too.
+<pre><code>// DiffRow is one (vulnerability id, package) pair of a comparison.
+type DiffRow struct {
+	Severity        Severity // Fixed: the older scan's; New and Still: the newer scan's
+	VulnerabilityID string
+	PkgName         string
+	OlderVersions   []string // distinct installed versions in the older scan; nil for New
+	NewerVersions   []string // distinct installed versions in the newer scan; nil for Fixed
+	FixedVersion    string   // first non-empty, from the newer side when it has one
+	Title           string
+	PrimaryURL      string
+}
+
+// DiffGroup is one group's rows (compareFindings order) and per-severity counts.
+type DiffGroup struct {
+	Rows   []DiffRow // non-nil
+	Counts Counts    // one per row, by the row's Severity
+}
+
+// Comparison splits two scans' findings into the three story-015 groups.
+type Comparison struct {
+	Fixed DiffGroup // in older only
+	New   DiffGroup // in newer only
+	Still DiffGroup // in both
+}
+
+// Diff compares two scans' findings (as Store.Findings returns them),
+// matching by (VulnerabilityID, PkgName). Installed version, severity and
+// target are ignored for matching, so a version bump that keeps a CVE is
+// Still present. A pair with several findings in one scan (several installed
+// versions) becomes one row; its severity is the most severe of them.
+func Diff(older, newer []Finding) Comparison</code></pre>
+    Group counts count (CVE, package) pairs. That can be lower than the scan result's own counts, which count one finding per installed version, when one package carries a CVE at two versions. Story 017 reads only <code>Counts</code>.</li>
+  <li><code>internal/scan/job.go</code>: <code>var ErrNotSucceeded = errors.New("scan has not succeeded")</code>.</li>
+  <li><code>internal/scan/queue.go</code>:
+<pre><code>// Compare loads two succeeded scans, orders them by FinishedAt (then id) and
+// diffs their findings. ErrNotFound if either is missing; ErrNotSucceeded if
+// either isn't a succeeded scan.
+func (q *Queue) Compare(ctx context.Context, a, b string) (older, newer JobView, c Comparison, err error)</code></pre>
+    It uses <code>store.GetView</code> twice and <code>store.Findings</code> twice. Story 017 can call <code>scan.Diff</code> directly on findings it already has.</li>
+  <li><code>internal/httpapi/scans.go</code>: <code>ScanQueue</code> gains <code>Compare</code>. New types and handler:
+<pre><code>type compareRowJSON struct {
+	VulnerabilityID string        `json:"vulnerabilityId"`
+	Severity        scan.Severity `json:"severity"`
+	PkgName         string        `json:"pkgName"`
+	OlderVersions   []string      `json:"olderVersions"` // [] for new rows
+	NewerVersions   []string      `json:"newerVersions"` // [] for fixed rows
+	FixedVersion    string        `json:"fixedVersion"`  // "" = no fix
+	Title           string        `json:"title"`
+	PrimaryURL      string        `json:"primaryUrl"`
+}
+
+type compareGroupJSON struct {
+	Counts countsJSON       `json:"counts"`
+	Rows   []compareRowJSON `json:"rows"`
+}
+
+// ScanCompareBody is the GET /api/scans/compare 200 body.
+type ScanCompareBody struct {
+	Older scanDetailJSON   `json:"older"`
+	Newer scanDetailJSON   `json:"newer"`
+	Fixed compareGroupJSON `json:"fixed"`
+	New   compareGroupJSON `json:"new"`
+	Still compareGroupJSON `json:"still"`
+}
+
+// compare diffs two succeeded scans (story 015). Reads only the database.
+func (h *scansHandler) compare(w http.ResponseWriter, r *http.Request)
+// a or b missing, !ids.Valid, or a == b → 400 {"error":"invalid_ids"}
+// scan.ErrNotFound                   → 404 {"error":"not_found"}
+// scan.ErrNotSucceeded               → 409 {"error":"not_succeeded"}
+// other                              → 500 {"error":"internal"}</code></pre></li>
+  <li><code>internal/httpapi/server.go</code>: <code>protected.HandleFunc("GET /api/scans/compare", sc.compare)</code>, next to <code>/history</code>. The literal path wins over <code>{id}</code>. No admin gate.</li>
+  <li>No test fakes implement <code>ScanQueue</code> (the handler tests run against the real queue), so nothing else changed.</li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<ul>
+  <li><code>core/scans/scans.model.ts</code>:
+<pre><code>/** GET /api/scans/compare?a=…&amp;b=… (story 015). */
+export function scanCompareUrl(a: string, b: string): string;
+
+export interface CompareRow {
+  vulnerabilityId: string; severity: Severity; pkgName: string;
+  olderVersions: string[]; newerVersions: string[];
+  fixedVersion: string; title: string; primaryUrl: string;
+}
+export interface CompareGroup { counts: SeverityCountsData; rows: CompareRow[] }
+export interface ScanComparison {
+  older: ScanDetail; newer: ScanDetail;
+  fixed: CompareGroup; new: CompareGroup; still: CompareGroup;
+}
+export type CompareGroupKey = 'fixed' | 'new' | 'still';
+
+export type ScanCompareResult =
+  | { kind: 'ok'; comparison: ScanComparison }
+  | { kind: 'invalid' }        // 400 invalid_ids
+  | { kind: 'not-found' }      // 404
+  | { kind: 'not-succeeded' }  // 409 not_succeeded
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
+export function isScanComparison(v: unknown): v is ScanComparison; // reuses isScanDetail, isCounts</code></pre></li>
+  <li><code>core/scans/scans.service.ts</code>: <code>compare(a, b): Observable&lt;ScanCompareResult&gt;</code>. A malformed body maps to <code>unreachable</code>, as <code>history</code> does.</li>
+  <li><code>scans/safe-url.ts</code> (new): <code>safeUrl</code>, moved out of <code>scan-result-page.ts</code>.</li>
+  <li><code>core/scans/scans.model.ts</code> also gains <code>isScanId</code>, the client-side mirror of Go's <code>ids.Valid</code>, which the compare page uses to reject bad ids without a request.</li>
+  <li><code>scans/compare-group-card.ts</code> (new): <code>button[appCompareGroup]</code> with the inputs <code>key: CompareGroupKey</code>, <code>group: CompareGroup</code> and <code>pressed: boolean</code>, and the output <code>select</code>. Styles copy <code>SeverityTile</code>'s host rules (felt card, pressed outline, focus ring, reduced-motion).</li>
+  <li><code>scans/scan-compare-page.ts|html|scss</code> (new):
+<pre><code>export type ScanCompareState =
+  | { kind: 'loading' }
+  | { kind: 'ok'; comparison: ScanComparison }
+  | { kind: 'invalid' }
+  | { kind: 'not-found' }
+  | { kind: 'not-succeeded' }
+  | { kind: 'error'; reason: 'server' | 'unreachable' };
+
+readonly ids = signal&lt;{ a: string; b: string }&gt;({ a: '', b: '' });
+readonly group = signal&lt;CompareGroupKey&gt;('fixed');   // from ?group; unknown → 'fixed'
+readonly state = signal&lt;ScanCompareState&gt;({ kind: 'loading' });
+readonly rows = computed(() =&gt; s.kind === 'ok' ? s.comparison[this.group()].rows : []);
+readonly sameImage = computed(() =&gt; ok &amp;&amp; older.imageId === newer.imageId);
+
+load(): void              // isUuid(a) &amp;&amp; isUuid(b) &amp;&amp; a !== b, else 'invalid' without a request
+selectGroup(k): void      // router.navigate([], {queryParams:{group:k}, queryParamsHandling:'merge', replaceUrl:true})
+retry(): void</code></pre>
+    It subscribes to <code>queryParamMap</code>. A change of <code>a</code> or <code>b</code> reloads; a change of <code>group</code> only updates the signal. No polling: both scans have finished.</li>
+  <li><code>scans/scan-history-page.ts|html|scss</code>:
+<pre><code>readonly selected = signal&lt;readonly string[]&gt;([]);         // ≤ 2 ids, in click order
+readonly canSelect = computed(() =&gt; this.succeededCount() &gt;= 2);
+toggle(j: ScanJob): void                                    // add (if &lt; 2) or remove
+isPickable(j): boolean                                      // succeeded &amp;&amp; (selected || selected().length &lt; 2)
+readonly compareHint = computed(() =&gt;
+  !canSelect ? NEED_TWO_SCANS
+  : n === 0 ? 'Select two scans to compare'
+  : `${n} of 2 selected`);</code></pre>
+    After each load it drops selected ids that are no longer in the list, or no longer succeeded. <code>COMPARE_SOON</code> is deleted. <code>openRow</code> ignores <code>closest('a, input, label')</code>.</li>
+  <li><code>app.routes.ts</code>: add <code>scans/compare</code> above <code>scans/:id</code>.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Schema</strong>: no change, no migration. The comparison is computed on each request from <code>scan_vulnerabilities</code>, using the existing <code>scan_vulnerabilities_scan</code> index. Two scans of a few hundred findings each diff in microseconds. Story 017 may cache "would fix" counts; that's its own decision.</li>
+  <li><strong>API</strong>: <code>GET /api/scans/compare?a=&lt;uuid&gt;&amp;b=&lt;uuid&gt;</code>
+<pre><code>200 {
+  "older": { "id": "0193…a", "imageId": "sha256:a875…", "imageRef": "nginx:1.25.3", "status": "succeeded",
+             "finishedAt": "2026-12-07T10:15:02Z", "trivyVersion": "0.77.0", "dbUpdatedAt": "…", "counts": {…}, … },
+  "newer": { "id": "0193…b", "imageId": "sha256:b5c2…", "imageRef": "nginx:1.27.3", … },
+  "fixed": { "counts": { "critical": 3, "high": 16, "medium": 33, "low": 57, "unknown": 1 },
+             "rows": [ { "vulnerabilityId": "CVE-2024-6387", "severity": "CRITICAL", "pkgName": "openssh-client",
+                         "olderVersions": ["1:9.2p1-2+deb12u2"], "newerVersions": [],
+                         "fixedVersion": "1:9.2p1-2+deb12u3", "title": "regreSSHion: …", "primaryUrl": "https://…" }, … ] },
+  "new":   { "counts": {…}, "rows": […] },
+  "still": { "counts": {…}, "rows": […] }
+}
+400 { "error": "invalid_ids" }     // a or b missing, not a UUID, or a == b
+404 { "error": "not_found" }       // either scan doesn't exist
+409 { "error": "not_succeeded" }   // either scan is queued, running or failed
+401 / 403 as every protected route
+500 { "error": "internal" }</code></pre>
+    <code>older</code> and <code>newer</code> are the existing <code>scanDetailJSON</code>, so the client reuses <code>isScanDetail</code>. The order is decided by <code>finishedAt</code>, never by the query order.</li>
+  <li><strong>Mapping</strong>: <code>scan.Finding</code> → <code>scan.Diff</code> → <code>DiffRow</code> → <code>compareRowJSON</code> → <code>CompareRow</code>. Both version lists are always JSON arrays, never <code>null</code>.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Selection order</strong>: <code>?a=newer&amp;b=older</code> renders exactly like the reverse (AC 3), and a handler test covers it.</li>
+  <li><strong>Equal finish times</strong>: the UUIDv7 id breaks the tie, so the order is stable.</li>
+  <li><strong>Same CVE, different package</strong>: shown under Fixed for the old package and under New for the new one (AC 2's key).</li>
+  <li><strong>Same CVE and package, several installed versions</strong> (two targets): one row, with the versions joined by ", ".</li>
+  <li><strong>Severity re-rated between scans</strong> (Trivy DB update): Still present shows the newer scan's severity. The row doesn't flag the change; that's out of scope.</li>
+  <li><strong>Same image scanned twice</strong>: the "same image" note on the newer card, and usually empty Fixed and New ("None").</li>
+  <li><strong>Different repositories</strong> (via a hand-edited URL): allowed. The breadcrumb follows the newer scan's repository.</li>
+  <li><strong>Untagged scan</strong> (<code>imageRef</code> <code>''</code>): its end card reads "untagged" in muted italics, with the image ID. It can't be picked in History, but it can come from a URL.</li>
+  <li><strong>Image deleted from the host</strong>: no effect, because the page reads only the database.</li>
+  <li><strong>Runtime down</strong>: no banner and no effect, because the route has no <code>data.runtime</code>.</li>
+  <li><strong>Missing, malformed or identical ids</strong>: the invalid state, without a request when it can be checked client-side.</li>
+  <li><strong>A scan deleted or never existing</strong>: the not-found state.</li>
+  <li><strong>Either scan queued, running or failed</strong>: the not-succeeded state, with links to both scans.</li>
+  <li><strong>Unknown <code>?group</code></strong>: treated as <code>fixed</code>, and the URL is left alone.</li>
+  <li><strong>Server error or unreachable</strong>: the error banner with the reason-specific line and Try again.</li>
+  <li><strong>Unsafe <code>primaryUrl</code></strong> (not http or https): the CVE id shows as plain text, as on the result page.</li>
+  <li><strong>History poll while two rows are selected</strong>: the selection stays. An id that disappears or stops being succeeded is dropped, and the hint updates.</li>
+  <li><strong>Large groups</strong> (hundreds of rows): all rendered. The table is plain markup with <code>track</code> by key, and the result page renders the same volume.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go, <code>internal/scan/diff_test.go</code></strong>:
+    <ul>
+      <li><code>TestDiffSplitsIntoThreeGroups</code></li>
+      <li><code>TestDiffVersionBumpIsStillPresent</code></li>
+      <li><code>TestDiffSameCVEOtherPackageIsFixedAndNew</code></li>
+      <li><code>TestDiffIdenticalScansHaveNoFixedOrNew</code></li>
+      <li><code>TestDiffEmptyScans</code> (both empty, one empty)</li>
+      <li><code>TestDiffCollapsesInstalledVersions</code> (one row, distinct versions, most severe severity)</li>
+      <li><code>TestDiffSeverityFromNewerForStill</code></li>
+      <li><code>TestDiffFixedVersionPrefersNewer</code></li>
+      <li><code>TestDiffCountsMatchRows</code></li>
+      <li><code>TestDiffRowOrder</code> (severity, then natural CVE and package order)</li>
+      <li><code>TestDiffGroupsNeverNil</code></li>
+    </ul></li>
+  <li><strong>Go, <code>internal/scan/queue_compare_test.go</code></strong> (real SQLite store):
+    <ul>
+      <li><code>TestCompareOrdersByFinishedAt</code> (both argument orders)</li>
+      <li><code>TestCompareTieBreaksOnID</code></li>
+      <li><code>TestCompareNotFound</code></li>
+      <li><code>TestCompareNotSucceeded</code> (queued, running, failed)</li>
+    </ul></li>
+  <li><strong>Go, <code>internal/httpapi/scans_compare_test.go</code></strong>:
+    <ul>
+      <li><code>TestScanCompareOK</code> (body shape; empty version lists are <code>[]</code>, not <code>null</code>)</li>
+      <li><code>TestScanCompareSameBodyEitherOrder</code></li>
+      <li><code>TestScanCompareInvalidIDs</code> (missing, malformed, equal → 400)</li>
+      <li><code>TestScanCompareNotFound</code></li>
+      <li><code>TestScanCompareNotSucceeded</code> (409)</li>
+      <li><code>TestScanCompareStoreError</code> (500)</li>
+      <li><code>TestScanCompareRequiresSession</code></li>
+      <li><code>TestScanCompareRouteNotShadowedByID</code></li>
+    </ul></li>
+  <li><strong>Angular, <code>scans.service.spec.ts</code></strong>: <code>compare</code> builds the URL, validates the body, and maps 400 to <code>invalid</code>, 404 to <code>not-found</code>, 409 to <code>not-succeeded</code>, 500 to server, status 0 to unreachable, and a malformed body to unreachable.</li>
+  <li><strong>Angular, <code>scans/compare-group-card.spec.ts</code></strong>: total and pills; "None" when empty; <code>aria-pressed</code> and "✓ Showing" when pressed; it emits on click, also when empty.</li>
+  <li><strong>Angular, <code>scans/scan-compare-page.spec.ts</code></strong>:
+    <ul>
+      <li>the end cards render older left and newer right, with ref, short id, date and links;</li>
+      <li>the "same image" note;</li>
+      <li>the default group is Fixed;</li>
+      <li><code>?group=new</code> shows New, and an unknown group falls back to Fixed;</li>
+      <li>clicking a card writes <code>?group</code> with <code>replaceUrl</code> and makes no new HTTP call;</li>
+      <li>the row columns for each group, the "—" cells, joined versions, the changed-version highlight and "No fix";</li>
+      <li>an unsafe URL renders as plain text;</li>
+      <li>an identical comparison shows "None" on the Fixed and New cards and in the table;</li>
+      <li>the invalid state without an HTTP call (missing, malformed, equal ids), and the invalid state from a 400;</li>
+      <li>not-found;</li>
+      <li>not-succeeded with both links;</li>
+      <li>the error banner, and Try again reloads;</li>
+      <li>the heading is focused.</li>
+    </ul></li>
+  <li><strong>Angular, <code>scans/scan-history-page.spec.ts</code></strong>:
+    <ul>
+      <li>checkboxes only on succeeded rows;</li>
+      <li>none at all with fewer than two succeeded scans;</li>
+      <li>the hint goes "Select two scans to compare" → "1 of 2 selected" → "2 of 2 selected";</li>
+      <li>a third checkbox is disabled with its title;</li>
+      <li>Compare is a link with <code>a</code> and <code>b</code> once two are selected, and <code>aria-disabled</code> otherwise;</li>
+      <li>a checkbox click doesn't navigate the row;</li>
+      <li>a poll keeps the selection, and drops ids that disappear.</li>
+    </ul></li>
+  <li><strong>Angular, <code>app.routes.spec.ts</code></strong>: <code>/scans/compare</code> resolves to <code>ScanComparePage</code>.</li>
+  <li><strong>Manual</strong>:
+    <ul>
+      <li>On a podman or docker host, scan <code>nginx:1.25.3</code> and <code>nginx:1.27.x</code>, pick both in History, and Compare. Check that Fixed lists the CVEs the upgrade fixed, and that Still present shows version bumps.</li>
+      <li>Swap <code>a</code> and <code>b</code> in the URL: the same page.</li>
+      <li>Reload, and open the URL in a new tab: the same page.</li>
+      <li>Scan one tag twice and compare: Fixed and New show "None".</li>
+      <li>Check both themes.</li>
+      <li>Save screenshots to <code>docs/designs/ui/story-015/</code>.</li>
+    </ul></li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Comparing more than two scans, or a trend over time (the epic excludes trend charts).</li>
+  <li>Search, severity filter or "Has fix" filter inside a group; the group cards are the only filter.</li>
+  <li>Flagging CVEs whose severity changed between the two scans.</li>
+  <li>Persisting or caching comparisons; story 017 decides whether it caches "would fix" counts.</li>
+  <li>Waiting for or polling a running scan from the compare page.</li>
+  <li>Exporting a comparison (CSV or JSON).</li>
+  <li>A compare entry point anywhere other than History (story 017 adds its own for candidates).</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps; each leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☑ Go: <code>scan.Diff</code>, <code>DiffRow</code>, <code>DiffGroup</code> and <code>Comparison</code> in <code>internal/scan/diff.go</code>, with <code>diff_test.go</code>.</li>
+  <li>☑ Go: <code>ErrNotSucceeded</code> and <code>Queue.Compare</code>, with <code>queue_compare_test.go</code>.</li>
+  <li>☑ Go: <code>GET /api/scans/compare</code> handler, JSON types, route and the <code>ScanQueue</code> interface, with <code>scans_compare_test.go</code>.</li>
+  <li>☑ Angular: the compare model types, <code>scanCompareUrl</code>, <code>isScanComparison</code>, <code>ScansService.compare</code>, and <code>scans/safe-url.ts</code> (result page switched to it), with specs.</li>
+  <li>☑ Angular: <code>CompareGroupCard</code>, with its spec.</li>
+  <li>☑ Angular: <code>ScanComparePage</code> (all states, <code>?group</code> sync) and its route, with specs.</li>
+  <li>☑ Angular: History selection column, hint and Compare link, with specs.</li>
+  <li>☑ Manual check on a real host, screenshots in <code>docs/designs/ui/story-015/</code>, and the story, epic and design status updated.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+
+<figure class="mockup" id="mockup-compare-content" data-screen="compare" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — content, Fixed shown (/scans/compare?a=…&amp;b=…)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><a>nginx</a><span>›</span><span>Compare</span></nav>
+<h3>Compare scans</h3>
+<div class="ends">
+  <div class="card end"><div class="lbl">Older</div><div class="ref"><a class="ink">nginx:1.25.3</a></div><div class="facts"><code title="sha256:a875f2c1e3b0…">a875f2c1e3b0</code><span title="2026-12-07 10:15:02">2026-12-07 10:15</span></div></div>
+  <div class="arrow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+  <div class="card end"><div class="lbl">Newer</div><div class="ref"><a class="ink">nginx:1.27.3</a></div><div class="facts"><code title="sha256:b5c2e8a17d40…">b5c2e8a17d40</code><span title="2026-12-08 10:20:11">2026-12-08 10:20</span></div></div>
+</div>
+<div class="groups">
+  <div class="grp fixed pressed" role="button" aria-pressed="true" data-component="new:CompareGroupCard"><span class="showing">✓ Showing</span><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Fixed</span><span class="sub">In the older scan only</span><b>110</b><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 16</span><span class="sev medium">M 33</span><span class="sev low">L 57</span><span class="sev unknown">U 1</span></span></div>
+  <div class="grp new" role="button" aria-pressed="false" data-component="new:CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New</span><span class="sub">In the newer scan only</span><b>2</b><span class="pills" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low">L 1</span><span class="sev unknown zero">U 0</span></span></div>
+  <div class="grp still" role="button" aria-pressed="false" data-component="new:CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>Still present</span><span class="sub">In both scans</span><b>49</b><span class="pills" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 2</span><span class="sev medium">M 8</span><span class="sev low">L 39</span><span class="sev unknown zero">U 0</span></span></div>
+</div>
+<div class="tablehead"><h4>Fixed CVEs (110)</h4></div>
+<div class="card"><table><thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Older version</th><th>Newer version</th><th>Fixed in</th><th>Title</th></tr></thead><tbody>
+<tr><td><a class="cve">CVE-2024-6387</a></td><td><span class="sev critical">CRITICAL</span></td><td>openssh-client</td><td class="ver">1:9.2p1-2+deb12u2</td><td><span class="dash">—</span></td><td class="ver fix">1:9.2p1-2+deb12u3</td><td class="title">regreSSHion: remote code execution in sshd signal handler</td></tr>
+<tr><td><a class="cve">CVE-2024-45491</a></td><td><span class="sev critical">CRITICAL</span></td><td>libexpat1</td><td class="ver">2.5.0-1</td><td><span class="dash">—</span></td><td class="ver fix">2.5.0-1+deb12u1</td><td class="title">Integer overflow in dtdCopy</td></tr>
+<tr><td><a class="cve">CVE-2023-44487</a></td><td><span class="sev high">HIGH</span></td><td>libnghttp2-14</td><td class="ver">1.52.0-1+deb12u1</td><td><span class="dash">—</span></td><td class="ver fix">1.52.0-1+deb12u2</td><td class="title">HTTP/2 Rapid Reset</td></tr>
+<tr><td><a class="cve">CVE-2024-2511</a></td><td><span class="sev medium">MEDIUM</span></td><td>libssl3</td><td class="ver">3.0.11-1~deb12u2</td><td><span class="dash">—</span></td><td class="ver fix">3.0.13-1~deb12u1</td><td class="title">Unbounded memory growth with session handling in TLSv1.3</td></tr>
+<tr><td><a class="cve">CVE-2024-2511</a></td><td><span class="sev medium">MEDIUM</span></td><td>openssl</td><td class="ver">3.0.11-1~deb12u2</td><td><span class="dash">—</span></td><td class="ver fix">3.0.13-1~deb12u1</td><td class="title">Unbounded memory growth with session handling in TLSv1.3</td></tr>
+<tr><td><a class="cve">CVE-2023-50387</a></td><td><span class="sev low">LOW</span></td><td>libsystemd0</td><td class="ver">252.17-1~deb12u1</td><td><span class="dash">—</span></td><td class="nofix">No fix</td><td class="title">KeyTrap: DNSSEC verification complexity</td></tr>
+</tbody></table></div>
+<p class="muted small note">All 110 rows are listed; six shown here. CVE links open <code>primaryUrl</code> in a new tab.</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-compare-still" data-screen="compare" data-state="still-present" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — Still present shown (?group=still), with version bumps</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><a>nginx</a><span>›</span><span>Compare</span></nav>
+<h3>Compare scans</h3>
+<div class="ends">
+  <div class="card end"><div class="lbl">Older</div><div class="ref"><a class="ink">nginx:1.25.3</a></div><div class="facts"><code>a875f2c1e3b0</code><span>2026-12-07 10:15</span></div></div>
+  <div class="arrow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+  <div class="card end"><div class="lbl">Newer</div><div class="ref"><a class="ink">nginx:1.27.3</a></div><div class="facts"><code>b5c2e8a17d40</code><span>2026-12-08 10:20</span></div></div>
+</div>
+<div class="groups">
+  <div class="grp fixed" role="button" aria-pressed="false" data-component="new:CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Fixed</span><span class="sub">In the older scan only</span><b>110</b><span class="pills"><span class="sev critical">C 3</span><span class="sev high">H 16</span><span class="sev medium">M 33</span><span class="sev low">L 57</span><span class="sev unknown">U 1</span></span></div>
+  <div class="grp new" role="button" aria-pressed="false" data-component="new:CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New</span><span class="sub">In the newer scan only</span><b>2</b><span class="pills"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low">L 1</span><span class="sev unknown zero">U 0</span></span></div>
+  <div class="grp still pressed" role="button" aria-pressed="true" data-component="new:CompareGroupCard"><span class="showing">✓ Showing</span><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>Still present</span><span class="sub">In both scans</span><b>49</b><span class="pills"><span class="sev critical zero">C 0</span><span class="sev high">H 2</span><span class="sev medium">M 8</span><span class="sev low">L 39</span><span class="sev unknown zero">U 0</span></span></div>
+</div>
+<div class="tablehead"><h4>Still present (49)</h4></div>
+<div class="card"><table><thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Older version</th><th>Newer version</th><th>Fixed in</th><th>Title</th></tr></thead><tbody>
+<tr><td><a class="cve">CVE-2024-0727</a></td><td><span class="sev high">HIGH</span></td><td>libssl3</td><td class="ver">3.0.11-1~deb12u2</td><td class="ver"><span class="bump" title="Package changed; CVE still present">3.0.15-1~deb12u1</span></td><td class="nofix">No fix</td><td class="title">PKCS12 Decoding crashes</td></tr>
+<tr><td><a class="cve">CVE-2023-45853</a></td><td><span class="sev high">HIGH</span></td><td>zlib1g</td><td class="ver">1:1.2.13.dfsg-1</td><td class="ver">1:1.2.13.dfsg-1</td><td class="nofix">No fix</td><td class="title">Integer overflow in zipOpenNewFileInZip4_6</td></tr>
+<tr><td><a class="cve">CVE-2023-4641</a></td><td><span class="sev medium">MEDIUM</span></td><td>login</td><td class="ver">1:4.13+dfsg1-1</td><td class="ver"><span class="bump" title="Package changed; CVE still present">1:4.13+dfsg1-1+b1</span></td><td class="nofix">No fix</td><td class="title">Possible password leak during passwd(1) change</td></tr>
+<tr><td><a class="cve">CVE-2011-3374</a></td><td><span class="sev low">LOW</span></td><td>apt</td><td class="ver">2.6.1</td><td class="ver">2.6.1</td><td class="nofix">No fix</td><td class="title">Not verifying downloaded files with Release.gpg</td></tr>
+<tr><td><a class="cve">TEMP-0841856-B18BAF</a></td><td><span class="sev low">LOW</span></td><td>bash</td><td class="ver">5.2.15-2+b2</td><td class="ver"><span class="bump" title="Package changed; CVE still present">5.2.15-2+b7</span></td><td class="nofix">No fix</td><td class="title">[Privilege escalation possible to other user than root]</td></tr>
+</tbody></table></div>
+<p class="muted small note">A highlighted newer version means the package was upgraded but the CVE is still there (AC 2).</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-compare-identical" data-screen="compare" data-state="identical" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — identical (same image scanned twice)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><a>nginx</a><span>›</span><span>Compare</span></nav>
+<h3>Compare scans</h3>
+<div class="ends">
+  <div class="card end"><div class="lbl">Older</div><div class="ref"><a class="ink">nginx:1.25.3</a></div><div class="facts"><code>a875f2c1e3b0</code><span>2026-12-07 10:15</span></div></div>
+  <div class="arrow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+  <div class="card end"><div class="lbl">Newer</div><div class="ref"><a class="ink">nginx:1.25.3</a></div><div class="facts"><code>a875f2c1e3b0</code><span>2026-12-08 02:00</span><span class="muted">· same image</span></div></div>
+</div>
+<div class="groups">
+  <div class="grp fixed pressed" role="button" aria-pressed="true" data-component="new:CompareGroupCard"><span class="showing">✓ Showing</span><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Fixed</span><span class="sub">In the older scan only</span><span class="none">None</span></div>
+  <div class="grp new" role="button" aria-pressed="false" data-component="new:CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New</span><span class="sub">In the newer scan only</span><span class="none">None</span></div>
+  <div class="grp still" role="button" aria-pressed="false" data-component="new:CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>Still present</span><span class="sub">In both scans</span><b>139</b><span class="pills"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 76</span><span class="sev unknown">U 1</span></span></div>
+</div>
+<div class="tablehead"><h4>Fixed CVEs (0)</h4></div>
+<div class="card"><div class="tbl-none"><strong>None</strong><span class="muted">No CVE in the older scan is missing from the newer one.</span></div></div>
+<p class="muted small note">New, when chosen, reads "None" and "No CVE in the newer scan is missing from the older one."</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-compare-loading" data-screen="compare" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — loading</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" aria-busy="true">
+<nav class="crumbs"><a>Scans</a><span>›</span><span class="skel" style="width:90px"></span></nav>
+<h3>Compare scans</h3>
+<div class="ends">
+  <div class="card end"><span class="skel" style="width:50px"></span><br><span class="skel big" style="width:150px;margin:6px 0"></span><br><span class="skel" style="width:180px"></span></div>
+  <div class="arrow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+  <div class="card end"><span class="skel" style="width:50px"></span><br><span class="skel big" style="width:150px;margin:6px 0"></span><br><span class="skel" style="width:180px"></span></div>
+</div>
+<div class="groups">
+  <div class="grp" style="cursor:default"><span class="skel" style="width:70px"></span><span class="skel num"></span><span class="skel" style="width:230px"></span></div>
+  <div class="grp" style="cursor:default"><span class="skel" style="width:50px"></span><span class="skel num"></span><span class="skel" style="width:230px"></span></div>
+  <div class="grp" style="cursor:default"><span class="skel" style="width:100px"></span><span class="skel num"></span><span class="skel" style="width:230px"></span></div>
+</div>
+<div class="card" style="margin-top:18px"><table><thead><tr><th>CVE</th><th>Severity</th><th>Package</th><th>Older version</th><th>Newer version</th><th>Fixed in</th><th>Title</th></tr></thead><tbody>
+<tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:220px"></span></td></tr>
+<tr><td><span class="skel" style="width:120px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:200px"></span></td></tr>
+<tr><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:60px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:100px"></span></td><td><span class="skel" style="width:90px"></span></td><td><span class="skel" style="width:240px"></span></td></tr>
+</tbody></table></div>
+<p class="muted small note">Screen readers hear "Loading comparison…". The h1 stays "Compare scans" so focus lands on real text.</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-compare-invalid" data-screen="compare" data-state="invalid" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — invalid (ids missing, malformed or equal)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>Compare</span></nav>
+<h3>Compare scans</h3>
+<div class="card empty"><h4>Nothing to compare.</h4><p class="muted">Pick two scans on an image’s scan history, then click Compare. Start from the <a>Scan queue</a>.</p></div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-compare-not-found" data-screen="compare" data-state="not-found" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — not-found (404)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>Compare</span></nav>
+<h3>Compare scans</h3>
+<div class="card empty"><h4>One of these scans doesn’t exist.</h4><p class="muted">It may have been removed. Pick two scans from the scan history again, starting from the <a>Scan queue</a>.</p></div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-compare-not-succeeded" data-screen="compare" data-state="not-succeeded" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — not-succeeded (409)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>Compare</span></nav>
+<h3>Compare scans</h3>
+<div class="card empty"><h4>Only finished, successful scans can be compared.</h4><p class="muted">Open each scan to see its status: <a>First scan</a> · <a>Second scan</a></p></div>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-compare-error" data-screen="compare" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Compare scans — error (server)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanComparePage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>Compare</span></nav>
+<h3>Compare scans</h3>
+<div class="banner" role="alert" data-component="Banner"><strong>Couldn’t load the comparison.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.<div><span class="btn" role="button">Try again</span></div></div>
+<p class="muted small note">Unreachable variant: "The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again."</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-history-selected-one" data-screen="history" data-state="selected-one" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — one scan selected</figcaption>
+  <div class="frame frame-desktop" data-component="ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>nginx</span></nav><div class="head"><h3>nginx</h3><div class="actions-r"><span class="hint">1 of 2 selected</span><span class="btn pri off" role="button" aria-disabled="true" title="1 of 2 selected" data-component="MatButton">Compare</span></div></div><p class="muted">Every scan of this repository, across all its tags. Newest first.</p><div class="card"><table><thead><tr><th><span class="sr-only"></span></th><th>Date</th><th>Tag</th><th>Image ID</th><th>Severity</th><th>Trigger</th><th>Status</th><th></th></tr></thead><tbody>
+<tr class="click"><td class="pick"></td><td><a class="date">2026-12-08 10:31</a></td><td class="tag">1.27.3</td><td><code>b5c2e8a17d40</code></td><td><span class="dash">—</span></td><td>alice</td><td><span class="chip run" data-component="StatusChip">running</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click sel"><td class="pick"><span class="pickhit"><span class="cb on"></span></span></td><td><a class="date">2026-12-08 10:20</a></td><td class="tag">1.27.3</td><td><code>b5c2e8a17d40</code></td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 2</span><span class="sev medium">M 9</span><span class="sev low">L 40</span><span class="sev unknown zero">U 0</span></span></td><td>upgrade: admin</td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click"><td class="pick"><span class="pickhit"><span class="cb"></span></span></td><td><a class="date">2026-12-08 02:00</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="pills"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 76</span><span class="sev unknown">U 1</span></span></td><td>schedule</td><td><span class="chip ok">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click"><td class="pick"><span class="pickhit"><span class="cb"></span></span></td><td><a class="date">2026-12-07 10:15</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="pills"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 76</span><span class="sev unknown">U 1</span></span></td><td>alice</td><td><span class="chip ok">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click"><td class="pick"></td><td><a class="date">2026-12-06 14:02</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="dash">—</span></td><td>admin</td><td><span class="chip bad">failed</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+</tbody></table></div><p class="muted small note">Only succeeded rows have a checkbox. With nothing selected the hint reads "Select two scans to compare".</p>
+</div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-history-selected-two" data-screen="history" data-state="selected-two" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — two scans selected, Compare on</figcaption>
+  <div class="frame frame-desktop" data-component="ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>nginx</span></nav><div class="head"><h3>nginx</h3><div class="actions-r"><span class="hint">2 of 2 selected</span><a class="btn pri" data-component="MatButton">Compare</a></div></div><p class="muted">Every scan of this repository, across all its tags. Newest first.</p><div class="card"><table><thead><tr><th></th><th>Date</th><th>Tag</th><th>Image ID</th><th>Severity</th><th>Trigger</th><th>Status</th><th></th></tr></thead><tbody>
+<tr class="click"><td class="pick"></td><td><a class="date">2026-12-08 10:31</a></td><td class="tag">1.27.3</td><td><code>b5c2e8a17d40</code></td><td><span class="dash">—</span></td><td>alice</td><td><span class="chip run">running</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click sel"><td class="pick"><span class="pickhit"><span class="cb on"></span></span></td><td><a class="date">2026-12-08 10:20</a></td><td class="tag">1.27.3</td><td><code>b5c2e8a17d40</code></td><td><span class="pills"><span class="sev critical zero">C 0</span><span class="sev high">H 2</span><span class="sev medium">M 9</span><span class="sev low">L 40</span><span class="sev unknown zero">U 0</span></span></td><td>upgrade: admin</td><td><span class="chip ok">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click"><td class="pick"><span class="pickhit" title="Two scans selected. Clear one to pick another."><span class="cb dis"></span></span></td><td><a class="date">2026-12-08 02:00</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="pills"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 76</span><span class="sev unknown">U 1</span></span></td><td>schedule</td><td><span class="chip ok">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click sel"><td class="pick"><span class="pickhit"><span class="cb on"></span></span></td><td><a class="date">2026-12-07 10:15</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="pills"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 76</span><span class="sev unknown">U 1</span></span></td><td>alice</td><td><span class="chip ok">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click"><td class="pick"></td><td><a class="date">2026-12-06 14:02</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="dash">—</span></td><td>admin</td><td><span class="chip bad">failed</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+</tbody></table></div><p class="muted small note">Compare is now a link to <code>/scans/compare?a=…&amp;b=…</code>. The third succeeded checkbox is disabled (hover title shown on its hit area).</p>
+</div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>
