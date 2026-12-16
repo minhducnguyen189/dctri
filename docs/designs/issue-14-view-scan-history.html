@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="14">
+<meta name="doc:story" content="014">
+<meta name="doc:status" content="implemented">
+<title>Design: View scan history for an image (issue #14)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups — token names mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --err-bg:#F3CCC6;--err-st:#C23B2F;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--red-t:#F08A7E;--err-bg:#4D2226;--err-st:#F08A7E;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1}
+  #mockups h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;color:var(--ink);border:0;padding:0}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} #mockups .sp{justify-content:space-between}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.off{opacity:.45;box-shadow:none} #mockups .btn.sm{padding:4px 10px;font-size:12px;border-radius:9px;outline-offset:-3px}
+  /* Table */
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16);padding:8px 14px}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups th.num,#mockups td.num{text-align:right}
+  #mockups .cb{display:inline-block;width:14px;height:14px;border:1.5px dashed var(--muted);border-radius:4px;vertical-align:middle;background:var(--input)}
+  #mockups a.repo{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-style:dashed;text-underline-offset:3px}
+  #mockups .sortbtn{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;margin:-4px -8px;border-radius:8px;color:var(--muted);font:inherit;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+  #mockups .sortbtn.on{color:var(--ink);background:var(--code)}
+  #mockups .sortbtn svg{flex:none}
+  /* Latest scan cell (ScanCell) */
+  #mockups .cell{display:inline-flex;flex-direction:column;align-items:flex-start;gap:3px}
+  #mockups .meta{display:inline-flex;align-items:center;gap:6px;min-height:24px}
+  #mockups .pills{display:inline-flex;gap:4px;padding:2px;border-radius:9px}
+  #mockups .sev{display:inline-block;min-width:38px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.critical{background:var(--red);color:#fff} #mockups .sev.high{background:var(--orange);color:#fff}
+  #mockups .sev.medium{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .sev.low{background:var(--denim);color:#fff}
+  #mockups .sev.unknown{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{background:transparent;color:var(--muted);outline:1px dashed var(--line);box-shadow:none}
+  #mockups .when{color:var(--muted);font-size:12.5px;font-weight:600}
+  #mockups .none{color:var(--muted);font-style:italic;font-weight:700;font-size:13px}
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px;white-space:nowrap}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.sm{padding:1px 8px;font-size:11.5px}
+  #mockups .failed{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 11px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;font-weight:800;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px}
+  #mockups .failed.sm{min-height:24px;padding:0 9px;font-size:11.5px}
+  #mockups .errrow td{padding-top:0}
+  #mockups .errbox{border-radius:10px;padding:8px 12px;background:var(--err-bg);outline:1.5px dashed var(--err-st);outline-offset:-4px;font-size:12.5px;white-space:normal}
+  #mockups .more td{color:var(--muted);font-style:italic;text-align:center}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--code);vertical-align:middle}
+  #mockups .skel.big{height:26px;width:90px}
+  /* Scan history page (new:ScanHistoryPage) */
+  #mockups .content{max-width:1040px}
+  #mockups .crumbs{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .crumbs a{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:4px}
+  #mockups .actions-r{display:flex;align-items:center;gap:10px;position:relative}
+  #mockups .hint{color:var(--muted);font-size:12.5px;font-weight:700}
+  #mockups .btn.off{cursor:not-allowed}
+  #mockups .tip{position:absolute;right:0;top:calc(100% + 8px);padding:5px 10px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,.25);z-index:1}
+  #mockups .tip::before{content:"";position:absolute;right:28px;top:-5px;border:5px solid transparent;border-top:0;border-bottom-color:var(--ink)}
+  #mockups .card{margin-top:12px}
+  #mockups tr.click td{cursor:pointer}
+  #mockups tr.click.hover td{background:var(--code)}
+  #mockups a.date{color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-style:dashed;text-underline-offset:3px;font-variant-numeric:tabular-nums}
+  #mockups .tag{font-weight:700}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .dash{color:var(--muted)}
+  #mockups .chev{color:var(--muted);text-align:right}
+  #mockups .empty{padding:22px 24px}
+  #mockups .empty h4{margin:0 0 4px;font-size:16px;font-weight:800}
+  #mockups .empty a,#mockups .banner a{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .banner{border-radius:12px;padding:12px 16px;margin-top:12px;background:var(--err-bg);color:var(--ink);outline:1.5px dashed var(--err-st);outline-offset:-5px}
+  #mockups .banner .btn{margin-top:8px}
+  /* Image detail facts card + Scan queue History link */
+  #mockups .facts{display:grid;grid-template-columns:110px 1fr;gap:10px 16px;margin:0;padding:6px 4px}
+  #mockups .facts dt{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+  #mockups .facts dd{margin:0}
+  #mockups .tagpill{display:inline-block;margin-right:6px;padding:1px 9px;border-radius:999px;background:var(--code);font-weight:700;font-size:12.5px}
+  #mockups .fullid{margin-left:8px;color:var(--muted);font-size:12px}
+  #mockups .histlink{display:inline-flex;align-items:center;gap:5px;margin-right:14px;color:var(--ink);font-weight:800;text-decoration:underline;text-decoration-style:dashed;text-underline-offset:3px}
+  #mockups .new{outline:2px solid var(--green);outline-offset:3px;border-radius:6px}
+  #mockups .qlink{margin-left:8px;font-size:12px;font-weight:800;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+  #mockups h4.sub{margin:18px 0 0;font-size:16px;font-weight:800}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: View scan history for an image (issue #14)</h1>
+<p>Story: <a href="../stories/story-014-view-scan-history.html">story-014-view-scan-history</a> · Epic: <a href="../epics/epic-004-compare-scan-history.html">epic-004-compare-scan-history</a></p>
+
+<h2>Summary</h2>
+<p>A new page, <code>/scans/history?repo=nginx</code>, lists every scan of one image repository across all its tags, newest first: date, tag, image ID, severity counts, trigger and status. Each row opens the story 012 result page. The page reads only the database through a new <code>GET /api/scans/history?repo=…</code> endpoint. That endpoint finds the repository's scans by matching <code>scan_jobs.image_ref</code> at query time, with no migration, so scans of images deleted from the host still show. The image detail page and the Scan queue link to it. The Compare button is drawn but stays disabled until story 015.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given an image repository (e.g. <code>nginx</code>) with several scans across tags, when I open its History tab, then I see every scan with date, tag, image ID, severity counts, trigger (user/schedule/upgrade), and status, newest first.</td><td><code>GET /api/scans/history?repo=nginx</code> returns every job whose <code>image_ref</code> is <code>nginx:&lt;tag&gt;</code>, in all four statuses, ordered <code>id DESC</code>. Ids are UUIDv7, so that is newest first. <code>ScanHistoryPage</code> renders the columns Date (<code>finishedAt</code>, or <code>queuedAt</code> while queued or running), Tag (<code>tagOf(imageRef)</code>), Image ID (12-hex short ID), Severity (<code>SeverityCounts</code>, or "—" unless succeeded), Trigger (<code>triggeredByLabel</code>: <code>alice</code>, <code>schedule: nightly</code>, <code>upgrade: alice</code>) and Status (<code>StatusChip</code>). The image page's "Scan history" links open it. History is its own page rather than a tab; see the UI mockups note.</td></tr>
+    <tr><td>AC 2: Given I click a history row, then the full scan result (story-012 view) opens.</td><td>The Date cell is a real <code>&lt;a routerLink="/scans/:id"&gt;</code>, the keyboard and screen-reader target. A click anywhere else on the row navigates to the same URL, unless the click was on a link or the user is selecting text. That works for every status, because <code>/scans/:id</code> already renders queued, running and failed jobs.</td></tr>
+    <tr><td>AC 3: Given an image was deleted from the host, when I open History via the global Scans page, then its past scans are still listed.</td><td>Every tagged row on the Scan queue page (<code>/scans</code>) gets a small "History" link to <code>/scans/history?repo=&lt;repository&gt;</code>. The history endpoint and page read only <code>scan_jobs</code>, never the engine, so a deleted image's scans still list, and the page works while the runtime is down (no <code>data.runtime</code> on the route).</td></tr>
+    <tr><td>AC 4: Given a repository with a single scan, when I open History, then the "Compare" action is disabled with a tooltip "Need at least two scans".</td><td>With fewer than two <strong>succeeded</strong> scans (failed, queued and running scans can't be compared), the Compare button gets <code>aria-disabled="true"</code> and <code>title="Need at least two scans"</code>, and the same text shows as the visible hint beside it, so keyboard and touch users can read it as well. With two or more, story 014 still keeps it disabled, with "Comparing scans is coming soon". Story 015 replaces that branch with the selection and the link.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>New route</strong> <code>scans/history</code>, lazy-loaded <code>ScanHistoryPage</code>, title "Scan history · dctri". It is listed <em>before</em> <code>scans/:id</code> in <code>app.routes.ts</code>, so "history" is never read as a scan id. No <code>data.runtime</code>, because it reads only the database. The sidebar highlights <strong>Scans</strong> (prefix match on <code>/scans</code>). The repository comes from the <code>repo</code> query parameter, which keeps slashes and ports (<code>ghcr.io/acme/api</code>, <code>localhost:5000/app</code>) readable and shareable.</li>
+  <li><strong>Header</strong>: breadcrumb <code>Scans › nginx</code>, then the <code>h1</code> as the repository name (focused after navigation, like the other pages). The intro line is "Every scan of this repository, across all its tags. Newest first." The Compare button sits at the right of the header row, with its hint text to its left.</li>
+  <li><strong>States</strong>:
+    <ul>
+      <li><strong>loading</strong>: skeleton table, three rows, <code>aria-busy</code>, screen-reader text "Loading scan history…".</li>
+      <li><strong>content</strong>: the table. While any row is queued or running, the page polls every <code>SCAN_POLL_MS</code> with <code>pollWhile</code>, as the Scan queue does.</li>
+      <li><strong>single-scan</strong>: fewer than two succeeded scans. Compare is disabled with "Need at least two scans".</li>
+      <li><strong>empty</strong>: valid repository, no scans. The card says "No scans of nginx yet." and "Scan one of its tags from the Images page and it shows up here." Compare is hidden.</li>
+      <li><strong>invalid</strong>: <code>repo</code> missing or rejected by the API (400 <code>invalid_repository</code>). The card says "No image repository to show." and "Open History from an image or from the Scan queue." Compare is hidden. The breadcrumb ends "History".</li>
+      <li><strong>error</strong>: the shared <code>Banner</code> with "Couldn’t load the scan history." plus the usual <code>docker compose ps</code> or <code>docker compose logs dctri</code> line and a Try again button, the same copy pattern as the Scan queue.</li>
+    </ul></li>
+  <li><strong>Row interaction</strong>: rows highlight on hover with the <code>--code</code> background and have <code>cursor:pointer</code>. The Date link is the single tab stop per row and carries the focus ring. Its accessible name is the visible date. A visually hidden caption "Scan history of nginx" labels the table.</li>
+  <li><strong>Compare</strong>: a <code>matButton</code> with the stitched primary style, always <code>aria-disabled="true"</code> in this story (not the native <code>disabled</code> attribute, which would drop it from the tab order and hide the tooltip from keyboard users), opacity .45 and <code>cursor:not-allowed</code>. The hint text and the <code>title</code> are always the same string.</li>
+  <li><strong>Image detail page</strong> (<code>/images/:id</code>): the facts card gets a new row, "Scan history", after Created. It holds one link per distinct repository among the image's tags, in natural order, each reading "&lt;repository&gt; history" with a small clock icon. An untagged image shows "—" in muted text.</li>
+  <li><strong>Scan queue</strong> (<code>/scans</code>): each tagged row gets a small muted "History" link after the image name, with <code>aria-label="Scan history of nginx"</code>. Untagged rows (<code>imageRef</code> <code>''</code>) get none. The image-name link is unchanged.</li>
+  <li><strong>Reused components</strong>: <code>SeverityCounts</code>, <code>StatusChip</code> (with the Scan queue's status→tone map, moved to <code>scans/status-tone.ts</code> so both pages share it), <code>Banner</code>, <code>triggeredByLabel</code>, <code>pollWhile</code>, and the existing crumbs, card, table and skeleton styles.</li>
+  <li><strong>New components</strong>: <code>ScanHistoryPage</code> only. Rows are plain template markup, as on the Scan queue.</li>
+  <li><strong>New theme tokens</strong>: none. Every color in the mockups is an existing token in <code>web/src/styles/_tokens.scss</code>.</li>
+  <li><strong>ui-ux-pro-max</strong>: three queries. "clickable table row link" <code>--domain ux</code> returned only the table-overflow rule; the table already sits in an <code>overflow-x:auto</code> wrapper. "disabled button tooltip explanation" <code>--domain ux</code> said to show disabled state clearly with reduced opacity and a not-allowed cursor; applied. A tooltip alone is hover-only, so the reason is also visible text. "breadcrumb back navigation" <code>--domain ux</code> said to preserve history: row clicks use normal <code>router.navigate</code> (no <code>replaceUrl</code>), so Back returns to History. Pre-delivery checklist: focus ring on every link and the button, no emoji icons (inline SVG), contrast reuses the shipped pill and chip colors in both themes, and nothing animates.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body; open this file in a browser. Each mockup is the build target for its screen and state, and they follow the OS light or dark theme. Differences from the story's sketches:</p>
+<ul>
+  <li>History is its own page under Scans, not a tab on the image page. The image page has no tab strip yet, and it 404s for deleted images, which AC 3 needs to work. A repository page with tabs can come with epic 005.</li>
+  <li>No row checkboxes, and Compare is disabled; story 015 adds the selection.</li>
+  <li>Five severity pills, including U, as the shipped <code>SeverityCounts</code> component draws them.</li>
+  <li>Full 12-hex image IDs, as on the Images page.</li>
+  <li>The upgrade trigger reads "upgrade: admin", as the shipped <code>triggeredByLabel</code> returns.</li>
+</ul>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Scan history</td><td>content (running row, failed row, deleted user, older tag; one row hovered)</td><td><a href="#mockup-history-content">mockup-history-content</a></td><td>new:ScanHistoryPage, SeverityCounts, StatusChip</td></tr>
+    <tr><td>Scan history</td><td>single-scan (Compare tooltip shown)</td><td><a href="#mockup-history-single-scan">mockup-history-single-scan</a></td><td>new:ScanHistoryPage, SeverityCounts, StatusChip</td></tr>
+    <tr><td>Scan history</td><td>loading</td><td><a href="#mockup-history-loading">mockup-history-loading</a></td><td>new:ScanHistoryPage</td></tr>
+    <tr><td>Scan history</td><td>empty</td><td><a href="#mockup-history-empty">mockup-history-empty</a></td><td>new:ScanHistoryPage</td></tr>
+    <tr><td>Scan history</td><td>invalid</td><td><a href="#mockup-history-invalid">mockup-history-invalid</a></td><td>new:ScanHistoryPage</td></tr>
+    <tr><td>Scan history</td><td>error</td><td><a href="#mockup-history-error">mockup-history-error</a></td><td>new:ScanHistoryPage, Banner</td></tr>
+    <tr><td>Image detail</td><td>scan-history-links</td><td><a href="#mockup-image-detail-history-links">mockup-image-detail-history-links</a></td><td>ImageDetailPage (changed)</td></tr>
+    <tr><td>Scan queue</td><td>history-link</td><td><a href="#mockup-scans-history-link">mockup-scans-history-link</a></td><td>ScansPage (changed), StatusChip</td></tr>
+  </tbody>
+</table>
+
+<p>As built:</p>
+<ul>
+  <li>Implementation screenshots (podman host, seeded scans, 1280×800) are in <code>docs/designs/ui/story-014/</code>: <code>impl-history-content-dark.jpg</code>, <code>impl-history-content-light.jpg</code>, <code>impl-history-single-scan.jpg</code>, <code>impl-history-empty.jpg</code>, <code>impl-history-invalid.jpg</code>, <code>impl-image-detail-history-links.jpg</code> and <code>impl-scans-history-link.jpg</code>. The loading and error states are covered by <code>scan-history-page.spec.ts</code>.</li>
+  <li>The empty and invalid cards center their text, as the app's other empty cards (Scan queue, image not found) already do; the mockups drew them left-aligned.</li>
+  <li>Scheduled scans read "schedule" until story 022 adds schedule names, so the mockup's "schedule: nightly" shows that way only once schedules exist.</li>
+  <li>The Compare button also points <code>aria-describedby</code> at the hint, so screen readers announce the reason with the button.</li>
+</ul>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<ul>
+  <li><code>internal/scan/repository.go</code> (new): two pure functions.
+<pre><code>// Repository is ref without its tag: "nginx:1.27" → "nginx",
+// "localhost:5000/app:1.0" → "localhost:5000/app", "" → "".
+// The tag separator is the last ':' after the last '/'.
+func Repository(ref string) string
+
+// ValidRepository reports whether repo can name a repository: 1–255 bytes,
+// no whitespace, no '@', and no ':' after the last '/' (that would be a tag).
+func ValidRepository(repo string) bool</code></pre></li>
+  <li><code>internal/scan/store.go</code>: new <code>ListByRepository(ctx, repo string) ([]JobView, error)</code>, through <code>listViews</code>, which adds counts:
+<pre><code>SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+WHERE substr(image_ref, 1, ?) = ?                 -- n+1, repo || ':'
+  AND instr(substr(image_ref, ? + 1), '/') = 0    -- the rest is a tag, not "nginx:5000/x:1"
+ORDER BY id DESC</code></pre>
+    Here <code>n</code> is <code>utf8.RuneCountInString(repo)</code>, because SQLite's <code>substr</code> counts characters, not bytes. The prefix test keeps <code>nginx</code> from matching <code>nginx-proxy:1</code> (the next character must be <code>':'</code>), and the <code>'/'</code> test keeps <code>localhost</code> from matching <code>localhost:5000/app:1</code>. It reads the whole table, with no index; at one host's scale that is fine. The existing indexes don't serve a prefix test, and adding a column was weighed and turned down (see Data).</li>
+  <li><code>internal/scan/queue.go</code>: <code>func (q *Queue) History(ctx, repo) ([]JobView, error)</code>, delegating to the store.</li>
+  <li><code>internal/httpapi/scans.go</code>: add <code>History(ctx, repo string) ([]scan.JobView, error)</code> to <code>ScanQueue</code>. New handler:
+<pre><code>// ScanHistoryBody is the GET /api/scans/history 200 body.
+type ScanHistoryBody struct {
+	Repository string        `json:"repository"`
+	Scans      []scanJobJSON `json:"scans"` // newest first; counts only when succeeded
+}
+
+// history lists every scan of one repository (story 014). It reads only the
+// database, so it works while the runtime is down and for deleted images.
+func (h *scansHandler) history(w http.ResponseWriter, r *http.Request)
+// ?repo missing or !scan.ValidRepository → 400 {"error":"invalid_repository"}
+// store error → 500 {"error":"internal"} (h.internal)</code></pre></li>
+  <li><code>internal/httpapi/server.go</code>: <code>protected.HandleFunc("GET /api/scans/history", sc.history)</code>, next to <code>/api/scans/latest</code>. The literal path wins over <code>{id}</code>. No admin gate, like the other read-only scan routes.</li>
+  <li>Test fakes implementing <code>ScanQueue</code> gain <code>History</code>.</li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<ul>
+  <li><code>core/scans/scans.model.ts</code>:
+<pre><code>/** GET /api/scans/history?repo=…: every scan of one repository (story 014). */
+export function scanHistoryUrl(repo: string): string {
+  return `${SCANS_URL}/history?repo=${encodeURIComponent(repo)}`;
+}
+
+export type ScanHistoryResult =
+  | { kind: 'ok'; repository: string; scans: ScanJob[] }
+  | { kind: 'invalid' } // 400 invalid_repository
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };</code></pre></li>
+  <li><code>core/scans/scans.service.ts</code>: <code>history(repo): Observable&lt;ScanHistoryResult&gt;</code>. It validates the body with <code>isScanJob</code>; a malformed body maps to <code>UNREACHABLE</code>, a 400 with <code>error: 'invalid_repository'</code> to <code>invalid</code>, anything else through <code>toFailed</code>.</li>
+  <li><code>core/scans/repository.ts</code> (new), the TS mirror of the Go helper:
+<pre><code>export function repositoryOf(ref: string): string; // "nginx:1.27" → "nginx"; "" → ""
+export function tagOf(ref: string): string;        // "nginx:1.27" → "1.27"; "" → ""</code></pre></li>
+  <li><code>scans/status-tone.ts</code> (new): the <code>ScanStatus → ChipTone</code> map now in <code>scans-page.ts</code>, moved so both pages use it.</li>
+  <li><code>scans/scan-history-page.ts|html|scss</code> (new):
+<pre><code>export type ScanHistoryState =
+  | { kind: 'loading' }
+  | { kind: 'ok'; repository: string; scans: ScanJob[] }
+  | { kind: 'invalid' }
+  | { kind: 'error'; reason: 'server' | 'unreachable' };
+
+readonly state = signal&lt;ScanHistoryState&gt;({ kind: 'loading' });
+readonly scans = computed(() =&gt; (s.kind === 'ok' ? s.scans : []));
+readonly anyActive = computed(() =&gt; this.scans().some(isActive));
+readonly succeededCount = computed(() =&gt; this.scans().filter((j) =&gt; j.status === 'succeeded').length);
+readonly compareHint = computed(() =&gt;
+  this.succeededCount() &lt; 2 ? 'Need at least two scans' : 'Comparing scans is coming soon');
+
+load(): void            // reads ?repo (queryParamMap subscription), calls ScansService.history
+openRow(j, ev): void    // ignore if ev.target is inside an &lt;a&gt; or text is selected; router.navigate(['/scans', j.id])
+scanDate(j): string     // j.finishedAt ?? j.queuedAt</code></pre>
+    A missing or empty <code>repo</code> goes straight to <code>invalid</code>, with no request. A poll that fails while the page shows rows keeps the rows, like the Scan queue. Dates are formatted with <code>DatePipe</code> as <code>'yyyy-MM-dd HH:mm'</code> in local time, with the full date and time in <code>title</code>.</li>
+  <li><code>app.routes.ts</code>: add the <code>scans/history</code> route above <code>scans/:id</code>.</li>
+  <li><code>images/image-detail-page.ts|html</code>: <code>readonly repositories = computed(() =&gt; unique(tags.map(t =&gt; t.repository)) sorted with natural order)</code>. The template adds the "Scan history" <code>dt</code>/<code>dd</code> with <code>&lt;a routerLink="/scans/history" [queryParams]="{ repo }"&gt;</code>, and the loading skeleton gets a fifth fact row.</li>
+  <li><code>scans/scans-page.html|ts</code>: after the image-name link, <code>@if (repositoryOf(j.imageRef); as repo) { &lt;a class="history" routerLink="/scans/history" [queryParams]="{ repo }" [attr.aria-label]="'Scan history of ' + repo"&gt;History&lt;/a&gt; }</code>. Uses <code>statusTone</code> from the new file.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Schema</strong>: no change, no migration. A <code>repository</code> column with an index was the alternative. It was turned down because a single host holds at most a few thousand scans and the query-time match needs no backfill. If epic 005 needs repository lookups on hot paths, a column can be added then.</li>
+  <li><strong>API</strong>: <code>GET /api/scans/history?repo=nginx</code>
+<pre><code>200 {
+  "repository": "nginx",
+  "scans": [
+    { "id": "0193…", "imageId": "sha256:b5c2…", "imageRef": "nginx:1.27.3",
+      "status": "succeeded", "trigger": "upgrade", "triggeredBy": "admin", "scheduleName": null,
+      "queuedAt": "…", "startedAt": "…", "finishedAt": "2026-12-08T10:20:11.000Z", "error": "",
+      "counts": { "critical": 0, "high": 2, "medium": 9, "low": 40, "unknown": 0 } },
+    …
+  ]
+}
+400 { "error": "invalid_repository" }   // repo missing, empty, &gt;255 bytes, whitespace, '@', or carries a tag
+401 / 403 as every protected route
+500 { "error": "internal" }</code></pre>
+    Each item is the existing <code>scanJobJSON</code>, so the client reuses <code>isScanJob</code>. <code>repository</code> echoes the query value.</li>
+  <li><strong>Mapping</strong>: the frontend derives Tag with <code>tagOf(imageRef)</code>; the API adds no field for it. Untagged jobs (<code>imageRef</code> <code>''</code>) never match a repository, so they never appear in History.</li>
+  <li><strong>Known limit</strong>: <code>image_ref</code> records one tag per scan, the first in natural order (story 011's <code>scanRef</code>). An image tagged both <code>nginx:1.27</code> and <code>myreg/nginx:1.27</code> is listed only under the repository that sorts first. The image page links both repositories, so the second one may show the empty state for that image. This is accepted for now and recorded in Out of scope.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Image deleted from the host</strong>: its scans still list (database only). The row's link opens <code>/scans/:id</code>, which also reads only the database.</li>
+  <li><strong>Runtime down</strong>: no banner and no effect; the route has no <code>data.runtime</code>.</li>
+  <li><strong><code>repo</code> missing or empty</strong>: the invalid state, without calling the API.</li>
+  <li><strong><code>repo</code> with a tag</strong> (<code>?repo=nginx:1.27</code>) or other junk: the API returns 400 <code>invalid_repository</code> and the page shows the invalid state.</li>
+  <li><strong>Unknown repository</strong>: 200 with no scans, and the empty state "No scans of &lt;repo&gt; yet."</li>
+  <li><strong>Prefix collisions</strong>: <code>nginx</code> doesn't list <code>nginx-proxy</code> scans, and <code>localhost</code> doesn't list <code>localhost:5000/app</code> scans; both are covered by store tests.</li>
+  <li><strong>Only failed, queued or running scans</strong>: rows show "—" for severity and Compare says "Need at least two scans".</li>
+  <li><strong>A scan finishes while the page is open</strong>: polling picks it up within <code>SCAN_POLL_MS</code> and stops once nothing is active.</li>
+  <li><strong>Poll failure with rows shown</strong>: the rows stay, and the next poll retries. Only a first-load failure shows the error banner.</li>
+  <li><strong>Deleted user</strong>: the Trigger column shows "(deleted user)" through <code>displayUsername</code>, as on the Scan queue.</li>
+  <li><strong>Server error / unreachable</strong>: the error banner with the reason-specific line and Try again.</li>
+  <li><strong>Long repository names</strong> (<code>ghcr.io/acme/platform/api-gateway</code>): the <code>h1</code> wraps with <code>overflow-wrap:anywhere</code>, as on the image page.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go, <code>internal/scan/repository_test.go</code></strong>: <code>TestRepository</code> (table: <code>nginx:1.27</code>, <code>library/nginx:1</code>, <code>localhost:5000/app:1.0</code>, <code>localhost:5000/app</code>, <code>''</code>), <code>TestValidRepository</code> (valid: <code>nginx</code>, <code>ghcr.io/a/b</code>, <code>localhost:5000/app</code>; invalid: <code>''</code>, <code>nginx:1.27</code>, <code>a b</code>, <code>nginx@sha256:…</code>, 256 bytes).</li>
+  <li><strong>Go, <code>internal/scan/store_history_test.go</code></strong>: <code>TestListByRepositoryAcrossTagsNewestFirst</code>, <code>TestListByRepositoryExcludesPrefixCollisions</code> (<code>nginx-proxy</code>, <code>nginx/x</code>, <code>localhost</code> vs <code>localhost:5000/app</code>), <code>TestListByRepositoryAllStatusesWithCountsOnlyWhenSucceeded</code>, <code>TestListByRepositoryUnicodeRepo</code> (rune count vs bytes), <code>TestListByRepositoryUnknownIsEmpty</code>.</li>
+  <li><strong>Go, <code>internal/httpapi/scans_history_test.go</code></strong>: <code>TestScanHistoryOK</code> (body shape, order, repository echo), <code>TestScanHistoryInvalidRepository</code> (missing, tag, whitespace, too long → 400), <code>TestScanHistoryStoreError</code> (500 internal), <code>TestScanHistoryWorksWhileRuntimeDown</code>, <code>TestScanHistoryRequiresSession</code>, <code>TestScanHistoryRouteNotShadowedByID</code>.</li>
+  <li><strong>Angular, <code>core/scans/repository.spec.ts</code></strong>: <code>repositoryOf</code> and <code>tagOf</code> for the same table as the Go test.</li>
+  <li><strong>Angular, <code>scans.service.spec.ts</code></strong>: <code>history</code> encodes the repo (<code>ghcr.io/a/b</code>), validates the body, maps a 400 to <code>invalid</code>, a 500 to server and status 0 to unreachable.</li>
+  <li><strong>Angular, <code>scans/scan-history-page.spec.ts</code></strong>:
+    <ul>
+      <li>renders rows newest first with every column;</li>
+      <li>uses the queued time for active rows and "—" severity for non-succeeded rows;</li>
+      <li>a row click navigates to <code>/scans/:id</code>, and a click on the date link isn't handled twice;</li>
+      <li>Compare is aria-disabled with "Need at least two scans" for 0 or 1 succeeded (and 1 succeeded + 1 failed);</li>
+      <li>Compare says "Comparing scans is coming soon" for 2 or more succeeded;</li>
+      <li>the empty state, the invalid state without an HTTP call, the invalid state from a 400, and the error banner with Try again;</li>
+      <li>it polls while a row is active and stops after;</li>
+      <li>a poll failure keeps the rows;</li>
+      <li>the heading is focused.</li>
+    </ul></li>
+  <li><strong>Angular, <code>image-detail-page.spec.ts</code></strong>: one "Scan history" link per distinct repository with the right query parameter; "—" for an untagged image.</li>
+  <li><strong>Angular, <code>scans-page.spec.ts</code></strong>: a History link with its aria-label for tagged rows and none for untagged rows.</li>
+  <li><strong>Angular, <code>app.routes.spec.ts</code></strong>: <code>/scans/history</code> resolves to <code>ScanHistoryPage</code>, not <code>ScanResultPage</code>.</li>
+  <li><strong>Manual</strong>:
+    <ul>
+      <li>On a podman or docker host, scan <code>nginx:1.25.3</code>, pull and scan <code>nginx:1.27.x</code>, open History from the image page, and see both tags.</li>
+      <li><code>docker rmi nginx:1.25.3</code>, then open History from the Scan queue: the old scans are still listed and their rows open the result page.</li>
+      <li>Check a single-scan repository's tooltip and hint, and both themes.</li>
+      <li>Save screenshots to <code>docs/designs/ui/story-014/</code>.</li>
+    </ul></li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Row selection, checkboxes and the Compare page (story 015).</li>
+  <li>History of untagged images (no repository to group by).</li>
+  <li>Listing one scan under several repositories when an image carries tags from more than one; <code>image_ref</code> records one tag.</li>
+  <li>Pagination, filtering, retention or pruning (the epic excludes retention), and trend charts.</li>
+  <li>A tab strip or repository page tying Latest scan, History and Upgrade together (epic 005 can revisit this).</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps; each leaves the project compiling and its tests passing:</p>
+<ol>
+  <li>☑ Go: <code>scan.Repository</code> and <code>scan.ValidRepository</code>, with <code>repository_test.go</code>.</li>
+  <li>☑ Go: <code>Store.ListByRepository</code> and <code>Queue.History</code>, with the store tests.</li>
+  <li>☑ Go: <code>GET /api/scans/history</code> handler, route, <code>ScanQueue</code> interface and test fakes, with the handler tests.</li>
+  <li>☑ Angular: <code>scanHistoryUrl</code>, <code>ScanHistoryResult</code>, <code>ScansService.history</code>, <code>core/scans/repository.ts</code> and <code>scans/status-tone.ts</code> (Scan queue switched to it), with specs.</li>
+  <li>☑ Angular: <code>ScanHistoryPage</code> (all six states, row navigation, Compare hint, polling) and its route, with specs.</li>
+  <li>☑ Angular: "Scan history" links on the image detail page and "History" links on the Scan queue, with specs.</li>
+  <li>☑ Manual check on a real host, screenshots in <code>docs/designs/ui/story-014/</code>, and the story, epic and design status updated.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-history-content" data-screen="history" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — content (/scans/history?repo=nginx)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>nginx</span></nav><div class="head"><h3>nginx</h3><div class="actions-r"><span class="hint">Comparing scans is coming soon</span><span class="btn pri off" role="button" aria-disabled="true" title="Comparing scans is coming soon" data-component="MatButton">Compare</span></div></div><p class="muted">Every scan of this repository, across all its tags. Newest first.</p><div class="card"><table><thead><tr><th>Date</th><th>Tag</th><th>Image ID</th><th>Severity</th><th>Trigger</th><th>Status</th><th><span class="sr-only"></span></th></tr></thead><tbody>
+<tr class="click "><td><a class="date" title="2026-12-08 10:31">2026-12-08 10:31</a></td><td class="tag">1.27.3</td><td><code>b5c2e8a17d40</code></td><td><span class="dash">—</span></td><td>alice</td><td><span class="chip run" data-component="StatusChip">running</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click hover"><td><a class="date" title="2026-12-08 10:20">2026-12-08 10:20</a></td><td class="tag">1.27.3</td><td><code>b5c2e8a17d40</code></td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 2</span><span class="sev medium">M 9</span><span class="sev low">L 40</span><span class="sev unknown zero">U 0</span></span></td><td>upgrade: admin</td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click "><td><a class="date" title="2026-12-08 02:00">2026-12-08 02:00</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 77</span><span class="sev unknown">U 1</span></span></td><td>schedule: nightly</td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click "><td><a class="date" title="2026-12-07 10:15">2026-12-07 10:15</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 18</span><span class="sev medium">M 41</span><span class="sev low">L 77</span><span class="sev unknown">U 1</span></span></td><td>alice</td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click "><td><a class="date" title="2026-12-06 14:02">2026-12-06 14:02</a></td><td class="tag">1.25.3</td><td><code>a875f2c1e3b0</code></td><td><span class="dash">—</span></td><td>admin</td><td><span class="chip bad" data-component="StatusChip">failed</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+<tr class="click "><td><a class="date" title="2026-11-20 09:41">2026-11-20 09:41</a></td><td class="tag">1.25.2</td><td><code>3f1e9b07c2d5</code></td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 4</span><span class="sev high">H 21</span><span class="sev medium">M 44</span><span class="sev low">L 80</span><span class="sev unknown">U 1</span></span></td><td><span class="muted">(deleted user)</span></td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+</tbody></table></div><p class="muted small">The top row is still running, so the page polls. The 10:20 row is shown hovered. Image <code>nginx:1.25.2</code> was deleted from the host; its scan still lists.</p>
+</div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-history-single-scan" data-screen="history" data-state="single-scan" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — single-scan (/scans/history?repo=postgres)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>postgres</span></nav><div class="head"><h3>postgres</h3><div class="actions-r"><span class="hint">Need at least two scans</span><span class="btn pri off" role="button" aria-disabled="true" title="Need at least two scans" data-component="MatButton">Compare</span><span class="tip" role="tooltip">Need at least two scans</span></div></div><p class="muted">Every scan of this repository, across all its tags. Newest first.</p><div class="card"><table><thead><tr><th>Date</th><th>Tag</th><th>Image ID</th><th>Severity</th><th>Trigger</th><th>Status</th><th><span class="sr-only"></span></th></tr></thead><tbody>
+<tr class="click "><td><a class="date" title="2026-12-07 10:15">2026-12-07 10:15</a></td><td class="tag">16.1</td><td><code>d2c9a04b77e1</code></td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 1</span><span class="sev high">H 9</span><span class="sev medium">M 22</span><span class="sev low">L 60</span><span class="sev unknown zero">U 0</span></span></td><td>alice</td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></td></tr>
+</tbody></table></div><p class="muted small">The tooltip is the button's <code>title</code>, shown here as it appears on hover or focus. The hint text beside the button carries the same words for touch users.</p>
+</div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-history-loading" data-screen="history" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — loading</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span class="skel" style="width:90px"></span></nav><div class="head"><h3><span class="skel big" style="width:160px"></span></h3></div><p class="muted">Every scan of this repository, across all its tags. Newest first.</p><div class="card" aria-busy="true"><table><thead><tr><th>Date</th><th>Tag</th><th>Image ID</th><th>Severity</th><th>Trigger</th><th>Status</th><th><span class="sr-only"></span></th></tr></thead><tbody><tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:40px"></span></td><td><span class="skel" style="width:96px"></span></td><td><span class="skel" style="width:210px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:64px"></span></td><td></td></tr><tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:40px"></span></td><td><span class="skel" style="width:96px"></span></td><td><span class="skel" style="width:210px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:64px"></span></td><td></td></tr><tr><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:40px"></span></td><td><span class="skel" style="width:96px"></span></td><td><span class="skel" style="width:210px"></span></td><td><span class="skel" style="width:70px"></span></td><td><span class="skel" style="width:64px"></span></td><td></td></tr></tbody></table></div>
+</div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-history-empty" data-screen="history" data-state="empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — empty (/scans/history?repo=redis)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>redis</span></nav><div class="head"><h3>redis</h3></div><p class="muted">Every scan of this repository, across all its tags. Newest first.</p><div class="card empty"><h4>No scans of redis yet.</h4><p class="muted">Scan one of its tags from the <a>Images</a> page and it shows up here.</p></div>
+</div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-history-invalid" data-screen="history" data-state="invalid" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — invalid (no or bad ?repo)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>History</span></nav><div class="head"><h3>Scan history</h3></div><div class="card empty"><h4>No image repository to show.</h4><p class="muted">Open History from an image or from the <a>Scan queue</a>.</p></div>
+</div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-history-error" data-screen="history" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan history — error (unreachable)</figcaption>
+  <div class="frame frame-desktop" data-component="new:ScanHistoryPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Scans</a><span>›</span><span>nginx</span></nav><div class="head"><h3>nginx</h3></div><p class="muted">Every scan of this repository, across all its tags. Newest first.</p><div class="banner" role="alert" data-component="Banner"><strong>Couldn’t load the scan history.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.<div><span class="btn">Try again</span></div></div><p class="muted small">The server-error variant reads: Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.</p>
+</div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-history-links" data-screen="image" data-state="scan-history-links" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — Scan history links (/images/:id)</figcaption>
+  <div class="frame frame-desktop" data-component="ImageDetailPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.27.3</span></nav><div class="head"><h3>nginx:1.27.3</h3></div><div class="card"><dl class="facts"><dt>Tags</dt><dd><span class="tagpill">myreg.local/nginx:1.27.3</span><span class="tagpill">nginx:1.27.3</span><span class="tagpill">nginx:latest</span></dd><dt>Image ID</dt><dd><code>b5c2e8a17d40</code><span class="fullid">sha256:b5c2e8a17d40…</span></dd><dt>Size</dt><dd>188 MB</dd><dt>Created</dt><dd>2026-11-28</dd><dt class="new">Scan history</dt><dd class="new"><a class="histlink"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg> myreg.local/nginx history</a><a class="histlink"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg> nginx history</a></dd></dl></div><h4 class="sub">Used by 1 container</h4><div class="card"><table><thead><tr><th>Name</th><th>State</th></tr></thead><tbody><tr><td>web</td><td><span class="chip ok">running</span></td></tr></tbody></table></div><p class="muted small">New row outlined in green. One link per distinct repository, in natural order. An untagged image shows <span class="dash">—</span> instead.</p>
+</div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-scans-history-link" data-screen="scans" data-state="history-link" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Scan queue — History link (/scans)</figcaption>
+  <div class="frame frame-desktop" data-component="ScansPage">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav">Images</div><div class="nav">Containers</div><div class="nav on">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content">
+<div class="head"><h3>Scan queue</h3><span class="btn">Refresh</span></div><p class="muted">Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.</p><div class="card"><table><thead><tr><th>Image</th><th>Status</th><th>Triggered by</th><th>Queued</th><th class="num">Duration</th><th></th></tr></thead><tbody>
+<tr><td><a class="repo">nginx:1.27.3</a><a class="qlink new" aria-label="Scan history of nginx">History</a></td><td><span class="chip run" data-component="StatusChip">running</span></td><td>alice</td><td>just now</td><td class="num">0:41</td><td></td></tr>
+<tr><td><a class="repo">nginx:1.25.2</a><a class="qlink new" aria-label="Scan history of nginx">History</a></td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td>(deleted user)</td><td>2026-11-20</td><td class="num">1:12</td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical">C 4</span><span class="sev high">H 21</span><span class="sev medium">M 44</span><span class="sev low">L 80</span><span class="sev unknown">U 1</span></span></td></tr>
+<tr><td><a class="repo">ghcr.io/acme/api:2.4</a><a class="qlink new" aria-label="Scan history of ghcr.io/acme/api">History</a></td><td><span class="chip ok" data-component="StatusChip">succeeded</span></td><td>admin</td><td>2 h ago</td><td class="num">0:58</td><td><span class="pills" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 1</span><span class="sev medium">M 3</span><span class="sev low">L 12</span><span class="sev unknown zero">U 0</span></span></td></tr>
+<tr><td><a class="repo">05455a08881e</a></td><td><span class="chip bad" data-component="StatusChip">failed</span></td><td>admin</td><td>3 h ago</td><td class="num">0:02</td><td></td></tr>
+</tbody></table></div><p class="muted small">New History links outlined in green. <code>nginx:1.25.2</code> is no longer on the host; its History link still works. The untagged row (<code>05455a08881e</code>) has none.</p>
+</div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

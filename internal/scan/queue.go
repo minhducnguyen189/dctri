@@ -81,3 +81,8 @@ func (q *Queue) Latest(ctx context.Context) ([]JobView, error) { return q.store.
 func (q *Queue) LatestSucceeded(ctx context.Context) ([]JobView, error) {
 	return q.store.LatestSucceededPerImage(ctx)
 }
+
+// History returns every job of one image repository, newest first.
+func (q *Queue) History(ctx context.Context, repo string) ([]JobView, error) {
+	return q.store.ListByRepository(ctx, repo)
+}

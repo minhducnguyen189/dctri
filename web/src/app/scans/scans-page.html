@@ -106,6 +106,15 @@
               <tr>
                 <td class="repo">
                   <a [routerLink]="['/images', imageRouteId(j.imageId)]">{{ imageLabel(j) }}</a>
+                  @if (repositoryOf(j.imageRef); as repo) {
+                    <a
+                      class="history"
+                      routerLink="/scans/history"
+                      [queryParams]="{ repo }"
+                      [attr.aria-label]="'Scan history of ' + repo"
+                      >History</a
+                    >
+                  }
                 </td>
                 <td class="status">
                   @if (j.status === 'failed') {

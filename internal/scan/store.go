@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/minhducnguyen189/dctri/internal/ids"
 	"modernc.org/sqlite"
@@ -300,6 +301,20 @@ func (s *Store) LatestSucceededPerImage(ctx context.Context) ([]JobView, error) 
 		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
 		WHERE id IN (SELECT max(id) FROM scan_jobs WHERE status = 'succeeded' GROUP BY image_id)
 		ORDER BY id`)
+}
+
+// ListByRepository returns every job of one image repository, across all its
+// tags and statuses, newest first (story 014). A job belongs to repo when its
+// image_ref is repo + ":" + a tag with no '/': so "nginx" never matches
+// "nginx-proxy:1", and "localhost" never matches "localhost:5000/app:1".
+// Untagged jobs (image_ref ”) never match. SQLite's substr counts
+// characters, so the prefix length is in runes.
+func (s *Store) ListByRepository(ctx context.Context, repo string) ([]JobView, error) {
+	n := utf8.RuneCountInString(repo) + 1
+	return s.listViews(ctx, "list repository scans", `
+		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		WHERE substr(image_ref, 1, ?) = ? AND instr(substr(image_ref, ? + 1), '/') = 0
+		ORDER BY id DESC`, n, repo+":", n)
 }
 
 // GetView returns one job as the UI shows it (with username and counts), or

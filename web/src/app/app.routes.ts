@@ -62,6 +62,14 @@ export const routes: Routes = [
             title: 'Scan queue · dctri',
           },
           {
+            path: 'scans/history',
+            // Before scans/:id, so "history" is never read as a scan id.
+            // Reads only the database, so no runtime banner (data.runtime unset).
+            loadComponent: () =>
+              import('./scans/scan-history-page').then((m) => m.ScanHistoryPage),
+            title: 'Scan history · dctri',
+          },
+          {
             path: 'scans/:id',
             // Reads only the database, so no runtime banner (data.runtime unset).
             loadComponent: () =>

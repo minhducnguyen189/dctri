@@ -111,10 +111,17 @@ describe('ScansPage', () => {
       });
       const r = rows();
       expect(r.map((x) => [x[0], x[1], x[2]])).toEqual([
-        ['nginx:1.25.3', 'running', 'alice'],
-        ['postgres:16.1', 'queued', 'alice'],
+        ['nginx:1.25.3History', 'running', 'alice'],
+        ['postgres:16.1History', 'queued', 'alice'],
         ['cccccccccccc', 'succeeded', '(deleted user)'],
-        ['redis:7.2', 'failed', 'schedule: nightly'],
+        ['redis:7.2History', 'failed', 'schedule: nightly'],
+      ]);
+      // Story 014: tagged rows add a History link (its text joins the name above; CSS spaces it).
+      const history = [...el.querySelectorAll<HTMLAnchorElement>('td.repo a.history')];
+      expect(history.map((a) => [a.getAttribute('href'), a.getAttribute('aria-label')])).toEqual([
+        ['/scans/history?repo=nginx', 'Scan history of nginx'],
+        ['/scans/history?repo=postgres', 'Scan history of postgres'],
+        ['/scans/history?repo=redis', 'Scan history of redis'],
       ]);
       expect(r[0][4]).toBe('0:42');
       expect(r[1][4]).toBe('—');

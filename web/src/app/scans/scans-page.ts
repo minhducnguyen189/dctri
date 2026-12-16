@@ -15,25 +15,20 @@ import { Subscription, finalize } from 'rxjs';
 
 import { imageRouteId } from '../core/images/images.model';
 import { pollWhile } from '../core/scans/poll';
+import { repositoryOf } from '../core/scans/repository';
 import { ScanJob, isActive } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
 import { Banner } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
-import { ChipTone, StatusChip } from '../shared/status-chip/status-chip';
+import { StatusChip } from '../shared/status-chip/status-chip';
 import { durationLabel, queuedLabel } from './scan-time';
+import { STATUS_TONES } from './status-tone';
 import { triggeredByLabel } from './triggered-by';
 
 export type ScansState =
   | { kind: 'loading' }
   | { kind: 'ok'; jobs: ScanJob[] }
   | { kind: 'error'; reason: 'server' | 'unreachable' };
-
-const TONES: Record<ScanJob['status'], ChipTone> = {
-  queued: 'neutral',
-  running: 'run',
-  succeeded: 'ok',
-  failed: 'bad',
-};
 
 /**
  * Scan queue (story 011 AC 5, AC 6): every queued and running job, then the
@@ -65,11 +60,12 @@ export class ScansPage implements AfterViewInit {
   });
   readonly anyActive = computed(() => this.jobs().some((j) => isActive(j)));
 
-  protected readonly tone = (j: ScanJob) => TONES[j.status];
+  protected readonly tone = (j: ScanJob) => STATUS_TONES[j.status];
   protected readonly triggeredBy = triggeredByLabel;
   protected readonly queued = (j: ScanJob) => queuedLabel(j.queuedAt, this.now());
   protected readonly duration = (j: ScanJob) => durationLabel(j, this.now());
   protected readonly imageRouteId = imageRouteId;
+  protected readonly repositoryOf = repositoryOf;
 
   constructor() {
     this.load();

@@ -1,0 +1,179 @@
+@let s = state();
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a routerLink="/scans">Scans</a>
+  <span aria-hidden="true">›</span>
+  @switch (s.kind) {
+    @case ('loading') {
+      <span class="skel" style="width: 90px" aria-hidden="true"></span>
+    }
+    @case ('invalid') {
+      <span aria-current="page">History</span>
+    }
+    @default {
+      <span aria-current="page">{{ repo() }}</span>
+    }
+  }
+</nav>
+<div class="head">
+  <h1 #heading tabindex="-1">
+    @switch (s.kind) {
+      @case ('loading') {
+        <span class="skel big" style="width: 160px" aria-hidden="true"></span>
+        <span class="sr-only">Loading scan history…</span>
+      }
+      @case ('invalid') {
+        Scan history
+      }
+      @default {
+        {{ repo() }}
+      }
+    }
+  </h1>
+  @if (s.kind === 'ok' && s.scans.length > 0) {
+    <div class="compare">
+      <span class="hint" id="compare-hint">{{ compareHint() }}</span>
+      <button
+        matButton="filled"
+        type="button"
+        class="compare-btn"
+        aria-disabled="true"
+        aria-describedby="compare-hint"
+        [title]="compareHint()"
+      >
+        Compare
+      </button>
+    </div>
+  }
+</div>
+@if (s.kind !== 'invalid') {
+  <p class="muted intro">Every scan of this repository, across all its tags. Newest first.</p>
+}
+
+@switch (s.kind) {
+  @case ('loading') {
+    <div class="card tablewrap" aria-busy="true">
+      <table aria-hidden="true">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Tag</th>
+            <th>Image ID</th>
+            <th>Severity</th>
+            <th>Trigger</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of [1, 2, 3]; track r) {
+            <tr>
+              <td><span class="skel" style="width: 110px"></span></td>
+              <td><span class="skel" style="width: 40px"></span></td>
+              <td><span class="skel" style="width: 96px"></span></td>
+              <td><span class="skel" style="width: 210px"></span></td>
+              <td><span class="skel" style="width: 70px"></span></td>
+              <td><span class="skel" style="width: 64px"></span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @case ('invalid') {
+    <div class="card empty">
+      <h2>No image repository to show.</h2>
+      <p class="muted">
+        Open History from an image or from the <a routerLink="/scans">Scan queue</a>.
+      </p>
+    </div>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert" class="load-error">
+      <strong>Couldn’t load the scan history.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="retry()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('ok') {
+    @if (s.scans.length === 0) {
+      <div class="card empty">
+        <h2>No scans of {{ repo() }} yet.</h2>
+        <p class="muted">
+          Scan one of its tags from the <a routerLink="/images">Images</a> page and it shows up
+          here.
+        </p>
+      </div>
+    } @else {
+      <div class="card tablewrap">
+        <table>
+          <caption class="sr-only">
+            Scan history of
+            {{
+              repo()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Tag</th>
+              <th scope="col">Image ID</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Trigger</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="sr-only">Open</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (j of s.scans; track j.id) {
+              @let at = scanTime(j);
+              <tr class="click" (click)="openRow(j, $event)">
+                <td class="date">
+                  <a [routerLink]="['/scans', j.id]" [title]="fullDateTime(at)"
+                    ><time [attr.datetime]="at">{{ dateTime(at) }}</time></a
+                  >
+                </td>
+                <td class="tag">{{ tag(j) }}</td>
+                <td>
+                  <code [title]="j.imageId">{{ shortId(j) }}</code>
+                </td>
+                <td>
+                  @if (j.counts) {
+                    <app-severity-counts [counts]="j.counts" [scannedAt]="j.finishedAt" />
+                  } @else {
+                    <span class="dash" aria-label="No counts">—</span>
+                  }
+                </td>
+                <td
+                  class="who"
+                  [class.deleted]="j.trigger !== 'schedule' && j.triggeredBy === null"
+                >
+                  {{ triggeredBy(j) }}
+                </td>
+                <td><app-status-chip [tone]="tone(j)" [label]="j.status" /></td>
+                <td class="chev" aria-hidden="true">
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                  >
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

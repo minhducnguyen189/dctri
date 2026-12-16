@@ -21,6 +21,7 @@ type ScanQueue interface {
 	Recent(ctx context.Context, limit int) ([]scan.JobView, error)
 	Latest(ctx context.Context) ([]scan.JobView, error)
 	LatestSucceeded(ctx context.Context) ([]scan.JobView, error)
+	History(ctx context.Context, repo string) ([]scan.JobView, error)
 	View(ctx context.Context, id string) (scan.JobView, error)
 	Findings(ctx context.Context, scanID string) ([]scan.Finding, error)
 }
@@ -75,6 +76,12 @@ type ScansListBody struct {
 type ScansLatestBody struct {
 	Scans     []scanJobJSON `json:"scans"`     // each image's newest job
 	Succeeded []scanJobJSON `json:"succeeded"` // each image's newest succeeded job (story 013)
+}
+
+// ScanHistoryBody is the GET /api/scans/history 200 body.
+type ScanHistoryBody struct {
+	Repository string        `json:"repository"`
+	Scans      []scanJobJSON `json:"scans"` // newest first; counts only when succeeded
 }
 
 type scanDetailJSON struct {
@@ -221,6 +228,23 @@ func (h *scansHandler) latest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, ScansLatestBody{Scans: toScansJSON(views), Succeeded: toScansJSON(succeeded)})
+}
+
+// history lists every scan of one image repository, across all its tags and
+// statuses, newest first (story 014). It reads only the database, so it works
+// while the runtime is down and for images deleted from the host.
+func (h *scansHandler) history(w http.ResponseWriter, r *http.Request) {
+	repo := r.URL.Query().Get("repo")
+	if !scan.ValidRepository(repo) {
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid_repository"))
+		return
+	}
+	views, err := h.deps.Scans.History(r.Context(), repo)
+	if err != nil {
+		h.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ScanHistoryBody{Repository: repo, Scans: toScansJSON(views)})
 }
 
 // get returns one scan and, when it succeeded, its findings (story 012). It

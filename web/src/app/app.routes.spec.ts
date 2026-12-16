@@ -129,3 +129,23 @@ describe('app routes: scan result (story 012)', () => {
     expect(await (page?.loadComponent as () => Promise<unknown>)()).toBe(ScanResultPage);
   });
 });
+
+describe('app routes: scan history (story 014)', () => {
+  const shellChildren = () =>
+    routes.flatMap((r) => r.children ?? []).flatMap((r) => (r.children ? r.children : [r]));
+
+  it('lazy-loads the scan history page at scans/history, with no runtime flag', async () => {
+    const page = shellChildren().find((r) => r.path === 'scans/history');
+    expect(page?.title).toBe('Scan history · dctri');
+    expect(page?.canActivate).toBeUndefined();
+    expect(page?.data?.['runtime']).toBeUndefined();
+    const { ScanHistoryPage } = await import('./scans/scan-history-page');
+    expect(await (page?.loadComponent as () => Promise<unknown>)()).toBe(ScanHistoryPage);
+  });
+
+  it('lists scans/history before scans/:id, so "history" is not read as a scan id', () => {
+    const paths = shellChildren().map((r) => r.path);
+    expect(paths.indexOf('scans/history')).toBeGreaterThanOrEqual(0);
+    expect(paths.indexOf('scans/history')).toBeLessThan(paths.indexOf('scans/:id'));
+  });
+});

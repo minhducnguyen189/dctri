@@ -111,6 +111,14 @@ tbody tr:last-child td {
       border-radius: 4px;
     }
   }
+
+  // Story 014: the repository's scan history, which works after the image is deleted.
+  a.history {
+    margin-left: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 800;
+  }
 }
 
 .view {
