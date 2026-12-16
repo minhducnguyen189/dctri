@@ -48,6 +48,7 @@
             ['Image ID', 110],
             ['Size', 60],
             ['Created', 80],
+            ['Scan history', 130],
           ];
           track $index
         ) {
@@ -83,6 +84,28 @@
             }}</time>
           } @else {
             <span class="muted">Unknown</span>
+          }
+        </dd>
+        <dt>Scan history</dt>
+        <dd class="history">
+          @for (repo of repositories(); track repo) {
+            <a class="histlink" routerLink="/scans/history" [queryParams]="{ repo }">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M12 7.5V12l3 2" />
+              </svg>
+              {{ repo }} history
+            </a>
+          } @empty {
+            <span class="muted">—</span>
           }
         </dd>
       </dl>

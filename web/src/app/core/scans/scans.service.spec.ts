@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
 import { detail, finding, hexId, job } from './scans.fixtures';
-import { SCANS_LATEST_URL, SCANS_URL, isFinding, scanUrl } from './scans.model';
+import { SCANS_LATEST_URL, SCANS_URL, isFinding, scanHistoryUrl, scanUrl } from './scans.model';
 import { ScansService } from './scans.service';
 
 function respond(
@@ -125,6 +125,48 @@ describe('ScansService', () => {
         .expectOne(SCANS_LATEST_URL)
         .flush({ error: 'internal' }, { status: 500, statusText: 'x' });
       expect(await p).toEqual({ kind: 'failed', reason: 'server' });
+    });
+  });
+
+  describe('history', () => {
+    async function history(status: number, body: unknown, repo = 'nginx') {
+      const p = firstValueFrom(service.history(repo));
+      const r = http.expectOne(scanHistoryUrl(repo));
+      expect(r.request.method).toBe('GET');
+      respond(r, status, body);
+      return p;
+    }
+
+    it('encodes the repository in the query', () => {
+      expect(scanHistoryUrl('ghcr.io/a/b')).toBe('/api/scans/history?repo=ghcr.io%2Fa%2Fb');
+      expect(scanHistoryUrl('localhost:5000/app')).toBe(
+        '/api/scans/history?repo=localhost%3A5000%2Fapp',
+      );
+    });
+
+    it('returns the repository and scans on 200', async () => {
+      const body = { repository: 'ghcr.io/a/b', scans: [job()] };
+      expect(await history(200, body, 'ghcr.io/a/b')).toEqual({ kind: 'ok', ...body });
+    });
+
+    it('maps 400 invalid_repository to invalid', async () => {
+      expect(await history(400, { error: 'invalid_repository' })).toEqual({ kind: 'invalid' });
+    });
+
+    it('maps 500 to server and a network error to unreachable', async () => {
+      expect(await history(500, { error: 'internal' })).toEqual({
+        kind: 'failed',
+        reason: 'server',
+      });
+      expect(await history(0, null)).toEqual({ kind: 'failed', reason: 'unreachable' });
+    });
+
+    it('rejects a malformed body', async () => {
+      expect(await history(200, { repository: 'nginx', scans: [{ id: 1 }] })).toEqual({
+        kind: 'failed',
+        reason: 'unreachable',
+      });
+      expect(await history(200, { scans: [] })).toEqual({ kind: 'failed', reason: 'unreachable' });
     });
   });
 

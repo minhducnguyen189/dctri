@@ -25,6 +25,8 @@ import { Banner } from '../shared/banner/banner';
 import { StatusChip } from '../shared/status-chip/status-chip';
 import { formatSize, shortId } from './image-rows';
 
+const REPO_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
 export type ImageDetailState =
   | { kind: 'loading' }
   | { kind: 'ok'; image: ImageDetail }
@@ -62,6 +64,13 @@ export class ImageDetailPage implements AfterViewInit {
     if (!img) return '';
     const t = img.tags[0];
     return t ? `${t.repository}:${t.tag}` : shortId(img.id);
+  });
+
+  /** The image's distinct repositories, in natural order: one Scan history link each (story 014). */
+  readonly repositories = computed(() => {
+    const img = this.image();
+    if (!img) return [];
+    return [...new Set(img.tags.map((t) => t.repository))].sort(REPO_ORDER.compare);
   });
 
   protected readonly formatSize = formatSize;

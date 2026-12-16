@@ -7,6 +7,11 @@ export function scanUrl(id: string): string {
   return `${SCANS_URL}/${encodeURIComponent(id)}`;
 }
 
+/** GET /api/scans/history?repo=…: every scan of one image repository (story 014). */
+export function scanHistoryUrl(repo: string): string {
+  return `${SCANS_URL}/history?repo=${encodeURIComponent(repo)}`;
+}
+
 /** While any job is queued or running, poll this often. */
 export const SCAN_POLL_MS = 2_000;
 
@@ -54,6 +59,13 @@ export type ListScansResult =
 /** GET /api/scans/latest: each image's newest job, and its newest succeeded job (story 013). */
 export type LatestScansResult =
   | { kind: 'ok'; scans: ScanJob[]; succeeded: ScanJob[] }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
+/** GET /api/scans/history: a repository's scans, newest first (story 014). */
+export type ScanHistoryResult =
+  | { kind: 'ok'; repository: string; scans: ScanJob[] }
+  /** 400 invalid_repository: the repo parameter can't name a repository. */
+  | { kind: 'invalid' }
   | { kind: 'failed'; reason: 'server' | 'unreachable' };
 
 /** A vulnerability severity as Trivy reports it. */

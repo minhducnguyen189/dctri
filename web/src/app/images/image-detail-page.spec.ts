@@ -99,6 +99,7 @@ describe('ImageDetailPage', () => {
       `a8758716bb6a sha256:${HEX}`,
       '187 MB',
       '2026-11-28',
+      'nginx history',
     ]);
     expect(text('h2')).toBe('Used by 2 containers');
     const rows = Array.from(el.querySelectorAll('tbody tr')).map((tr) =>
@@ -115,9 +116,34 @@ describe('ImageDetailPage', () => {
     expect(text('h1')).toBe('a8758716bb6a untagged');
     expect(facts()[0]).toBe('None');
     expect(facts()[3]).toBe('Unknown');
+    expect(facts()[4]).toBe('—');
+    expect(el.querySelector('.histlink')).toBeNull();
     expect(text('h2')).toBe('Used by 0 containers');
     expect(text('h2 + p')).toBe('No container uses this image.');
     expect(el.querySelector('table')).toBeNull();
+  });
+
+  it('links Scan history once per distinct repository, in natural order (story 014)', async () => {
+    await answer({
+      kind: 'ok',
+      image: {
+        ...nginx,
+        tags: [
+          { repository: 'nginx', tag: '1.27.3' },
+          { repository: 'myreg.local:5000/nginx', tag: '1.27.3' },
+          { repository: 'nginx', tag: 'latest' },
+        ],
+      },
+    });
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('.histlink')];
+    expect(links.map((a) => a.textContent?.trim())).toEqual([
+      'myreg.local:5000/nginx history',
+      'nginx history',
+    ]);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/scans/history?repo=myreg.local:5000%2Fnginx',
+      '/scans/history?repo=nginx',
+    ]);
   });
 
   it('says one container in the singular', async () => {

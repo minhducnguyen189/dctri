@@ -9,11 +9,13 @@ import {
   LatestScansResult,
   ListScansResult,
   SCANS_LATEST_URL,
+  ScanHistoryResult,
   SCANS_URL,
   isEnqueuedJob,
   isFinding,
   isScanDetail,
   isScanJob,
+  scanHistoryUrl,
   scanUrl,
 } from './scans.model';
 
@@ -73,6 +75,26 @@ export class ScansService {
           : UNREACHABLE,
       ),
       catchError((err: unknown) => of(toFailed(err))),
+    );
+  }
+
+  /** GET /api/scans/history?repo=…: every scan of one repository, newest first. */
+  history(repo: string): Observable<ScanHistoryResult> {
+    return this.http.get<{ repository?: unknown; scans?: unknown }>(scanHistoryUrl(repo)).pipe(
+      map((b): ScanHistoryResult =>
+        typeof b?.repository === 'string' && Array.isArray(b.scans) && b.scans.every(isScanJob)
+          ? { kind: 'ok', repository: b.repository, scans: b.scans }
+          : UNREACHABLE,
+      ),
+      catchError((err: unknown) =>
+        of<ScanHistoryResult>(
+          err instanceof HttpErrorResponse &&
+            err.status === 400 &&
+            (err.error as { error?: unknown } | null)?.error === 'invalid_repository'
+            ? { kind: 'invalid' }
+            : toFailed(err),
+        ),
+      ),
     );
   }
 
