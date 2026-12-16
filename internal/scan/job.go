@@ -51,6 +51,10 @@ func normalizeSeverity(s string) (sev Severity, ok bool) {
 // ErrNotFound means no scan job has the requested id.
 var ErrNotFound = errors.New("scan job not found")
 
+// ErrNotSucceeded means a scan that must have succeeded is queued, running or
+// failed (story 015: only succeeded scans can be compared).
+var ErrNotSucceeded = errors.New("scan has not succeeded")
+
 // ErrBadRequest is wrapped by every Enqueue validation error.
 var ErrBadRequest = errors.New("invalid scan request")
 

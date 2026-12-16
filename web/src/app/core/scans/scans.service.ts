@@ -9,12 +9,15 @@ import {
   LatestScansResult,
   ListScansResult,
   SCANS_LATEST_URL,
+  ScanCompareResult,
   ScanHistoryResult,
   SCANS_URL,
   isEnqueuedJob,
   isFinding,
+  isScanComparison,
   isScanDetail,
   isScanJob,
+  scanCompareUrl,
   scanHistoryUrl,
   scanUrl,
 } from './scans.model';
@@ -98,6 +101,24 @@ export class ScansService {
     );
   }
 
+  /** GET /api/scans/compare?a=…&b=…: two succeeded scans diffed (story 015). */
+  compare(a: string, b: string): Observable<ScanCompareResult> {
+    return this.http.get<unknown>(scanCompareUrl(a, b)).pipe(
+      map((b): ScanCompareResult =>
+        isScanComparison(b) ? { kind: 'ok', comparison: b } : UNREACHABLE,
+      ),
+      catchError((err: unknown): Observable<ScanCompareResult> => {
+        if (err instanceof HttpErrorResponse) {
+          const code = apiError(err);
+          if (err.status === 400 && code === 'invalid_ids') return of({ kind: 'invalid' });
+          if (err.status === 404 && code === 'not_found') return of({ kind: 'not-found' });
+          if (err.status === 409 && code === 'not_succeeded') return of({ kind: 'not-succeeded' });
+        }
+        return of(toFailed(err));
+      }),
+    );
+  }
+
   /** GET /api/scans/{id}: one scan and, when it succeeded, its findings. */
   get(id: string): Observable<GetScanResult> {
     return this.http.get<{ scan?: unknown; findings?: unknown }>(scanUrl(id)).pipe(
@@ -117,6 +138,11 @@ export class ScansService {
       ),
     );
   }
+}
+
+/** The API error code of an HTTP error body, e.g. "not_found". */
+function apiError(err: HttpErrorResponse): unknown {
+  return (err.error as { error?: unknown } | null)?.error;
 }
 
 function toFailed(err: unknown): Failed {

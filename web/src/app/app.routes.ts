@@ -1,7 +1,13 @@
 import { Routes } from '@angular/router';
 
 import { ChangePasswordPage } from './change-password/change-password-page';
-import { adminGuard, authGuard, guestGuard, mustChangePasswordGuard, passwordChangedGuard } from './core/auth/auth.guards';
+import {
+  adminGuard,
+  authGuard,
+  guestGuard,
+  mustChangePasswordGuard,
+  passwordChangedGuard,
+} from './core/auth/auth.guards';
 import { setupDoneGuard, setupPendingGuard } from './core/setup/setup.guards';
 import { ImagesPage } from './images/images-page';
 import { LoginPage } from './login/login-page';
@@ -65,15 +71,20 @@ export const routes: Routes = [
             path: 'scans/history',
             // Before scans/:id, so "history" is never read as a scan id.
             // Reads only the database, so no runtime banner (data.runtime unset).
-            loadComponent: () =>
-              import('./scans/scan-history-page').then((m) => m.ScanHistoryPage),
+            loadComponent: () => import('./scans/scan-history-page').then((m) => m.ScanHistoryPage),
             title: 'Scan history · dctri',
+          },
+          {
+            path: 'scans/compare',
+            // Before scans/:id, so "compare" is never read as a scan id.
+            // Reads only the database, so no runtime banner (data.runtime unset).
+            loadComponent: () => import('./scans/scan-compare-page').then((m) => m.ScanComparePage),
+            title: 'Compare scans · dctri',
           },
           {
             path: 'scans/:id',
             // Reads only the database, so no runtime banner (data.runtime unset).
-            loadComponent: () =>
-              import('./scans/scan-result-page').then((m) => m.ScanResultPage),
+            loadComponent: () => import('./scans/scan-result-page').then((m) => m.ScanResultPage),
             title: 'Scan result · dctri',
           },
           {

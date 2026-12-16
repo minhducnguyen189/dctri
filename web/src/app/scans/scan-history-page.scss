@@ -63,8 +63,8 @@ h1 {
   font-weight: 700;
 }
 
-// Disabled until story 015, but focusable (aria-disabled), so its title and
-// hint stay reachable by keyboard.
+// Disabled until two scans are selected, but focusable (aria-disabled), so
+// its title and hint stay reachable by keyboard.
 .compare-btn[aria-disabled='true'] {
   opacity: 0.45;
   box-shadow: none;
@@ -130,8 +130,67 @@ tbody tr:last-child td {
 tr.click {
   cursor: pointer;
 
-  &:hover td {
+  &:hover td,
+  &.sel td {
     background: var(--code);
+  }
+}
+
+// Selection checkbox (story 015): a 40px hit area around a stitched box.
+td.pick {
+  width: 28px;
+  padding: 0 4px;
+}
+
+.pickhit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: -4px 0;
+  cursor: pointer;
+
+  &.off {
+    cursor: not-allowed;
+  }
+
+  input {
+    appearance: none;
+    position: relative;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1.5px dashed var(--muted);
+    border-radius: 4px;
+    background: var(--input);
+    cursor: inherit;
+
+    &:checked {
+      border: 1.5px solid var(--green-t);
+      background: var(--green-t);
+
+      &::after {
+        content: '';
+        position: absolute;
+        left: 4.5px;
+        top: 1px;
+        width: 4px;
+        height: 9px;
+        border: solid #fff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+    }
+
+    &:disabled {
+      opacity: 0.4;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
   }
 }
 

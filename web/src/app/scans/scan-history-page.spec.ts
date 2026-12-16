@@ -7,7 +7,12 @@ import { Subject } from 'rxjs';
 import { hexId, job } from '../core/scans/scans.fixtures';
 import { SCAN_POLL_MS, ScanHistoryResult, ScanJob } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
-import { COMPARE_SOON, NEED_TWO_SCANS, ScanHistoryPage } from './scan-history-page';
+import {
+  NEED_TWO_SCANS,
+  SELECT_TWO,
+  ScanHistoryPage,
+  TWO_SELECTED_TITLE,
+} from './scan-history-page';
 
 @Component({ template: 'result' })
 class StubResultPage {}
@@ -104,7 +109,8 @@ describe('ScanHistoryPage', () => {
     );
     expect(text('h1')).toBe('nginx');
     expect(text('.crumbs')).toBe('Scans›nginx');
-    const r = rows();
+    // Two succeeded scans, so a leading selection column; drop it here.
+    const r = rows().map((cells) => cells.slice(1));
     expect(r).toHaveLength(4);
     expect(r[0].slice(1, 3)).toEqual(['1.27.3', 'b'.repeat(12)]);
     expect(r[0][3]).toBe('—');
@@ -156,11 +162,84 @@ describe('ScanHistoryPage', () => {
       expect(compare()?.title).toBe(NEED_TWO_SCANS);
     });
 
-    it('stays disabled until story 015 with two or more succeeded scans', async () => {
+    it('has no checkboxes with fewer than two succeeded scans', async () => {
+      await open();
+      answer(ok([job({ id: id(2), status: 'failed' }), succeeded(1)]));
+      expect(el.querySelectorAll('input[type=checkbox]')).toHaveLength(0);
+      expect(el.querySelector('td.pick')).toBeNull();
+    });
+  });
+
+  describe('selecting two scans to compare (story 015)', () => {
+    const boxes = () => [...el.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
+    function tick(i: number) {
+      boxes()[i].click();
+      harness.detectChanges();
+    }
+
+    it('puts a checkbox on succeeded rows only', async () => {
+      await open();
+      answer(ok([job({ id: id(4), status: 'running' }), succeeded(3), succeeded(2)]));
+      const cells = [...el.querySelectorAll('tbody tr')].map(
+        (tr) => tr.querySelector('td.pick input') !== null,
+      );
+      expect(cells).toEqual([false, true, true]);
+      expect(boxes()[0].getAttribute('aria-label')).toMatch(
+        /^Select the scan of 2026-12-03 \d\d:\d\d, tag 1\.25\.3$/,
+      );
+    });
+
+    it('walks the hint from "Select two" to "2 of 2" and turns Compare into a link', async () => {
+      await open();
+      answer(ok([succeeded(3), succeeded(2), succeeded(1)]));
+      expect(text('.hint')).toBe(SELECT_TWO);
+      expect(compare()?.getAttribute('aria-disabled')).toBe('true');
+      expect(compare()?.title).toBe(SELECT_TWO);
+
+      tick(0);
+      expect(text('.hint')).toBe('1 of 2 selected');
+      expect(compare()?.getAttribute('aria-disabled')).toBe('true');
+      expect(el.querySelectorAll('tr.sel')).toHaveLength(1);
+
+      tick(2);
+      expect(text('.hint')).toBe('2 of 2 selected');
+      const link = el.querySelector<HTMLAnchorElement>('a.compare-btn')!;
+      expect(link).not.toBeNull();
+      expect(link.hasAttribute('aria-disabled')).toBe(false);
+      expect(link.getAttribute('href')).toBe(`/scans/compare?a=${id(3)}&b=${id(1)}`);
+
+      // The third box is disabled with its reason; clearing one frees it again.
+      expect(boxes()[1].disabled).toBe(true);
+      expect(boxes()[1].closest('label')?.title).toBe(TWO_SELECTED_TITLE);
+      tick(0);
+      expect(text('.hint')).toBe('1 of 2 selected');
+      expect(boxes()[1].disabled).toBe(false);
+      expect(el.querySelector('a.compare-btn')).toBeNull();
+    });
+
+    it('does not open the row when the checkbox is clicked', async () => {
       await open();
       answer(ok([succeeded(2), succeeded(1)]));
-      expect(compare()?.getAttribute('aria-disabled')).toBe('true');
-      expect(compare()?.title).toBe(COMPARE_SOON);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+      tick(0);
+      (boxes()[0].closest('label') as HTMLElement).click();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the selection across a poll and drops scans that disappear', async () => {
+      vi.useFakeTimers();
+      await open();
+      answer(ok([job({ id: id(4), status: 'running' }), succeeded(3), succeeded(2)]));
+      tick(0);
+      tick(1);
+      expect(text('.hint')).toBe('2 of 2 selected');
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      answer(ok([job({ id: id(4), status: 'running' }), succeeded(3), succeeded(2)]));
+      expect(text('.hint')).toBe('2 of 2 selected');
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      answer(ok([job({ id: id(4), status: 'running' }), succeeded(3), succeeded(1)]));
+      expect(text('.hint')).toBe('1 of 2 selected');
+      expect(boxes()[0].checked).toBe(true);
     });
   });
 

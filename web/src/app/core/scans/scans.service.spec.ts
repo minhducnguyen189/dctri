@@ -3,8 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 
-import { detail, finding, hexId, job } from './scans.fixtures';
-import { SCANS_LATEST_URL, SCANS_URL, isFinding, scanHistoryUrl, scanUrl } from './scans.model';
+import { NEWER_ID, OLDER_ID, comparison, detail, finding, hexId, job } from './scans.fixtures';
+import {
+  SCANS_LATEST_URL,
+  SCANS_URL,
+  isFinding,
+  scanCompareUrl,
+  scanHistoryUrl,
+  scanUrl,
+} from './scans.model';
 import { ScansService } from './scans.service';
 
 function respond(
@@ -167,6 +174,60 @@ describe('ScansService', () => {
         reason: 'unreachable',
       });
       expect(await history(200, { scans: [] })).toEqual({ kind: 'failed', reason: 'unreachable' });
+    });
+  });
+
+  describe('compare', () => {
+    async function compare(status: number, body: unknown) {
+      const p = firstValueFrom(service.compare(OLDER_ID, NEWER_ID));
+      const r = http.expectOne(scanCompareUrl(OLDER_ID, NEWER_ID));
+      expect(r.request.method).toBe('GET');
+      respond(r, status, body);
+      return p;
+    }
+
+    it('builds the URL with both ids', () => {
+      expect(scanCompareUrl('a', 'b')).toBe('/api/scans/compare?a=a&b=b');
+    });
+
+    it('returns the comparison on 200', async () => {
+      const body = comparison();
+      expect(await compare(200, body)).toEqual({ kind: 'ok', comparison: body });
+    });
+
+    it('maps 400, 404 and 409 to their kinds', async () => {
+      expect(await compare(400, { error: 'invalid_ids' })).toEqual({ kind: 'invalid' });
+      expect(await compare(404, { error: 'not_found' })).toEqual({ kind: 'not-found' });
+      expect(await compare(409, { error: 'not_succeeded' })).toEqual({ kind: 'not-succeeded' });
+    });
+
+    it('maps 500 to server and a network error to unreachable', async () => {
+      expect(await compare(500, { error: 'internal' })).toEqual({
+        kind: 'failed',
+        reason: 'server',
+      });
+      expect(await compare(0, null)).toEqual({ kind: 'failed', reason: 'unreachable' });
+    });
+
+    it('rejects a malformed body', async () => {
+      const bad = comparison();
+      expect(await compare(200, { ...bad, older: job() })).toEqual({
+        kind: 'failed',
+        reason: 'unreachable',
+      });
+      expect(
+        await compare(200, { ...bad, fixed: { counts: bad.fixed.counts, rows: [{ id: 1 }] } }),
+      ).toEqual({ kind: 'failed', reason: 'unreachable' });
+      expect(
+        await compare(200, {
+          ...bad,
+          still: {
+            counts: bad.still.counts,
+            rows: [{ ...bad.still.rows[0], newerVersions: null }],
+          },
+        }),
+      ).toEqual({ kind: 'failed', reason: 'unreachable' });
+      expect(await compare(200, '<html>')).toEqual({ kind: 'failed', reason: 'unreachable' });
     });
   });
 

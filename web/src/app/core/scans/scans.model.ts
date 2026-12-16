@@ -68,6 +68,16 @@ export type ScanHistoryResult =
   | { kind: 'invalid' }
   | { kind: 'failed'; reason: 'server' | 'unreachable' };
 
+/** GET /api/scans/compare?a=…&b=…: two succeeded scans diffed (story 015). */
+export function scanCompareUrl(a: string, b: string): string {
+  return `${SCANS_URL}/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`;
+}
+
+/** A canonical UUID, the form every scan id takes (the Go ids.Valid check). */
+export function isScanId(s: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+}
+
 /** A vulnerability severity as Trivy reports it. */
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
 
@@ -158,4 +168,77 @@ export function isScanDetail(v: unknown): v is ScanDetail {
   if (!isScanJob(v)) return false;
   const r = v as unknown as Record<string, unknown>;
   return typeof r['trivyVersion'] === 'string' && strOrNull(r['dbUpdatedAt']);
+}
+
+/** One (CVE ID, package) pair of a comparison (story 015). */
+export interface CompareRow {
+  vulnerabilityId: string;
+  severity: Severity; // fixed: the older scan's; new and still: the newer scan's
+  pkgName: string;
+  olderVersions: string[]; // [] for new rows
+  newerVersions: string[]; // [] for fixed rows
+  fixedVersion: string; // '' = no fix
+  title: string;
+  primaryUrl: string;
+}
+
+export interface CompareGroup {
+  counts: SeverityCountsData;
+  rows: CompareRow[];
+}
+
+export type CompareGroupKey = 'fixed' | 'new' | 'still';
+
+/** GET /api/scans/compare 200: older and newer are ordered by finish time. */
+export interface ScanComparison {
+  older: ScanDetail;
+  newer: ScanDetail;
+  fixed: CompareGroup; // in the older scan only
+  new: CompareGroup; // in the newer scan only
+  still: CompareGroup; // in both
+}
+
+export type ScanCompareResult =
+  | { kind: 'ok'; comparison: ScanComparison }
+  /** 400 invalid_ids: an id is missing or malformed, or both are the same. */
+  | { kind: 'invalid' }
+  /** 404 not_found: either scan doesn't exist. */
+  | { kind: 'not-found' }
+  /** 409 not_succeeded: either scan is queued, running or failed. */
+  | { kind: 'not-succeeded' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
+const strArray = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === 'string');
+
+export function isCompareRow(v: unknown): v is CompareRow {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r['vulnerabilityId'] === 'string' &&
+    SEVERITY_VALUES.includes(r['severity'] as string) &&
+    typeof r['pkgName'] === 'string' &&
+    strArray(r['olderVersions']) &&
+    strArray(r['newerVersions']) &&
+    typeof r['fixedVersion'] === 'string' &&
+    typeof r['title'] === 'string' &&
+    typeof r['primaryUrl'] === 'string'
+  );
+}
+
+function isCompareGroup(v: unknown): v is CompareGroup {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return isCounts(r['counts']) && Array.isArray(r['rows']) && r['rows'].every(isCompareRow);
+}
+
+export function isScanComparison(v: unknown): v is ScanComparison {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    isScanDetail(r['older']) &&
+    isScanDetail(r['newer']) &&
+    isCompareGroup(r['fixed']) &&
+    isCompareGroup(r['new']) &&
+    isCompareGroup(r['still'])
+  );
 }

@@ -149,3 +149,23 @@ describe('app routes: scan history (story 014)', () => {
     expect(paths.indexOf('scans/history')).toBeLessThan(paths.indexOf('scans/:id'));
   });
 });
+
+describe('app routes: compare scans (story 015)', () => {
+  const shellChildren = () =>
+    routes.flatMap((r) => r.children ?? []).flatMap((r) => (r.children ? r.children : [r]));
+
+  it('lazy-loads the compare page at scans/compare, with no runtime flag', async () => {
+    const page = shellChildren().find((r) => r.path === 'scans/compare');
+    expect(page?.title).toBe('Compare scans · dctri');
+    expect(page?.canActivate).toBeUndefined();
+    expect(page?.data?.['runtime']).toBeUndefined();
+    const { ScanComparePage } = await import('./scans/scan-compare-page');
+    expect(await (page?.loadComponent as () => Promise<unknown>)()).toBe(ScanComparePage);
+  });
+
+  it('lists scans/compare before scans/:id, so "compare" is not read as a scan id', () => {
+    const paths = shellChildren().map((r) => r.path);
+    expect(paths.indexOf('scans/compare')).toBeGreaterThanOrEqual(0);
+    expect(paths.indexOf('scans/compare')).toBeLessThan(paths.indexOf('scans/:id'));
+  });
+});
