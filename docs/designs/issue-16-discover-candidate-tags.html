@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="16">
+<meta name="doc:story" content="016">
+<meta name="doc:status" content="implemented">
+<title>Design: Discover newer tags from public registries (issue #16)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups — token names mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --err-bg:#F3CCC6;--err-st:#C23B2F;--warn-bg:#F1DDA6;--warn-st:#9C7420;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--red-t:#F08A7E;--err-bg:#4D2226;--err-st:#F08A7E;--warn-bg:#4A3B17;--warn-st:#E2B348;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:420px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1;max-width:760px}
+  #mockups h3{margin:0 0 12px;font-size:24px;font-weight:800;letter-spacing:-.01em;color:var(--ink);border:0;padding:0}
+  #mockups h4{margin:0;font-size:15px;font-weight:800}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px;font-family:var(--font-mono)}
+  #mockups .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #mockups .crumbs{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .crumbs a{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .untagged{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;color:var(--muted);outline:1px dashed var(--line);outline-offset:-3px;vertical-align:middle}
+  #mockups .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;min-height:28px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.sm{padding:4px 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.off{opacity:.45;box-shadow:none;cursor:not-allowed}
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:7px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--code);vertical-align:middle}
+  #mockups .banner{border-radius:12px;padding:12px 16px;margin:4px 0 14px;background:var(--err-bg);color:var(--ink);outline:1.5px dashed var(--err-st);outline-offset:-5px}
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .banner .btn{margin-top:8px}
+  /* Image tabs (new:ImageTabs) — same rules as settings-page.scss .tabs/.tab */
+  #mockups .tabs{display:flex;gap:6px;margin-bottom:16px;padding-bottom:10px;border-bottom:2px dashed var(--line)}
+  #mockups .tab{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .placeholder{padding:26px 20px;color:var(--muted);font-weight:700;text-align:center;margin-bottom:14px} #mockups .placeholder.short{padding:18px}
+  /* Upgrade tab (new:ImageUpgradeTab) */
+  #mockups .meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+  #mockups .tg{margin-bottom:16px}
+  #mockups .tg-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+  #mockups .tg-head .count{margin-left:auto;min-width:22px;padding:0 7px;border-radius:999px;background:var(--code);font-size:12px;font-weight:800;text-align:center}
+  #mockups .tg-card{padding:4px 14px}
+  #mockups .tg-none{margin:0 0 0 2px;font-size:13px}
+  #mockups td.tagname{font-family:var(--font-mono);font-size:13px;font-weight:700;width:100%}
+  #mockups td.act{text-align:right}
+  #mockups .more{padding:8px 0 10px;border-top:1.5px dashed var(--line)}
+  #mockups .fade{margin:-4px 0 14px}
+  #mockups .picker{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  #mockups .picker label{font-size:12.5px;font-weight:700;color:var(--muted)}
+  #mockups .select{display:inline-flex;align-items:center;gap:10px;min-height:28px;border:1.5px solid var(--line);border-radius:10px;padding:6px 11px;background:var(--input);font-family:var(--font-mono);font-size:13px;font-weight:700}
+  #mockups .manual{padding:14px 18px;margin-top:6px}
+  #mockups .manual.prominent{outline:2px dashed var(--ink);outline-offset:-7px}
+  #mockups .mrow{display:flex;align-items:flex-start;gap:10px;margin-top:8px}
+  #mockups .mrow .btn{margin-top:22px}
+  #mockups .field{width:280px} #mockups .field label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  #mockups .input{border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--input);min-height:18px;color:var(--ink);font-family:var(--font-mono);font-size:13px}
+  #mockups .input .ph{color:var(--muted);font-family:var(--font-body)}
+  #mockups .input.err{border:2px solid var(--red)}
+  #mockups .hint{color:var(--muted);font-size:12px;margin-top:4px} #mockups .errtext{color:var(--red-t);font-size:12.5px;font-weight:700;margin-top:4px}
+  #mockups .empty{padding:22px 24px;text-align:center} #mockups .empty h4{font-size:16px;margin-bottom:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Discover newer tags from public registries (issue #16)</h1>
+<p>Story: <a href="../stories/story-016-discover-candidate-tags.html">story-016-discover-candidate-tags</a> · Epic: <a href="../epics/epic-005-advise-on-upgrades.html">epic-005-advise-on-upgrades</a></p>
+
+<h2>Summary</h2>
+<p>A new Go package, <code>internal/registry</code>, lists a repository's tags with the OCI distribution API (<code>GET /v2/&lt;repo&gt;/tags/list</code>). It gets an anonymous bearer token from the registry's <code>WWW-Authenticate</code> challenge, and it only talks to Docker Hub, ghcr.io and quay.io. Lists are cached in memory for one hour. A pure function, <code>registry.Classify</code>, splits the tags into <strong>Same minor</strong>, <strong>Same major</strong>, <strong>Newer major</strong> and <strong>Other tags</strong>, relative to the current tag and matching its suffix. Story 018 reuses it. The new endpoint <code>GET /api/registry/tags?ref=…</code> returns those groups. On the web side, the image page (<code>/images/:id</code>) gets routed tabs, <strong>Overview</strong> and <strong>Upgrade</strong>. The new <code>ImageUpgradeTab</code> shows the groups, a Refresh button, the registry error banner and a field to type a tag. Its Evaluate buttons stay disabled until story 017 wires them.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given an image from Docker Hub (including official images like <code>nginx</code>), when I open its Upgrade tab, then I see tags newer than the current one, fetched from the registry.</td><td>The Upgrade tab (<code>/images/:id/upgrade</code>) builds <code>ref = repository + ':' + tag</code> from the image's selected tag and calls <code>GET /api/registry/tags?ref=nginx:1.25.3</code>. <code>registry.Resolve</code> normalises the ref with <code>reference.ParseNormalizedNamed</code>: <code>nginx</code> becomes <code>docker.io/library/nginx</code>, and the API host is <code>registry-1.docker.io</code>. <code>Client.Tags</code> lists every tag, and <code>Classify</code> keeps the version tags newer than the current one. Listing tags doesn't count against Docker Hub's pull rate limit.</td></tr>
+    <tr><td>AC 2: Given an image from <code>ghcr.io</code> or <code>quay.io</code> (public), when I open the Upgrade tab, then newer tags are listed via the OCI distribution tags API with anonymous token auth.</td><td>The same <code>Client.Tags</code> code path serves all three registries. The first request is unauthenticated. On a 401 with <code>WWW-Authenticate: Bearer realm=…,service=…,scope=…</code>, it GETs the realm (for example <code>https://ghcr.io/token?scope=repository:owner/name:pull&amp;service=ghcr.io</code>) with no credentials, reads <code>token</code> (or <code>access_token</code>) and retries once with <code>Authorization: Bearer</code>. The realm host must be on the auth allowlist (<code>auth.docker.io</code>, <code>ghcr.io</code>, <code>quay.io</code>). Covered by <code>TestTagsAnonymousToken</code> against an <code>httptest</code> registry.</td></tr>
+    <tr><td>AC 3: Given semver-like tags, when listed, then they are grouped as same minor, same major, newer major, and non-version tags (e.g. <code>latest</code>, <code>alpine</code>) are shown separately; tag suffix variants (e.g. <code>-alpine</code>) are matched to the current tag's suffix.</td><td><code>registry.Classify(current, tags)</code> (rules under Data). A version tag matches <code>^(v?)(\d+(?:\.\d+){0,3})(?:-([A-Za-z0-9][A-Za-z0-9._-]*))?$</code>. A candidate needs the current tag's <code>v</code> prefix, part count and exact suffix, and must be strictly newer. Groups are sorted newest first. Tags that don't start with a digit (or <code>v</code> plus a digit) go to <strong>Other tags</strong>, with <code>latest</code> first and the rest in natural order. Signature and attestation tags (<code>sha256-….sig</code>, <code>.att</code>, <code>.sbom</code>) are dropped. The UI draws one <code>TagGroup</code> per group; see <a href="#mockup-upgrade-tab-tags">tags</a> and <a href="#mockup-upgrade-tab-several-tags">several-tags</a>.</td></tr>
+    <tr><td>AC 4: Given a private registry or a registry error / rate limit, when I open the tab, then I see "Could not fetch tags: &lt;reason&gt;" and a field to type a tag manually.</td><td>Registry failures come back as 502 (or 422 for an unsupported registry) with <code>{"error":"registry","code":…}</code>. The tab shows an error <code>Banner</code> reading "Could not fetch tags: " followed by the reason for that code (copy table under UI / UX), and above the fold it shows the prominent "Type a tag instead" form. Private repositories answer 401 or 404 even with an anonymous token, which maps to <code>unauthorized</code> or <code>not_found</code>. Registries other than the three supported ones map to <code>unsupported_registry</code> without any outbound request. See <a href="#mockup-upgrade-tab-fetch-error">fetch-error</a>, <a href="#mockup-upgrade-tab-manual-invalid">manual-invalid</a> and <a href="#mockup-upgrade-tab-unsupported">unsupported</a>.</td></tr>
+    <tr><td>AC 5: Given tags were fetched in the last hour, when I reopen the tab, then a cached list is shown with a Refresh button.</td><td><code>registry.Cache</code> keeps each repository's full tag list with its <code>FetchedAt</code> for one hour, in memory. The response carries <code>fetchedAt</code> and <code>cached</code>. The tab shows "fetched 12 min ago" (<code>relativeTime</code> from <code>scans/scan-time.ts</code>) and a Refresh button that re-requests with <code>&amp;refresh=1</code>, which bypasses the cache and replaces the entry. While it refreshes, the current list stays visible (<a href="#mockup-upgrade-tab-refreshing">refreshing</a>).</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Navigation:</strong> <code>images/:id</code> becomes a parent route with two children: <code>''</code> → <code>ImageOverview</code> (title "Image · dctri") and <code>'upgrade'</code> → <code>ImageUpgradeTab</code> (lazy, title "Upgrade · Image · dctri"). Both keep <code>data: { runtime: true }</code> on the parent. The parent <code>ImageDetailPage</code> keeps the breadcrumbs, the <code>h1</code>, the image load and its loading, not-found, runtime-down and error states. Once the image is loaded it renders <code>&lt;nav class="tabs" aria-label="Image"&gt;</code> (the same markup and SCSS as <code>settings-page</code>; Overview uses <code>routerLinkActiveOptions: {exact: true}</code>) and a <code>&lt;router-outlet /&gt;</code>. Switching tabs doesn't reload the image, because the parent's <code>paramMap</code> doesn't change.</li>
+  <li><strong>Deep links:</strong> the selected tag is kept in <code>?tag=nginx:1.25.3</code>. A missing value, or one that isn't among the image's tags, means the first tag (the one the heading uses). The "Upgrade" links that story 017 and the Images page add can point straight at a tag.</li>
+  <li><strong>Upgrade tab states</strong> (one mockup each): loading, tags, refreshing, fetch-error, manual-invalid, several-tags, not-version, up-to-date, untagged, unsupported, server-error.</li>
+  <li><strong>Group sizes:</strong> each group shows at most 10 rows, then a "Show N more" button that adds up to 200 more rows each click (ghcr.io repositories can list 10,000+ tags, and rendering them all at once froze the page for a second). Expansion isn't kept across reloads. The not-version "Version tags" list is capped at 10 on the server and has no button.</li>
+  <li><strong>Empty groups:</strong> when at least one version group has tags, an empty group shows its heading plus a muted line ("None", or "No newer major version." for Newer major). When all three are empty, the groups are replaced by the up-to-date banner. For two-part versions (<code>15.4</code>), "Same minor" can't apply, so it's omitted. For one-part versions (<code>15</code>) only "Newer major" is shown.</li>
+  <li><strong>Manual tag form</strong> (<code>new:ManualTagForm</code>): it always sits at the bottom, headed "Tag not listed?". In the fetch-error and unsupported states it sits right under the banner, headed "Type a tag instead", with a stronger outline. The field uses the existing <code>FormField</code> component, and its hint is linked with <code>aria-describedby</code>. It's validated on blur and on submit against the OCI tag rule <code>^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$</code>. The error reads "Enter a valid tag, such as 1.27.3 or 1.27-alpine." The <code>Evaluate</code> button is disabled in this story (<code>aria-disabled="true"</code>, title "Evaluation arrives in a later update"), and so are the per-row Evaluate buttons. Story 017 enables both and handles the <code>evaluate(tag)</code> output.</li>
+  <li><strong>Copy for "Could not fetch tags: …"</strong> (<code>images/upgrade-messages.ts</code>; <code>&lt;Registry&gt;</code> is the response's <code>registry</code> label, "Docker Hub", "ghcr.io" or "quay.io"):
+    <table>
+      <thead><tr><th>code</th><th>Reason text</th><th>Try again?</th></tr></thead>
+      <tbody>
+        <tr><td><code>rate_limited</code></td><td>&lt;Registry&gt; rate limit reached (429 Too Many Requests). Try again in N min. (The final sentence is left out when <code>retryAfter</code> is 0. N is rounded up and is at least 1.)</td><td>yes</td></tr>
+        <tr><td><code>not_found</code></td><td><code>&lt;path&gt;</code> wasn’t found on &lt;Registry&gt;. It may be private or built locally.</td><td>yes</td></tr>
+        <tr><td><code>unauthorized</code></td><td>&lt;Registry&gt; wouldn’t list the tags of <code>&lt;path&gt;</code> without signing in. It may be private or built locally.</td><td>yes</td></tr>
+        <tr><td><code>unsupported_registry</code></td><td><code>&lt;host&gt;</code> isn’t supported. dctri reads tags from Docker Hub, ghcr.io and quay.io.</td><td>no</td></tr>
+        <tr><td><code>unreachable</code></td><td>couldn’t reach &lt;Registry&gt;. Check that the dctri container can make outbound HTTPS connections.</td><td>yes</td></tr>
+        <tr><td><code>bad_response</code></td><td>&lt;Registry&gt; sent a response dctri couldn’t read.</td><td>yes</td></tr>
+      </tbody>
+    </table>
+    <code>&lt;path&gt;</code> is the familiar short form (<code>acme/api</code>, or <code>nginx</code> for <code>library/nginx</code>). When dctri's own API fails (a 5xx, no response or a malformed body), the tab shows "Couldn’t load tags." with the same "server didn’t respond" or "check the logs" text as the image page (<a href="#mockup-upgrade-tab-server-error">server-error</a>).</li>
+  <li><strong>Other copy:</strong>
+    <ul>
+      <li>Meta line: "Current: <code>1.25.3</code> · Docker Hub · fetched 12 min ago". The time has a <code>title</code> with the full local timestamp. Group headings and their subtitles:
+        <ul>
+          <li>"Same minor": <code>1.25.x</code></li>
+          <li>"Same major": <code>1.x</code></li>
+          <li>"Newer major": <code>2.x and up</code>, or <code>16 and up</code> for two-part versions</li>
+          <li>"Other tags": "not version numbers"</li>
+          <li>"Version tags": "highest first"</li>
+        </ul>
+      </li>
+      <li>Not-version banner (info): "<code>stable</code> isn’t a version number, so dctri can’t tell which tags are newer. The 10 highest version tags are listed instead." With no version tags at all, the second sentence and the "Version tags" group are left out.</li>
+      <li>Up-to-date banner (ok): "<code>1.27.3</code> is the newest version on Docker Hub. Only tags shaped like <code>1.27.3</code> are compared."</li>
+      <li>Untagged: "No tag to compare", then "This image has no tag, so there’s nothing to compare against."</li>
+      <li>Truncated list: "Showing tags from the first 20,000 the registry listed."</li>
+    </ul>
+  </li>
+  <li><strong>Accessibility:</strong> each group is a <code>&lt;section&gt;</code> with an <code>h2</code> (the visual h4 in the mockups) and a table with an <code>sr-only</code> caption. The loading state has a <code>role="status"</code> "Loading tags…". The error banner has <code>role="alert"</code>. When a refresh finishes, a polite live region announces "Tags refreshed". Buttons and tabs are at least 44 px tall in the real UI; tabs reuse the settings-page rules. Focus stays on Refresh after a refresh.</li>
+  <li><strong>Components:</strong>
+    <ul>
+      <li>Reused: <code>AppShell</code>, <code>Banner</code>, <code>FormField</code>/<code>appFieldControl</code>, <code>MatButton</code>, and the settings-page <code>.tabs</code> styles.</li>
+      <li>New: <code>ImageOverview</code>, <code>ImageUpgradeTab</code>, <code>TagGroup</code> and <code>ManualTagForm</code>.</li>
+      <li>Moved: the <code>.tabs</code>/<code>.tab</code> rules go from <code>settings-page.scss</code> into a shared partial, <code>shared/tabs/_tabs.scss</code>, which both pages <code>@use</code>.</li>
+    </ul>
+  </li>
+  <li><strong>New theme tokens:</strong> none. The mockups use only the tokens in <code>_tokens.scss</code>.</li>
+  <li><strong>ui-ux-pro-max</strong> (queries <code>"tabs navigation deep link" --domain ux</code>, <code>"inline validation error near field" --domain ux</code> and <code>"router link active tabs" --stack angular</code>) settled three things: the URL reflects the tab and the selected tag; the manual field's error sits under the field and is linked by <code>aria-describedby</code>, validated on blur rather than only on submit; and the tab state uses template bindings (<code>routerLinkActive</code>), not DOM manipulation.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state. The story sketch's "Published" column is dropped (tags/list returns no dates; decided in the brainstorm). The sketch's "Latest scan / History / Upgrade" tabs become "Overview / Upgrade", because History stays its own page (issue-14 design).</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Image → Upgrade</td><td>tags</td><td><a href="#mockup-upgrade-tab-tags">mockup-upgrade-tab-tags</a></td><td>new:ImageUpgradeTab, new:TagGroup, new:ManualTagForm, MatButton</td></tr>
+    <tr><td>Image → Upgrade</td><td>loading</td><td><a href="#mockup-upgrade-tab-loading">mockup-upgrade-tab-loading</a></td><td>new:ImageUpgradeTab</td></tr>
+    <tr><td>Image → Upgrade</td><td>refreshing</td><td><a href="#mockup-upgrade-tab-refreshing">mockup-upgrade-tab-refreshing</a></td><td>new:TagGroup, MatButton</td></tr>
+    <tr><td>Image → Upgrade</td><td>fetch-error</td><td><a href="#mockup-upgrade-tab-fetch-error">mockup-upgrade-tab-fetch-error</a></td><td>Banner, new:ManualTagForm, FormField</td></tr>
+    <tr><td>Image → Upgrade</td><td>manual-invalid</td><td><a href="#mockup-upgrade-tab-manual-invalid">mockup-upgrade-tab-manual-invalid</a></td><td>Banner, new:ManualTagForm, FormField</td></tr>
+    <tr><td>Image → Upgrade</td><td>several-tags</td><td><a href="#mockup-upgrade-tab-several-tags">mockup-upgrade-tab-several-tags</a></td><td>FormField (native <code>select</code>), new:TagGroup</td></tr>
+    <tr><td>Image → Upgrade</td><td>not-version</td><td><a href="#mockup-upgrade-tab-not-version">mockup-upgrade-tab-not-version</a></td><td>Banner (info), new:TagGroup</td></tr>
+    <tr><td>Image → Upgrade</td><td>up-to-date</td><td><a href="#mockup-upgrade-tab-up-to-date">mockup-upgrade-tab-up-to-date</a></td><td>Banner (ok), new:TagGroup</td></tr>
+    <tr><td>Image → Upgrade</td><td>untagged</td><td><a href="#mockup-upgrade-tab-untagged">mockup-upgrade-tab-untagged</a></td><td>card empty state</td></tr>
+    <tr><td>Image → Upgrade</td><td>unsupported</td><td><a href="#mockup-upgrade-tab-unsupported">mockup-upgrade-tab-unsupported</a></td><td>Banner, new:ManualTagForm</td></tr>
+    <tr><td>Image → Upgrade</td><td>server-error</td><td><a href="#mockup-upgrade-tab-server-error">mockup-upgrade-tab-server-error</a></td><td>Banner, MatButton</td></tr>
+    <tr><td>Image detail (changed)</td><td>overview</td><td><a href="#mockup-image-detail-overview">mockup-image-detail-overview</a></td><td>ImageDetailPage (changed), new:ImageOverview</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<ul>
+  <li><code>go.mod</code>: <code>github.com/distribution/reference</code> moves from indirect to direct (it's already in <code>go.sum</code>). No new module.</li>
+  <li><code>internal/registry/doc.go</code> (new): package comment. The package reads public registries anonymously, and only Docker Hub, ghcr.io and quay.io.</li>
+  <li><code>internal/registry/repo.go</code> (new):
+<pre><code>// Repo is one repository on a supported registry.
+type Repo struct {
+	Host  string // "docker.io", "ghcr.io", "quay.io"
+	API   string // "https://registry-1.docker.io", "https://ghcr.io", "https://quay.io"
+	Path  string // "library/nginx", "home-assistant/home-assistant"
+	Label string // "Docker Hub", "ghcr.io", "quay.io"
+}
+
+// Key is the cache key: Host + "/" + Path.
+func (r Repo) Key() string
+// Short is the familiar form for messages: "nginx", "acme/api", "ghcr.io/owner/name".
+func (r Repo) Short() string
+
+var ErrInvalidRef = errors.New("invalid image reference")
+
+// UnsupportedError is returned for a registry outside the allowlist.
+type UnsupportedError struct{ Host string }
+
+// Resolve parses "nginx:1.25.3" or "docker.io/library/nginx:1.25.3" with
+// reference.ParseNormalizedNamed. ErrInvalidRef if it doesn't parse or has
+// no tag (a digest-only ref); *UnsupportedError for other hosts.
+func Resolve(ref string) (Repo, string, error)</code></pre></li>
+  <li><code>internal/registry/client.go</code> (new):
+<pre><code>// Code classifies a registry failure; the API returns it as "code".
+type Code string
+
+const (
+	CodeRateLimited  Code = "rate_limited" // 429
+	CodeNotFound     Code = "not_found"    // 404, or NAME_UNKNOWN
+	CodeUnauthorized Code = "unauthorized" // 401/403 after the anonymous token
+	CodeUnreachable  Code = "unreachable"  // DNS, TLS, connect, timeout
+	CodeBadResponse  Code = "bad_response" // other status, bad JSON, bad challenge, &gt; size cap
+)
+
+// Error is a registry failure.
+type Error struct {
+	Code       Code
+	Status     int           // HTTP status, 0 if none
+	RetryAfter time.Duration // from Retry-After on 429; 0 if absent
+	Err        error         // underlying cause, for logs only
+}
+
+// Client lists tags with the OCI distribution API.
+type Client struct {
+	HTTP      *http.Client // production: 15 s per request, no redirects to other hosts
+	AuthHosts []string     // realm hosts allowed for tokens; production: auth.docker.io, ghcr.io, quay.io
+	MaxTags   int          // production: 20,000; reaching it sets truncated
+	MaxPages  int          // production: 250, a guard against endless paging
+	Timeout   time.Duration // production: 30 s for a whole listing
+	UserAgent string        // "dctri/&lt;version&gt;"
+}
+
+// Tags returns every tag of repo in registry order. truncated is true when
+// MaxTags (or MaxPages) was reached. The flow: GET {API}/v2/{Path}/tags/list?n=1000;
+// on 401 parse WWW-Authenticate Bearer, GET realm?service=…&amp;scope=… without
+// credentials, retry with the token; follow Link: &lt;…&gt;; rel="next" (same
+// host only). Each body is read through io.LimitReader (8 MiB).
+func (c *Client) Tags(ctx context.Context, repo Repo) (tags []string, truncated bool, err error)</code></pre>
+    The tests point <code>Repo.API</code> and <code>AuthHosts</code> at an <code>httptest.NewTLSServer</code>.</li>
+  <li><code>internal/registry/cache.go</code> (new):
+<pre><code>// Fetcher is Client.Tags; tests fake it.
+type Fetcher interface {
+	Tags(ctx context.Context, repo Repo) ([]string, bool, error)
+}
+
+// List is one repository's cached tag list.
+type List struct {
+	Tags      []string
+	Truncated bool
+	FetchedAt time.Time
+	Cached    bool // true when served from the cache
+}
+
+// Cache keeps tag lists in memory for TTL (1 h). A *Error with
+// CodeRateLimited is remembered until max(RetryAfter, 1 min) and returned
+// again without a request; other errors are not cached. Concurrent misses
+// for one key share a single fetch (golang.org/x/sync/singleflight, already
+// in go.sum). At most 256 entries; the oldest is evicted.
+type Cache struct {
+	Fetch Fetcher
+	TTL   time.Duration
+	Now   func() time.Time
+	// unexported: mu, entries, group
+}
+
+// Tags returns the list for repo; refresh skips the cache (but not a pending
+// rate-limit hold) and replaces the entry.
+func (c *Cache) Tags(ctx context.Context, repo Repo, refresh bool) (List, error)</code></pre></li>
+  <li><code>internal/registry/classify.go</code> (new, pure; story 018 calls it):
+<pre><code>// Version is a parsed version-like tag.
+type Version struct {
+	V      bool   // "v" prefix
+	Parts  []int  // 1–4 numbers
+	Suffix string // after the first "-" following the numbers; "" if none
+}
+
+func ParseVersion(tag string) (Version, bool)
+// Compare orders by Parts only (same length assumed).
+func (v Version) Compare(o Version) int
+
+// Groups is a tag list split relative to the current tag (story 016 AC 3).
+type Groups struct {
+	Versioned  bool     // the current tag parsed as a version
+	SameMinor  []string // newest first; empty unless len(Parts) &gt;= 3
+	SameMajor  []string // newest first; empty when len(Parts) == 1
+	NewerMajor []string // newest first
+	Versions   []string // only when !Versioned: the 10 highest suffix-less version tags
+	Other      []string // non-version tags; "latest" first, then natural.Less
+}
+
+func Classify(current string, tags []string) Groups</code></pre></li>
+  <li><code>internal/registry/service.go</code> (new): <code>type Service struct { Cache *Cache }</code> and <code>func (s *Service) Tags(ctx, ref string, refresh bool) (Result, error)</code>, where <code>Result</code> holds <code>Repo</code>, <code>Current</code>, <code>List</code> and <code>Groups</code> (on error <code>Repo</code> and <code>Current</code> are still set, for the error body). It runs Resolve, then <code>Cache.Tags</code>, then <code>Classify</code>. <code>New(userAgent)</code> builds the production client and cache.</li>
+  <li><code>internal/httpapi/registry.go</code> (new):
+<pre><code>// RegistryTags is registry.Service in production.
+type RegistryTags interface {
+	Tags(ctx context.Context, ref string, refresh bool) (registry.Result, error)
+}
+
+type tagsBody struct {
+	Ref        string   `json:"ref"`        // as requested
+	Repository string   `json:"repository"` // "docker.io/library/nginx"
+	Registry   string   `json:"registry"`   // Label
+	Current    string   `json:"current"`    // "1.25.3"
+	Versioned  bool     `json:"versioned"`
+	FetchedAt  string   `json:"fetchedAt"`  // RFC 3339 UTC
+	Cached     bool     `json:"cached"`
+	Truncated  bool     `json:"truncated"`
+	SameMinor  []string `json:"sameMinor"`  // never null
+	SameMajor  []string `json:"sameMajor"`
+	NewerMajor []string `json:"newerMajor"`
+	Versions   []string `json:"versions"`
+	Other      []string `json:"other"`
+}
+
+type registryErrorBody struct {
+	Error      string `json:"error"`      // "registry"
+	Code       string `json:"code"`       // registry.Code, or "unsupported_registry"
+	Registry   string `json:"registry"`   // Label; "" for unsupported
+	Repository string `json:"repository"` // Short(); "" for unsupported
+	Host       string `json:"host"`       // only for unsupported_registry
+	RetryAfter int    `json:"retryAfter"` // seconds; 0 if unknown
+}
+
+// tags handles GET /api/registry/tags?ref=&lt;image ref&gt;[&amp;refresh=1].
+// ref missing or registry.ErrInvalidRef → 400 {"error":"invalid_ref"}
+// *registry.UnsupportedError            → 422 registryErrorBody{code: unsupported_registry}
+// *registry.Error                       → 502 registryErrorBody (logged at warn with code, host, status)
+// other                                 → 500 {"error":"internal"}
+func (h *registryHandler) tags(w http.ResponseWriter, r *http.Request)</code></pre></li>
+  <li><code>internal/httpapi/server.go</code>: <code>Deps</code> gains <code>Registry RegistryTags</code>, and <code>protected.HandleFunc("GET /api/registry/tags", rg.tags)</code> is added. It needs a session; there's no admin gate (same as scans) and no runtime dependency.</li>
+  <li><code>cmd/dctri/main.go</code>: <code>Registry: registry.New(logger)</code>.</li>
+  <li><code>README.md</code>: one line saying that the Upgrade tab needs outbound HTTPS to <code>registry-1.docker.io</code>, <code>auth.docker.io</code>, <code>ghcr.io</code> and <code>quay.io</code>.</li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<ul>
+  <li><code>core/registry/registry.model.ts</code> (new):
+<pre><code>/** GET /api/registry/tags (story 016). */
+export function registryTagsUrl(ref: string, refresh: boolean): string;
+
+export interface TagList {
+  ref: string; repository: string; registry: string; current: string;
+  versioned: boolean; fetchedAt: string; cached: boolean; truncated: boolean;
+  sameMinor: string[]; sameMajor: string[]; newerMajor: string[];
+  versions: string[]; other: string[];
+}
+
+export type RegistryErrorCode =
+  | 'rate_limited' | 'not_found' | 'unauthorized'
+  | 'unsupported_registry' | 'unreachable' | 'bad_response';
+
+export interface RegistryError {
+  code: RegistryErrorCode; registry: string; repository: string;
+  host: string; retryAfter: number;
+}
+
+export type TagListResult =
+  | { kind: 'ok'; list: TagList }
+  | { kind: 'registry-error'; error: RegistryError }   // 502 / 422 with error === 'registry'
+  | { kind: 'invalid-ref' }                            // 400 invalid_ref
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
+export function isTagList(v: unknown): v is TagList;
+export function isRegistryError(v: unknown): v is RegistryError; // unknown code → false → 'failed'
+
+/** OCI tag grammar, for the manual field. */
+export const TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;</code></pre></li>
+  <li><code>core/registry/registry.service.ts</code> (new): <code>tags(ref, refresh = false): Observable&lt;TagListResult&gt;</code>. It never errors, like <code>ImagesService</code>. A malformed body maps to <code>{kind: 'failed', reason: 'unreachable'}</code>.</li>
+  <li><code>images/image-context.ts</code> (new): <code>@Injectable() export class ImageContext { readonly image = signal&lt;ImageDetail | null&gt;(null); }</code>. <code>ImageDetailPage</code> provides it in <code>providers: [ImageContext]</code> and sets it when the image loads. The routed children inject it.</li>
+  <li><code>images/image-detail-page.ts|html|scss</code> (changed): in the <code>ok</code> state it renders the tab nav and <code>&lt;router-outlet /&gt;</code> instead of the facts and containers. It imports <code>RouterLinkActive</code> and <code>RouterOutlet</code>.</li>
+  <li><code>images/image-overview.ts|html|scss</code> (new): the facts card and the "Used by" table, moved verbatim from the detail page together with <code>repositories()</code>, <code>formatSize</code>, <code>shortId</code> and <code>stateTone</code>.</li>
+  <li><code>shared/tabs/_tabs.scss</code> (new): <code>.tabs</code> and <code>.tab</code>, moved from <code>settings-page.scss</code>, which now <code>@use</code>s the partial.</li>
+  <li><code>images/tag-group.ts</code> (new, <code>app-tag-group</code>): inputs <code>heading</code>, <code>subtitle</code>, <code>tags: string[]</code>, <code>emptyText = 'None'</code> and <code>evaluateEnabled = false</code>; output <code>evaluate: string</code>. It keeps an <code>expanded</code> signal and shows the first 10 tags until expanded.</li>
+  <li><code>images/manual-tag-form.ts</code> (new, <code>app-manual-tag-form</code>): inputs <code>prominent</code> and <code>evaluateEnabled = false</code>; output <code>evaluate: string</code>. A <code>FormControl&lt;string&gt;</code> with <code>Validators.required</code> and <code>Validators.pattern(TAG_PATTERN)</code>, <code>updateOn: 'blur'</code>. The submit handler marks the field touched; it emits only when the form is valid and enabled.</li>
+  <li><code>images/upgrade-messages.ts</code> (new): <code>fetchErrorReason(e: RegistryError): string</code> per the copy table, and <code>canRetry(e)</code>, which is false for <code>unsupported_registry</code>.</li>
+  <li><code>images/image-upgrade-tab.ts|html|scss</code> (new):
+<pre><code>export type UpgradeTabState =
+  | { kind: 'untagged' }
+  | { kind: 'loading' }
+  | { kind: 'ok'; list: TagList; refreshing: boolean }
+  | { kind: 'registry-error'; error: RegistryError }
+  | { kind: 'error'; reason: 'server' | 'unreachable' };  // also invalid-ref (should not happen)
+
+readonly refs = computed(() =&gt; image()?.tags.map(t =&gt; `${t.repository}:${t.tag}`) ?? []);
+readonly ref = signal('');          // from ?tag, else refs()[0]
+readonly state = signal&lt;UpgradeTabState&gt;({ kind: 'loading' });
+readonly upToDate = computed(...);  // ok &amp;&amp; versioned &amp;&amp; all three version groups empty
+readonly fetchedAgo = computed(...);// relativeTime(list.fetchedAt, now()), now ticks every 60 s
+
+load(refresh = false): void;        // cancels the in-flight request; refresh keeps the list (refreshing: true)
+selectTag(ref: string): void;       // router.navigate([], { queryParams: { tag }, replaceUrl: true })</code></pre>
+    The Tag picker (a native <code>select</code> inside <code>FormField</code>) appears only when <code>refs().length &gt; 1</code>. If a refresh fails, the old list stays and the error banner shows above it, so a failed Refresh never blanks a list you already had.</li>
+  <li><code>app.routes.ts</code>: <code>images/:id</code> gains <code>children</code> (<code>''</code> → <code>ImageOverview</code> and <code>'upgrade'</code> → <code>ImageUpgradeTab</code>, both lazy). Each child repeats <code>data: { runtime: true }</code>, because the shell reads the runtime flag from the deepest route.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>No schema change.</strong> The cache is in memory (decided in the brainstorm). A restart costs one refetch per repository. Backup and restore (epic 008) are unaffected.</li>
+  <li><strong>Endpoint:</strong> <code>GET /api/registry/tags?ref=nginx:1.25.3&amp;refresh=1</code>. Example 200:
+<pre><code>{"ref":"nginx:1.25.3","repository":"docker.io/library/nginx","registry":"Docker Hub","current":"1.25.3",
+ "versioned":true,"fetchedAt":"2026-12-19T10:03:12Z","cached":true,"truncated":false,
+ "sameMinor":["1.25.5","1.25.4"],
+ "sameMajor":["1.27.3","1.27.2","1.27.1","1.27.0","1.26.3","1.26.2","1.26.1","1.26.0"],
+ "newerMajor":[],"versions":[],"other":["latest","alpine","alpine-otel", "…"]}</code></pre>
+    Example 502: <code>{"error":"registry","code":"rate_limited","registry":"Docker Hub","repository":"nginx","host":"","retryAfter":240}</code>.</li>
+  <li><strong>Classify rules</strong>:
+    <ol>
+      <li>Tags that don't parse as versions: those starting with <code>sha256-</code> or ending in <code>.sig</code>, <code>.att</code> or <code>.sbom</code> are dropped. Those whose first character isn't a digit (after an optional <code>v</code>) go to <code>Other</code>. The rest (for example <code>18beta1-alpine</code>) are ignored.</li>
+      <li>If the current tag isn't a version: <code>Versioned = false</code>. <code>Versions</code> is the 10 highest version tags that have no suffix and no <code>v</code> prefix, sorted by Parts descending. On a tie, the tag with more parts comes first (<code>1.27.3</code> before <code>1.27</code>).</li>
+      <li>Otherwise a tag is a candidate when it has the same <code>V</code>, the same <code>len(Parts)</code>, the same <code>Suffix</code> (exact and case-sensitive) and <code>Compare &gt; 0</code>. The current tag itself is never listed.
+        <ul>
+          <li><code>len == 1</code>: every candidate goes to NewerMajor.</li>
+          <li><code>len == 2</code>: SameMajor if <code>Parts[0]</code> is equal, otherwise NewerMajor.</li>
+          <li><code>len &gt;= 3</code>: SameMinor if <code>Parts[0:2]</code> is equal, otherwise SameMajor if <code>Parts[0]</code> is equal, otherwise NewerMajor.</li>
+        </ul>
+      </li>
+      <li>Numbers compare as integers, so <code>1.10</code> &gt; <code>1.9</code> and <code>08</code> = <code>8</code>. When two tags compare equal (<code>1.08</code> vs <code>1.8</code>), the order uses the tag string to stay stable.</li>
+    </ol>
+  </li>
+  <li><strong>Mapping:</strong> registry JSON (<code>{"name":…,"tags":[…]}</code>, where <code>tags</code> may be <code>null</code>) becomes <code>[]string</code>, then <code>List</code>, then <code>Groups</code>, then <code>tagsBody</code>, then <code>TagList</code>. Grouping happens only on the server, so story 018 and the UI can't disagree.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Docker Hub rate limit (429):</strong> the banner shows the <code>rate_limited</code> text with the minutes until <code>Retry-After</code>. The cache holds the error for that long (at least 1 min), so Try again or reopening the tab doesn't hit Docker Hub again. If a cached list exists, Refresh during a hold shows the error banner above the still-visible list.</li>
+  <li><strong>Private or locally built image</strong> (<code>myapp:dev</code> resolves to <code>docker.io/library/myapp</code>): Docker Hub answers 401 to the anonymous token request or 404 to the list, which maps to <code>unauthorized</code> or <code>not_found</code>. The banner and the manual field appear.</li>
+  <li><strong>Unsupported host</strong> (<code>registry.example.com/team/api</code>, <code>localhost:5000/x</code>): returns 422 <code>unsupported_registry</code> without any outbound request. There's no Try again button.</li>
+  <li><strong>Air-gapped host or DNS failure:</strong> <code>unreachable</code> after at most 15 s per request and 30 s for the whole listing. The tab shows the loading skeleton meanwhile.</li>
+  <li><strong>Token realm on a host that isn't allowed, a malformed challenge, a non-JSON body, or a body over 8 MiB:</strong> <code>bad_response</code>. The cause is logged at warn.</li>
+  <li><strong>Huge repositories:</strong> pagination stops once 20,000 tags are read (or after 250 pages; quay.io serves 100 tags a page whatever <code>n</code> asks for) and sets <code>truncated</code>, which adds a muted note. A <code>Link</code> header that points at another host is treated as the end of the list.</li>
+  <li><strong>Image with several tags:</strong> a Tag picker appears, and <code>?tag=</code> keeps the choice. Tags from different registries work independently.</li>
+  <li><strong>Untagged image:</strong> no request is made. The tab shows the "No tag to compare" empty state.</li>
+  <li><strong>Image removed while the tab is open, or runtime down:</strong> the parent page handles it (not-found, runtime-down), as today. The tab only renders once the image has loaded.</li>
+  <li><strong>Fast tag switching or navigating away:</strong> each <code>load()</code> unsubscribes the previous request, and <code>DestroyRef</code> cleans up.</li>
+  <li><strong>Session expired:</strong> the existing auth interceptor redirects to login, as on every page.</li>
+  <li><strong>Concurrent users opening the same repository:</strong> one shared fetch (singleflight) and one cache entry.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong>Go, <code>internal/registry</code>:</strong>
+    <ul>
+      <li><code>TestResolve</code> (table):
+        <ul>
+          <li><code>nginx:1.25.3</code> resolves to docker.io / <code>library/nginx</code> / <code>registry-1.docker.io</code>.</li>
+          <li><code>docker.io/library/nginx:1.25.3</code> resolves the same way.</li>
+          <li><code>ghcr.io/o/n:v1</code> and <code>quay.io/o/n:3</code> resolve to their own hosts.</li>
+          <li><code>registry.example.com/x:1</code> and <code>localhost:5000/x:1</code> give an <code>UnsupportedError</code>.</li>
+          <li><code>nginx</code> (no tag), <code>nginx@sha256:…</code> and <code>""</code> give <code>ErrInvalidRef</code>.</li>
+        </ul>
+      </li>
+      <li><code>TestParseVersion</code> covers <code>1</code>, <code>1.25</code>, <code>1.25.3</code>, <code>1.2.3.4</code>, <code>v1.2.3</code>, <code>1.25.3-alpine</code>, <code>15.10-alpine3.20</code> and <code>2024.12.1</code>. It rejects <code>latest</code>, <code>1.2.3.4.5</code>, <code>18beta1</code> and <code>1.25.</code>.</li>
+      <li><code>TestClassify</code> (table):
+        <ul>
+          <li>The nginx example from the mockups.</li>
+          <li>Suffix matching (<code>-alpine</code> excludes <code>-alpine3.20</code> and suffix-less tags).</li>
+          <li>The <code>v</code> prefix must match.</li>
+          <li>Two-part (<code>15.4</code>) and one-part (<code>15</code>) current tags.</li>
+          <li>Numeric ordering (<code>1.10</code> &gt; <code>1.9</code>).</li>
+          <li>A non-version current tag (<code>stable</code>) gives the top-10 <code>Versions</code>.</li>
+          <li><code>Other</code> puts <code>latest</code> first and drops <code>sha256-….sig</code>.</li>
+          <li>The current tag is excluded.</li>
+          <li>An empty tag list.</li>
+        </ul>
+      </li>
+      <li><code>TestTags*</code> against <code>httptest.NewTLSServer</code>: <code>AnonymousToken</code> (401 challenge, then token, then retry), <code>NoAuthNeeded</code>, <code>Pagination</code> (follows Link and stops at MaxPages with truncated), <code>LinkOtherHostIgnored</code>, <code>RealmNotAllowed</code> (bad_response), <code>RateLimited</code> (429 with Retry-After parsed), <code>NotFound</code>, <code>Unauthorized</code> (401 after a token), <code>NullTags</code>, <code>BodyTooLarge</code> and <code>Timeout</code> (context deadline gives unreachable).</li>
+      <li><code>TestCache*</code> with a fake Fetcher and a pinned clock: <code>HitWithinTTL</code> (one fetch, <code>Cached</code> true), <code>ExpiredRefetches</code>, <code>RefreshBypasses</code>, <code>RateLimitHeld</code> (no fetch until RetryAfter, minimum 1 min), <code>OtherErrorsNotCached</code>, <code>ConcurrentMissesShareFetch</code> and <code>EvictsOldest</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Go, <code>internal/httpapi/registry_test.go</code>,</strong> with a fake <code>RegistryTags</code>: 200 body shape (non-null arrays, RFC 3339 <code>fetchedAt</code>), the <code>refresh=1</code> pass-through, 400 for a missing or invalid ref, 422 unsupported, 502 per code with <code>retryAfter</code>, 500 internal, and 401 without a session.</li>
+  <li><strong>Angular:</strong>
+    <ul>
+      <li><code>registry.service.spec.ts</code>: ok, each registry-error code, invalid-ref, 500 maps to server, status 0 maps to unreachable, a malformed body maps to unreachable, and an unknown error code maps to failed.</li>
+      <li><code>upgrade-messages.spec.ts</code>: every row of the copy table, the minutes rounding and <code>canRetry</code>.</li>
+      <li><code>tag-group.spec.ts</code>: caps at 10 with "Show N more", expands, shows empty text, and the Evaluate buttons are disabled with a title.</li>
+      <li><code>manual-tag-form.spec.ts</code>: validates on blur, shows the error text under the field, links it with aria-describedby, and doesn't emit while disabled.</li>
+      <li><code>image-upgrade-tab.spec.ts</code>: untagged (no request), loading, then tags; the picker appears only with several tags and updates <code>?tag</code>; an unknown <code>?tag</code> falls back to the first tag; Refresh sends <code>refresh=1</code> and keeps the list while busy; a failed refresh keeps the list and shows the banner; the rate-limited banner; unsupported has no Try again; the server-error banner with Try again; up-to-date; not-version.</li>
+      <li><code>image-detail-page.spec.ts</code> (updated): tabs render only in the ok state, the active tab gets <code>aria-current</code>, and the overview content is tested through the child route in the same spec (no separate <code>image-overview.spec.ts</code>).</li>
+      <li><code>app.routes.spec.ts</code>: <code>/images/:id/upgrade</code> resolves.</li>
+    </ul>
+  </li>
+  <li><strong>Manual check</strong> (real network, dev server): open the Upgrade tab for <code>nginx:1.25.3</code> (Docker Hub), a ghcr.io image and a quay.io image (for example <code>quay.io/prometheus/node-exporter</code>). Reopen within an hour and confirm "fetched N min ago" with no outbound request in the logs. Click Refresh. Try a locally built image (<code>not_found</code> or <code>unauthorized</code>). Finally, run <code>scripts/smoke.sh</code>.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Private registries and credentials (decided in the epic).</li>
+  <li>Publish dates for tags (decided in the brainstorm: no "Published" column).</li>
+  <li>The Evaluate action (pull, scan, diff): story 017. This story only renders the disabled buttons and the validated field.</li>
+  <li>Suggest and Recommended: story 018. It reuses <code>registry.Classify</code> and the cache.</li>
+  <li>Persisting the cache across restarts, and per-registry rate-limit budgeting.</li>
+  <li>Comparing by digest, which would detect a moved <code>latest</code> or <code>1.27</code> tag.</li>
+  <li>An "Upgrade" entry point from the Images list.</li>
+</ul>
+
+<h2>Implementation notes</h2>
+<p>What changed from this design while building it, and why:</p>
+<ul>
+  <li><strong>Truncation by tag count:</strong> a live check showed quay.io returns 100 tags a page whatever <code>n</code> asks for, so a 20-page cap meant 2,000 tags there. The client now stops at 20,000 tags (<code>MaxTags</code>), with 250 pages as a guard.</li>
+  <li><strong>Timeouts:</strong> 15 s per request plus 30 s for a whole listing, token and pages included.</li>
+  <li><strong><code>Service.Tags</code></strong> returns one <code>Result</code> struct instead of five values.</li>
+  <li><strong><code>unauthorized</code> copy:</strong> Docker Hub answers 401, not 404, for a repository that doesn’t exist, so the message no longer claims the repository is private.</li>
+  <li><strong>Routes:</strong> Overview is lazy-loaded like Upgrade, and both children carry the runtime flag (the shell reads it from the deepest route; without it the runtime-down banner disappeared on the tabs).</li>
+  <li><strong>"Show N more"</strong> adds 200 rows per click instead of expanding the whole group: <code>ghcr.io/ggml-org/llama.cpp</code> lists about 14,500 tags, and rendering them at once blocked the page for about a second.</li>
+  <li><strong>Not-version with no version tags</strong> (for example <code>llama.cpp:server</code>): the banner drops "The 0 highest version tags…" and the empty "Version tags" group is not drawn.</li>
+  <li><strong>Components:</strong> <code>TagGroup</code> and <code>ManualTagForm</code> use inline templates and styles. Disabled Evaluate buttons use Material’s <code>disabledInteractive</code>, so they stay focusable and show their title.</li>
+  <li><strong>Tag picker</strong> is 520px wide, so a full <code>registry/path:tag</code> ref isn’t cut off.</li>
+  <li><strong>Small screens:</strong> at 375px the app shell’s fixed sidebar squeezes every page, this one included. That is the shell, not this tab, and is left for a separate change. The 36px-tall <code>stitched sm</code> row buttons match the Images and Scans pages.</li>
+  <li><strong>Screenshots</strong> of the running app (1280 wide, light and dark) are in <code>docs/designs/ui/story-016/</code>. The registry-error states (rate limited, not found) were checked by component tests rather than against a live registry.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each leaves the project compiling with tests green:</p>
+<ol>
+  <li>☑ <code>internal/registry</code>: <code>Resolve</code>, <code>ParseVersion</code> and <code>Classify</code>, with table tests (pure; <code>distribution/reference</code> becomes direct).</li>
+  <li>☑ <code>internal/registry/client.go</code>: tags/list, the anonymous token flow, pagination, size cap and error codes, with <code>httptest</code> TLS tests.</li>
+  <li>☑ <code>internal/registry/cache.go</code> and <code>service.go</code>: TTL, refresh, rate-limit hold, singleflight and eviction, with fake-clock tests.</li>
+  <li>☑ <code>GET /api/registry/tags</code>: handler, <code>Deps.Registry</code>, route, wiring in <code>main.go</code>, handler tests, and the README outbound-network note.</li>
+  <li>☑ Web <code>core/registry</code>: model, guards, <code>TAG_PATTERN</code> and service, with specs.</li>
+  <li>☑ Image page tabs: <code>shared/tabs/_tabs.scss</code> (Settings uses it), <code>ImageContext</code>, the <code>ImageOverview</code> split and child routes, with updated specs. Overview looks the same as before.</li>
+  <li>☑ Upgrade tab: <code>TagGroup</code>, <code>ManualTagForm</code>, <code>upgrade-messages.ts</code> and <code>ImageUpgradeTab</code> with every mockup state, plus specs.</li>
+  <li>☑ Polish: compare every state against the mockups in light and dark, run the manual network check and the smoke script, and set this doc's <code>doc:status</code> when implemented.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-upgrade-tab-tags" data-screen="upgrade-tab" data-state="tags" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — tags (Docker Hub, <code>nginx:1.25.3</code>, from the 1-hour cache) · /images/:id/upgrade</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-19 10:03:12">fetched 12 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table></div></section><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Same major</h4><span class="muted small">1.x</span><span class="count">8</span></div><div class="card tg-card"><table><caption class="sr-only">Same major</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.27.3</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.27.2</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.27.1</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.27.0</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.26.3</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.26.2</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.26.1</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.26.0</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table></div></section><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Newer major</h4><span class="muted small">2.x and up</span><span class="count">0</span></div><p class="tg-none muted">No newer major version.</p></section><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Other tags</h4><span class="muted small">not version numbers</span><span class="count">28</span></div><div class="card tg-card"><table><caption class="sr-only">Other tags</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">latest</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine-otel</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine-perl</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine-slim</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">bookworm</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">bookworm-otel</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">bookworm-perl</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">mainline</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">mainline-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table><div class="more"><span class="btn sm" data-component="MatButton">Show 18 more</span></div></div></section><div class="manual card" data-component="new:ManualTagForm"><h4>Tag not listed?</h4><div class="mrow"><div class="field" data-component="FormField"><label>Tag</label><div class="input" role="textbox" aria-describedby="manual-hint"><span class="ph">e.g. 1.27.3</span></div><div class="hint" id="manual-hint">Letters, digits, <code>.</code>, <code>_</code> and <code>-</code>; up to 128 characters.</div></div><span class="btn pri off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></div></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-loading" data-screen="upgrade-tab" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — loading (first fetch, or the Tag picker changed)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="meta"><span class="skel" style="width:280px"></span><span class="btn sm off" aria-disabled="true" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><p class="sr-only" role="status">Loading tags…</p><section class="tg" aria-hidden="true"><div class="tg-head"><span class="skel" style="width:110px;height:16px"></span></div><div class="card tg-card"><table><tbody><tr><td><span class="skel" style="width:60px"></span></td><td class="act"><span class="skel" style="width:70px"></span></td></tr><tr><td><span class="skel" style="width:52px"></span></td><td class="act"><span class="skel" style="width:70px"></span></td></tr><tr><td><span class="skel" style="width:64px"></span></td><td class="act"><span class="skel" style="width:70px"></span></td></tr></tbody></table></div></section><section class="tg" aria-hidden="true"><div class="tg-head"><span class="skel" style="width:120px;height:16px"></span></div><div class="card tg-card"><table><tbody><tr><td><span class="skel" style="width:60px"></span></td><td class="act"><span class="skel" style="width:70px"></span></td></tr><tr><td><span class="skel" style="width:52px"></span></td><td class="act"><span class="skel" style="width:70px"></span></td></tr><tr><td><span class="skel" style="width:64px"></span></td><td class="act"><span class="skel" style="width:70px"></span></td></tr></tbody></table></div></section>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-refreshing" data-screen="upgrade-tab" data-state="refreshing" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — refreshing (Refresh clicked: the current list stays until the new one arrives)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-19 10:03:12">fetched 58 min ago</span></span><span class="btn sm off" aria-disabled="true" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refreshing…</span></div><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">Same major, Newer major and Other tags as in the tags state.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-fetch-error" data-screen="upgrade-tab" data-state="fetch-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — fetch error (registry 429; other codes use the same banner, see the copy table)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="banner err" role="alert" data-component="Banner"><strong>Could not fetch tags: Docker Hub rate limit reached (429 Too Many Requests). Try again in 4 min.</strong><div><span class="btn sm" data-component="MatButton">Try again</span></div></div><div class="manual card prominent" data-component="new:ManualTagForm"><h4>Type a tag instead</h4><div class="mrow"><div class="field" data-component="FormField"><label>Tag</label><div class="input" role="textbox" aria-describedby="manual-hint">1.25.5</div><div class="hint" id="manual-hint">Letters, digits, <code>.</code>, <code>_</code> and <code>-</code>; up to 128 characters.</div></div><span class="btn pri off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></div></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-manual-invalid" data-screen="upgrade-tab" data-state="manual-invalid" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — fetch error (not found) with an invalid typed tag (validated on blur and on submit)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>acme/api:1.3.0</span></nav>
+<h3>acme/api:1.3.0</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="banner err" role="alert" data-component="Banner"><strong>Could not fetch tags: <code>acme/api</code> wasn’t found on Docker Hub. It may be private or built locally.</strong><div><span class="btn sm" data-component="MatButton">Try again</span></div></div><div class="manual card prominent" data-component="new:ManualTagForm"><h4>Type a tag instead</h4><div class="mrow"><div class="field" data-component="FormField"><label>Tag</label><div class="input err" role="textbox" aria-describedby="manual-hint">1.4 beta</div><div class="errtext" id="manual-hint">Enter a valid tag, such as 1.27.3 or 1.27-alpine.</div></div><span class="btn pri off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></div></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-several-tags" data-screen="upgrade-tab" data-state="several-tags" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — image with several tags (Tag picker, <code>?tag=</code>), two-part versions with a suffix: no “Same minor” group</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>postgres:15.4-alpine</span></nav>
+<h3>postgres:15.4-alpine</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="picker" data-component="FormField"><label>Tag</label><div class="select" role="combobox" aria-expanded="false">postgres:15.4-alpine<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div></div><div class="meta"><span class="muted small">Current: <code>15.4-alpine</code> · Docker Hub · <span title="2026-12-19 10:03:12">fetched just now</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Same major</h4><span class="muted small">15.x</span><span class="count">6</span></div><div class="card tg-card"><table><caption class="sr-only">Same major</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">15.10-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">15.9-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">15.8-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">15.7-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">15.6-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">15.5-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table></div></section><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Newer major</h4><span class="muted small">16 and up</span><span class="count">10</span></div><div class="card tg-card"><table><caption class="sr-only">Newer major</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">17.2-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">17.1-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">17.0-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">16.6-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">16.5-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">16.4-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">16.3-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">16.2-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">16.1-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">16.0-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">Other tags and “Tag not listed?” as in the tags state. <code>15.10-alpine3.20</code> and <code>15.10</code> are left out: their suffix differs from <code>-alpine</code>.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-not-version" data-screen="upgrade-tab" data-state="not-version" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — current tag isn’t a version (ghcr.io, <code>ghcr.io/home-assistant/home-assistant:stable</code>)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>ghcr.io/home-assistant/home-assistant:stable</span></nav>
+<h3>ghcr.io/home-assistant/home-assistant:stable</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>stable</code> · ghcr.io · <span title="2026-12-19 10:03:12">fetched 3 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><div class="banner info" data-component="Banner"><code>stable</code> isn’t a version number, so dctri can’t tell which tags are newer. The 10 highest version tags are listed instead.</div><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Version tags</h4><span class="muted small">highest first</span><span class="count">10</span></div><div class="card tg-card"><table><caption class="sr-only">Version tags</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">2024.12.4</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.12.3</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.12.2</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.12.1</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.12.0</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.11.3</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.11.2</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.11.1</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.11.0</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">2024.10.4</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table></div></section><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Other tags</h4><span class="muted small">not version numbers</span><span class="count">4</span></div><div class="card tg-card"><table><caption class="sr-only">Other tags</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">latest</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">beta</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">dev</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">rc</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table></div></section><div class="manual card" data-component="new:ManualTagForm"><h4>Tag not listed?</h4><div class="mrow"><div class="field" data-component="FormField"><label>Tag</label><div class="input" role="textbox" aria-describedby="manual-hint"><span class="ph">e.g. 1.27.3</span></div><div class="hint" id="manual-hint">Letters, digits, <code>.</code>, <code>_</code> and <code>-</code>; up to 128 characters.</div></div><span class="btn pri off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></div></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-up-to-date" data-screen="upgrade-tab" data-state="up-to-date" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — no newer version (all three version groups empty)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.27.3</span></nav>
+<h3>nginx:1.27.3</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.27.3</code> · Docker Hub · <span title="2026-12-19 10:03:12">fetched 5 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><div class="banner ok" data-component="Banner"><strong><code>1.27.3</code> is the newest version on Docker Hub.</strong> Only tags shaped like <code>1.27.3</code> are compared.</div><section class="tg" data-component="new:TagGroup"><div class="tg-head"><h4>Other tags</h4><span class="muted small">not version numbers</span><span class="count">28</span></div><div class="card tg-card"><table><caption class="sr-only">Other tags</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">latest</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine-otel</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine-perl</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">alpine-slim</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">bookworm</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">bookworm-otel</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">bookworm-perl</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">mainline</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr><tr><td class="tagname">mainline-alpine</td><td class="act"><span class="btn sm off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></td></tr></tbody></table><div class="more"><span class="btn sm" data-component="MatButton">Show 18 more</span></div></div></section><div class="manual card" data-component="new:ManualTagForm"><h4>Tag not listed?</h4><div class="mrow"><div class="field" data-component="FormField"><label>Tag</label><div class="input" role="textbox" aria-describedby="manual-hint"><span class="ph">e.g. 1.27.3</span></div><div class="hint" id="manual-hint">Letters, digits, <code>.</code>, <code>_</code> and <code>-</code>; up to 128 characters.</div></div><span class="btn pri off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></div></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-untagged" data-screen="upgrade-tab" data-state="untagged" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — untagged image (no request is made)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>3f8a1c2b9d04</span></nav>
+<h3>3f8a1c2b9d04 <span class="untagged">untagged</span></h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="card empty"><h4>No tag to compare</h4><p class="muted">This image has no tag, so there’s nothing to compare against.</p></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-unsupported" data-screen="upgrade-tab" data-state="unsupported" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — registry outside the allowlist (no outbound request; no Try again)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>registry.example.com/team/api:2.1.0</span></nav>
+<h3>registry.example.com/team/api:2.1.0</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="banner err" role="alert" data-component="Banner"><strong>Could not fetch tags: <code>registry.example.com</code> isn’t supported. dctri reads tags from Docker Hub, ghcr.io and quay.io.</strong></div><div class="manual card prominent" data-component="new:ManualTagForm"><h4>Type a tag instead</h4><div class="mrow"><div class="field" data-component="FormField"><label>Tag</label><div class="input" role="textbox" aria-describedby="manual-hint"><span class="ph">e.g. 1.27.3</span></div><div class="hint" id="manual-hint">Letters, digits, <code>.</code>, <code>_</code> and <code>-</code>; up to 128 characters.</div></div><span class="btn pri off" aria-disabled="true" title="Evaluation arrives in a later update" data-component="MatButton">Evaluate</span></div></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-server-error" data-screen="upgrade-tab" data-state="server-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — dctri’s own API failed (5xx or no response), not the registry</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="new:ImageUpgradeTab">
+<div class="banner err" role="alert" data-component="Banner"><strong>Couldn’t load tags.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.<div><span class="btn sm" data-component="MatButton">Try again</span></div></div>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-image-detail-overview" data-screen="image-detail" data-state="overview" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image detail — Overview tab (changed: tab strip added under the heading) · /images/:id</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-06</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="new:ImageTabs"><a class="tab on" aria-current="page">Overview</a><a class="tab">Upgrade</a></nav>
+<div data-component="new:ImageOverview">
+<div class="card placeholder">Facts card — Tags, Image ID, Size, Created, Scan history (unchanged, moved into ImageOverview)</div><div class="card placeholder short">“Used by N containers” table (unchanged)</div>
+</div></div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

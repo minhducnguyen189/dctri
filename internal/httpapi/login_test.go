@@ -47,6 +47,12 @@ func newAuthServer(t *testing.T) *authEnv {
 // newAuthServerWith is newAuthServer with a chosen container runtime.
 func newAuthServerWith(t *testing.T, rt engine.Runtime) *authEnv {
 	t.Helper()
+	return newAuthServerDeps(t, rt, nil)
+}
+
+// newAuthServerDeps is newAuthServerWith with a hook to adjust the Deps.
+func newAuthServerDeps(t *testing.T, rt engine.Runtime, adjust func(*Deps)) *authEnv {
+	t.Helper()
 	ctx := context.Background()
 	conn, err := db.Open(ctx, filepath.Join(t.TempDir(), "dctri.db"))
 	if err != nil {
@@ -66,12 +72,16 @@ func newAuthServerWith(t *testing.T, rt engine.Runtime) *authEnv {
 		t.Fatal(err)
 	}
 	scans := scan.NewQueue(&scan.Store{DB: conn}, c.Now)
-	h := NewServer(Deps{
+	d := Deps{
 		DB: conn, Engine: rt, Version: "test",
 		Users: users, Sessions: &auth.SessionStore{DB: conn, Now: c.Now}, Limiter: &auth.LoginLimiter{DB: conn, Now: c.Now},
 		CookieSecure: auth.SecureAuto, Now: c.Now, Scans: scans,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
+	}
+	if adjust != nil {
+		adjust(&d)
+	}
+	h := NewServer(d)
 	return &authEnv{h: h, conn: conn, clock: c, scans: scans}
 }
 

@@ -120,6 +120,22 @@ A job looks like this:
 
 `triggeredBy` is `null` for a scheduled scan, or once the user who triggered it has been deleted. `counts` is set only for a succeeded scan, and the same vulnerability in the same package and version counts once.
 
+## Upgrade tags
+
+Open an image and choose the **Upgrade** tab to see which newer tags its registry has. dctri reads public repositories on **Docker Hub**, **ghcr.io** and **quay.io** anonymously, so it needs outbound HTTPS to `registry-1.docker.io`, `auth.docker.io`, `ghcr.io` and `quay.io`. Private repositories and other registries aren't supported yet.
+
+- Tags are grouped against the tag you're on: **Same minor** (`1.25.x`), **Same major** (`1.x`) and **Newer major**. Only tags with the same shape are compared, so `1.25.3-alpine` is compared with other `-alpine` three-part versions. Tags that aren't version numbers (`latest`, `mainline`, `alpine`) are listed under **Other tags**.
+- A list is kept in memory for an hour. **Refresh** reads it again. Docker Hub's anonymous rate limit is honoured: after a `429`, dctri waits for its `Retry-After` (at least a minute) before asking again.
+- When the registry can't be read, the tab says why and lets you type a tag instead.
+
+The API (signed in) is `GET /api/registry/tags?ref=nginx:1.25.3` (add `&refresh=1` to skip the cache):
+
+```json
+{"ref":"nginx:1.25.3","repository":"docker.io/library/nginx","registry":"Docker Hub","current":"1.25.3","versioned":true,"fetchedAt":"2026-12-19T10:03:12Z","cached":true,"truncated":false,"sameMinor":["1.25.5","1.25.4"],"sameMajor":["1.27.3","1.26.3"],"newerMajor":[],"versions":[],"other":["latest","mainline"]}
+```
+
+It answers `400 {"error":"invalid_ref"}` for a reference without a tag, `422` for a registry other than the three above, and `502` when the registry fails, with `{"error":"registry","code":"rate_limited|not_found|unauthorized|unreachable|bad_response","registry":"Docker Hub","repository":"nginx","retryAfter":240}`.
+
 ## Containers
 
 **Containers** lists every container on the host, running or stopped, read live from the runtime each time you open the page. Columns: name, image, state, status text (as `docker ps` shows it), published ports, compose project (from the `com.docker.compose.project` label) and created date. Running, paused and restarting containers come first.
@@ -177,6 +193,7 @@ internal/config/      environment configuration
 internal/db/          SQLite open + migrations (internal/db/migrations/NNNN_*.sql)
 internal/engine/      container engine (Docker/Podman socket) probe
 internal/httpapi/     JSON API routes
+internal/registry/    public registry tag lists (Docker Hub, ghcr.io, quay.io)
 internal/web/         embedded Angular build + SPA handler
 web/                  Angular app (Angular Material, fabric theme in src/styles/)
 docs/                 epics, stories and designs

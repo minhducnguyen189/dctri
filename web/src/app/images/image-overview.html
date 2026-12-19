@@ -1,0 +1,83 @@
+@if (image(); as img) {
+  <div class="card facts-card">
+    <dl class="facts">
+      <dt>Tags</dt>
+      <dd>
+        @for (t of img.tags; track t.repository + ':' + t.tag) {
+          <span class="tagpill">{{ t.repository }}:{{ t.tag }}</span>
+        } @empty {
+          <span class="muted">None</span>
+        }
+      </dd>
+      <dt>Image ID</dt>
+      <dd>
+        <code>{{ shortId(img.id) }}</code>
+        <span class="fullid">{{ img.id }}</span>
+      </dd>
+      <dt>Size</dt>
+      <dd>{{ formatSize(img.size) }}</dd>
+      <dt>Created</dt>
+      <dd class="date">
+        @if (img.created) {
+          <time [attr.datetime]="img.created" [title]="img.created | date: 'medium'">{{
+            img.created | date: 'yyyy-MM-dd'
+          }}</time>
+        } @else {
+          <span class="muted">Unknown</span>
+        }
+      </dd>
+      <dt>Scan history</dt>
+      <dd class="history">
+        @for (repo of repositories(); track repo) {
+          <a class="histlink" routerLink="/scans/history" [queryParams]="{ repo }">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
+            {{ repo }} history
+          </a>
+        } @empty {
+          <span class="muted">—</span>
+        }
+      </dd>
+    </dl>
+  </div>
+
+  <h2>
+    Used by {{ img.containers.length }}
+    {{ img.containers.length === 1 ? 'container' : 'containers' }}
+  </h2>
+  @if (img.containers.length === 0) {
+    <p class="muted">No container uses this image.</p>
+  } @else {
+    <div class="card tablewrap">
+      <table>
+        <caption class="sr-only">
+          Containers using this image
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of img.containers; track c.id) {
+            <tr>
+              <td class="name">{{ c.name }}</td>
+              <td><app-status-chip [tone]="stateTone(c.state)" [label]="c.state" /></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

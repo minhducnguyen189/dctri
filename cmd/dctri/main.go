@@ -24,6 +24,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/httpapi"
+	"github.com/minhducnguyen189/dctri/internal/registry"
 	"github.com/minhducnguyen189/dctri/internal/scan"
 	"github.com/minhducnguyen189/dctri/internal/version"
 	"github.com/minhducnguyen189/dctri/internal/web"
@@ -120,6 +121,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Handler: httpapi.NewServer(httpapi.Deps{
 			DB: conn, Engine: rt, Version: version.Version,
 			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter, Scans: scans,
+			Registry:     registry.New("dctri/" + version.Version),
 			CookieSecure: cfg.CookieSecure,
 			SPA:          web.Handler(web.Dist), Logger: logger,
 		}),

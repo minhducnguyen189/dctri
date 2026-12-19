@@ -51,8 +51,25 @@ export const routes: Routes = [
             path: 'images/:id',
             loadComponent: () =>
               import('./images/image-detail-page').then((m) => m.ImageDetailPage),
-            title: 'Image · dctri',
             data: { runtime: true },
+            // Tabs (story 016). They read the loaded image from ImageContext, and repeat
+            // the runtime flag because the shell reads the deepest route's data.
+            children: [
+              {
+                path: '',
+                pathMatch: 'full',
+                loadComponent: () => import('./images/image-overview').then((m) => m.ImageOverview),
+                title: 'Image · dctri',
+                data: { runtime: true },
+              },
+              {
+                path: 'upgrade',
+                loadComponent: () =>
+                  import('./images/image-upgrade-tab').then((m) => m.ImageUpgradeTab),
+                title: 'Upgrade · Image · dctri',
+                data: { runtime: true },
+              },
+            ],
           },
           {
             path: 'containers',

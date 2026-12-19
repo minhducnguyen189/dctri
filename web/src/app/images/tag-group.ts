@@ -1,0 +1,196 @@
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+
+/** Rows a group shows before "Show N more". */
+export const GROUP_ROWS = 10;
+/** Rows each "Show N more" adds; ghcr.io repositories can list 10,000+ tags. */
+export const MORE_ROWS = 200;
+
+/** Title of the Evaluate buttons until story 017 wires them. */
+export const EVALUATE_LATER = 'Evaluation arrives in a later update';
+
+/**
+ * One group of candidate tags on the Upgrade tab (story 016): heading,
+ * subtitle and count, then a table of tags with an Evaluate button each.
+ * Shows GROUP_ROWS rows; each "Show N more" adds up to MORE_ROWS.
+ */
+@Component({
+  selector: 'app-tag-group',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MatButton],
+  template: `
+    <div class="head">
+      <h2 [id]="headingId()">{{ heading() }}</h2>
+      <span class="sub">{{ subtitle() }}</span>
+      <span class="count" [attr.aria-label]="countLabel()">{{ tags().length }}</span>
+    </div>
+    @if (tags().length === 0) {
+      <p class="none">{{ emptyText() }}</p>
+    } @else {
+      <div class="card">
+        <table [attr.aria-labelledby]="headingId()">
+          <thead>
+            <tr>
+              <th scope="col">Tag</th>
+              <th scope="col"><span class="sr-only">Action</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of shown(); track t) {
+              <tr>
+                <td class="tag">{{ t }}</td>
+                <td class="act">
+                  <button
+                    matButton
+                    type="button"
+                    class="stitched sm"
+                    [disabled]="!evaluateEnabled()"
+                    [disabledInteractive]="true"
+                    [attr.aria-label]="'Evaluate ' + t"
+                    [title]="evaluateEnabled() ? '' : evaluateLater"
+                    (click)="evaluateEnabled() && evaluate.emit(t)"
+                  >
+                    Evaluate
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (hidden() > 0) {
+          <div class="more">
+            <button matButton type="button" class="stitched sm" (click)="showMore()">
+              Show {{ next() }} more
+            </button>
+          </div>
+        }
+      </div>
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+      margin-bottom: 18px;
+    }
+    .head {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+    .count {
+      margin-left: auto;
+      min-width: 22px;
+      padding: 0 7px;
+      border-radius: 999px;
+      background: var(--code);
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .none {
+      margin: 0 0 0 2px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .card {
+      padding: 4px 14px;
+      background-color: var(--card);
+      background-image: var(--felt);
+      background-size: 3px 3px;
+      border-radius: var(--radius-md);
+      outline: 1.5px dashed var(--stitch);
+      outline-offset: -7px;
+      box-shadow:
+        0 2px 0 rgba(43, 36, 32, 0.12),
+        0 8px 18px rgba(43, 36, 32, 0.16);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th,
+    td {
+      height: 44px;
+      padding: 0 8px;
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
+      border-bottom: 1.5px dashed var(--line);
+    }
+    th {
+      height: 36px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom-width: 2px;
+    }
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .tag {
+      width: 100%;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .act {
+      text-align: right;
+    }
+    .act [aria-disabled='true'] {
+      opacity: 0.45;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    .more {
+      padding: 8px 0 10px;
+      border-top: 1.5px dashed var(--line);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+  `,
+})
+export class TagGroup {
+  private static next = 0;
+
+  readonly heading = input.required<string>();
+  readonly subtitle = input('');
+  readonly tags = input.required<string[]>();
+  readonly emptyText = input('None');
+  /** Story 017 turns this on. */
+  readonly evaluateEnabled = input(false);
+  readonly evaluate = output<string>();
+
+  readonly limit = signal(GROUP_ROWS);
+  readonly shown = computed(() => this.tags().slice(0, this.limit()));
+  readonly hidden = computed(() => this.tags().length - this.shown().length);
+  readonly next = computed(() => Math.min(this.hidden(), MORE_ROWS));
+  readonly countLabel = computed(
+    () => `${this.tags().length} ${this.tags().length === 1 ? 'tag' : 'tags'}`,
+  );
+  protected readonly headingId = signal(`tag-group-${TagGroup.next++}`);
+  protected readonly evaluateLater = EVALUATE_LATER;
+
+  showMore(): void {
+    this.limit.update((n) => n + MORE_ROWS);
+  }
+}
