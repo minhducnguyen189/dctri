@@ -1,0 +1,102 @@
+import { DatePipe, TitleCasePipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  input,
+  linkedSignal,
+  output,
+  viewChild,
+} from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
+
+import { Evaluation } from '../core/evaluations/evaluations.model';
+import { CompareGroupKey } from '../core/scans/scans.model';
+import { CompareGroupCard } from '../scans/compare-group-card';
+import { relativeTime } from '../scans/scan-time';
+import { Banner } from '../shared/banner/banner';
+import {
+  dbLine,
+  failureText,
+  liveStatus,
+  pullPercent,
+  pulledLine,
+  stepLine,
+  stepViews,
+} from './evaluate-messages';
+
+/**
+ * The open evaluation on the Upgrade tab (story 017): the stepper and pull
+ * progress while it runs, Would fix / Would introduce / Still present with the
+ * pressed group's first rows once it succeeded, or the failure.
+ */
+@Component({
+  selector: 'app-evaluation-panel',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, TitleCasePipe, MatButton, RouterLink, Banner, CompareGroupCard],
+  templateUrl: './evaluation-panel.html',
+  styleUrl: './evaluation-panel.scss',
+  host: { role: 'region', '[attr.aria-labelledby]': '"ev-heading"' },
+})
+export class EvaluationPanel {
+  readonly evaluation = input.required<Evaluation>();
+  readonly now = input.required<Date>();
+  /** The last poll failed; the panel keeps the last state. */
+  readonly stale = input(false);
+
+  readonly reevaluate = output<string>();
+  readonly closed = output<void>();
+  readonly retry = output<string>();
+
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+
+  /** Would fix is pressed first, and again whenever another evaluation opens. */
+  readonly pressed = linkedSignal<string, CompareGroupKey>({
+    source: () => this.evaluation().id,
+    computation: () => 'fixed',
+  });
+
+  readonly steps = computed(() => stepViews(this.evaluation(), this.now()));
+  readonly line = computed(() => stepLine(this.evaluation()));
+  readonly percent = computed(() => pullPercent(this.evaluation()));
+  readonly live = computed(() => liveStatus(this.evaluation()));
+  readonly failure = computed(() => failureText(this.evaluation()));
+  readonly pulled = computed(() => pulledLine(this.evaluation()));
+  readonly db = computed(() => dbLine(this.evaluation()));
+  readonly evaluatedAgo = computed(() => {
+    const f = this.evaluation().finishedAt;
+    return f ? relativeTime(f, this.now()) : '';
+  });
+  /** The pressed group, its rows and its size. */
+  readonly shown = computed(() => {
+    const e = this.evaluation();
+    const g = { fixed: e.wouldFix, new: e.wouldIntroduce, still: e.stillPresent }[this.pressed()];
+    return (
+      g ?? { total: 0, rows: [], counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }
+    );
+  });
+  readonly shownName = computed(
+    () => ({ fixed: 'Would fix', new: 'Would introduce', still: 'Still present' })[this.pressed()],
+  );
+  readonly compareLink = computed(() => {
+    const e = this.evaluation();
+    return e.currentScanId && e.candidateScanId && e.currentScanId !== e.candidateScanId
+      ? { a: e.currentScanId, b: e.candidateScanId }
+      : null;
+  });
+
+  /** Moves focus to the heading after Evaluate or View. */
+  focus(): void {
+    const el = this.heading()?.nativeElement;
+    if (!el) return;
+    el.focus();
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  versions(v: string[]): string {
+    return v.join(', ');
+  }
+}

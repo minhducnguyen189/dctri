@@ -51,10 +51,10 @@ func TestMigrate_FreshDBAppliesAll(t *testing.T) {
 	if installed == "" {
 		t.Fatal("installed_at is empty")
 	}
-	if v, _ := CurrentVersion(ctx, conn); v != 6 {
-		t.Fatalf("CurrentVersion = %d, want 6", v)
+	if v, _ := CurrentVersion(ctx, conn); v != 7 {
+		t.Fatalf("CurrentVersion = %d, want 7", v)
 	}
-	for _, table := range []string{"users", "sessions", "login_failures", "login_lockouts", "scan_jobs", "scan_vulnerabilities"} {
+	for _, table := range []string{"users", "sessions", "login_failures", "login_lockouts", "scan_jobs", "scan_vulnerabilities", "candidate_evaluations"} {
 		var n int
 		conn.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n)
 		if n != 1 {
@@ -86,8 +86,8 @@ func TestMigrate_IsIdempotentOnReopen(t *testing.T) {
 	if first != second {
 		t.Fatalf("installed_at changed: %q -> %q", first, second)
 	}
-	if v, _ := CurrentVersion(ctx, again); v != 6 {
-		t.Fatalf("CurrentVersion after reopen = %d, want 6", v)
+	if v, _ := CurrentVersion(ctx, again); v != 7 {
+		t.Fatalf("CurrentVersion after reopen = %d, want 7", v)
 	}
 }
 

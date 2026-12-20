@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -49,6 +50,12 @@ func (f fakeRuntime) ListContainers(context.Context) ([]engine.Container, error)
 		return nil, f.err
 	}
 	return f.containers, nil
+}
+
+// PullImage isn't used by any handler; evaluations reach the engine through
+// the evaluate service (story 017).
+func (f fakeRuntime) PullImage(context.Context, string, func(engine.PullProgress)) (engine.PullResult, error) {
+	return engine.PullResult{}, errors.New("fakeRuntime: no pulls")
 }
 
 func (f fakeRuntime) ImageDetail(_ context.Context, id string) (engine.ImageDetail, error) {

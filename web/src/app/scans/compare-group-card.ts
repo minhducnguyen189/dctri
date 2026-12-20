@@ -27,6 +27,27 @@ export const COMPARE_GROUPS: Readonly<
   },
 };
 
+/** An evaluation's group names (story 017): what upgrading from → to would do. */
+export function candidateGroupInfo(
+  key: CompareGroupKey,
+  from: string,
+  to: string,
+): { name: string; sub: string; heading: string; none: string } {
+  switch (key) {
+    case 'fixed':
+      return { name: 'Would fix', sub: `In ${from} only`, heading: 'Would fix', none: 'None' };
+    case 'new':
+      return {
+        name: 'Would introduce',
+        sub: `In ${to} only`,
+        heading: 'Would introduce',
+        none: 'None',
+      };
+    default:
+      return { name: 'Still present', sub: 'In both', heading: 'Still present', none: 'None' };
+  }
+}
+
 /**
  * One group of a comparison (story 015) as a toggle button: its name, total
  * and counts per severity, or "None". Exactly one card is pressed; it picks
@@ -133,7 +154,7 @@ export const COMPARE_GROUPS: Readonly<
     }
     .hint {
       position: absolute;
-      top: 12px;
+      bottom: 12px;
       right: 14px;
       font-size: 11.5px;
       font-weight: 700;
@@ -180,10 +201,20 @@ export class CompareGroupCard {
   readonly key = input.required<CompareGroupKey>();
   readonly group = input.required<CompareGroup>();
   readonly pressed = input(false);
+  /** 'candidate': an evaluation's labels (story 017), naming fromTag and toTag. */
+  readonly variant = input<'compare' | 'candidate'>('compare');
+  readonly fromTag = input('');
+  readonly toTag = input('');
+  /** The group's size when group().rows holds only its first rows. */
+  readonly count = input<number | null>(null);
   readonly select = output<CompareGroupKey>();
 
-  readonly info = computed(() => COMPARE_GROUPS[this.key()]);
-  readonly total = computed(() => this.group().rows.length);
+  readonly info = computed(() =>
+    this.variant() === 'candidate'
+      ? candidateGroupInfo(this.key(), this.fromTag(), this.toTag())
+      : COMPARE_GROUPS[this.key()],
+  );
+  readonly total = computed(() => this.count() ?? this.group().rows.length);
   /**
    * "Fixed: 2 CVEs (1 critical, 1 high, 0 medium, 0 low, 0 unknown), in the
    * older scan only", or "New: none, in the newer scan only".

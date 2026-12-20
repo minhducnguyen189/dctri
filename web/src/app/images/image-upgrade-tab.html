@@ -49,6 +49,48 @@
   }
 </ng-template>
 
+<ng-template #evaluation>
+  @if (startProblem(); as p) {
+    <app-banner tone="err" role="alert" class="problem">
+      <strong>Couldn’t start the evaluation.</strong>
+      @switch (p) {
+        @case ('invalid') {
+          The tag isn’t valid.
+        }
+        @case ('image-gone') {
+          This image is no longer on the host.
+        }
+        @case ('unreachable') {
+          The server didn’t respond. Check that the dctri container is running, then try again.
+        }
+        @default {
+          Something went wrong on the server. Check the logs with
+          <code>docker compose logs dctri</code>, then try again.
+        }
+      }
+    </app-banner>
+  }
+  @if (openEval(); as e) {
+    <app-evaluation-panel
+      [evaluation]="e"
+      [now]="now()"
+      [stale]="evalStale()"
+      (reevaluate)="evaluate($event)"
+      (retry)="evaluate($event)"
+      (closed)="closeEval()"
+    />
+  }
+  @if (evaluatedHere().length) {
+    <app-evaluated-tags
+      [evaluations]="evaluatedHere()"
+      [currentTag]="currentTag()"
+      [openId]="openEval()?.id ?? null"
+      [now]="now()"
+      (view)="view($event)"
+    />
+  }
+</ng-template>
+
 @switch (s.kind) {
   @case ('untagged') {
     <div class="card empty">
@@ -57,6 +99,7 @@
     </div>
   }
   @case ('loading') {
+    <ng-container *ngTemplateOutlet="evaluation" />
     <p class="sr-only" role="status">Loading tags…</p>
     <div class="meta" aria-hidden="true">
       <span class="skel" style="width: 280px"></span>
@@ -74,8 +117,9 @@
   }
   @case ('failed') {
     <ng-container *ngTemplateOutlet="problemBanner; context: { $implicit: s.problem }" />
+    <ng-container *ngTemplateOutlet="evaluation" />
     @if (s.problem.kind === 'registry') {
-      <app-manual-tag-form [prominent]="true" />
+      <app-manual-tag-form [prominent]="true" (evaluate)="evaluate($event)" />
     }
   }
   @case ('ok') {
@@ -134,18 +178,29 @@
       </app-banner>
     }
 
+    <ng-container *ngTemplateOutlet="evaluation" />
     @for (g of groups(); track g.heading) {
       <app-tag-group
         [heading]="g.heading"
         [subtitle]="g.subtitle"
         [tags]="g.tags"
         [emptyText]="g.emptyText"
+        [evaluated]="evaluatedByTag()"
+        (evaluate)="evaluate($event)"
+        (view)="view($event)"
       />
     }
-    <app-tag-group heading="Other tags" subtitle="not version numbers" [tags]="s.list.other" />
+    <app-tag-group
+      heading="Other tags"
+      subtitle="not version numbers"
+      [tags]="s.list.other"
+      [evaluated]="evaluatedByTag()"
+      (evaluate)="evaluate($event)"
+      (view)="view($event)"
+    />
     @if (s.list.truncated) {
       <p class="muted small">Showing tags from the first 20,000 the registry listed.</p>
     }
-    <app-manual-tag-form />
+    <app-manual-tag-form (evaluate)="evaluate($event)" />
   }
 }

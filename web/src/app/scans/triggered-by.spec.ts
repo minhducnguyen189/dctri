@@ -31,4 +31,10 @@ describe('triggeredByLabel', () => {
       `upgrade: ${DELETED_USER_LABEL}`,
     );
   });
+
+  it('shows candidate: <user> for an evaluation scan (story 017)', () => {
+    expect(triggeredByLabel({ trigger: 'candidate', triggeredBy: 'bob', scheduleName: null })).toBe(
+      'candidate: bob',
+    );
+  });
 });

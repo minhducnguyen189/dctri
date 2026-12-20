@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ManualTagForm, TAG_ERROR, TAG_HINT } from './manual-tag-form';
-import { EVALUATE_LATER } from './tag-group';
 
 describe('ManualTagForm', () => {
   let f: ComponentFixture<ManualTagForm>;
@@ -60,21 +59,18 @@ describe('ManualTagForm', () => {
   });
 
   it('trims spaces around the tag', () => {
-    render({ evaluateEnabled: true });
+    render();
     type(' 1.27.3 ');
     expect(input().value).toBe('1.27.3');
     submit();
     expect(emitted).toEqual(['1.27.3']);
   });
 
-  it('keeps Evaluate disabled with a title until story 017, and emits nothing', () => {
+  it('emits nothing for an invalid tag', () => {
     render();
-    const btn = el.querySelector<HTMLButtonElement>('button[type=submit]')!;
-    expect(btn.getAttribute('aria-disabled')).toBe('true');
-    expect(btn.title).toBe(EVALUATE_LATER);
-    type('1.25.5');
+    type('bad tag!');
     submit();
     expect(emitted).toEqual([]);
-    expect(errorText()).toBeUndefined();
+    expect(errorText()).toBe(TAG_ERROR);
   });
 });

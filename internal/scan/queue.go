@@ -82,6 +82,12 @@ func (q *Queue) LatestSucceeded(ctx context.Context) ([]JobView, error) {
 	return q.store.LatestSucceededPerImage(ctx)
 }
 
+// LatestSucceededFor returns one image's newest succeeded job; ok is false
+// when it has none.
+func (q *Queue) LatestSucceededFor(ctx context.Context, imageID string) (JobView, bool, error) {
+	return q.store.LatestSucceededFor(ctx, imageID)
+}
+
 // History returns every job of one image repository, newest first.
 func (q *Queue) History(ctx context.Context, repo string) ([]JobView, error) {
 	return q.store.ListByRepository(ctx, repo)
@@ -91,22 +97,45 @@ func (q *Queue) History(ctx context.Context, repo string) ([]JobView, error) {
 // is UUIDv7) and diffs their findings (story 015). It returns ErrNotFound if
 // either scan is missing, and ErrNotSucceeded if either hasn't succeeded.
 func (q *Queue) Compare(ctx context.Context, a, b string) (older, newer JobView, c Comparison, err error) {
-	views := [2]JobView{}
-	for i, id := range [2]string{a, b} {
-		v, err := q.store.GetView(ctx, id)
-		if err != nil {
-			return JobView{}, JobView{}, Comparison{}, err
-		}
-		if v.Status != StatusSucceeded || v.FinishedAt == nil {
-			return JobView{}, JobView{}, Comparison{}, ErrNotSucceeded
-		}
-		views[i] = v
+	views, err := q.succeededPair(ctx, a, b)
+	if err != nil {
+		return JobView{}, JobView{}, Comparison{}, err
 	}
 	older, newer = views[0], views[1]
 	if newer.FinishedAt.Before(*older.FinishedAt) ||
 		(newer.FinishedAt.Equal(*older.FinishedAt) && newer.ID < older.ID) {
 		older, newer = newer, older
 	}
+	return q.diff(ctx, older, newer)
+}
+
+// CompareOrdered diffs from → to as given, without reordering by time: an
+// evaluation (story 017) always compares the current image's scan with the
+// candidate's, whichever finished first. Errors as for Compare.
+func (q *Queue) CompareOrdered(ctx context.Context, from, to string) (JobView, JobView, Comparison, error) {
+	views, err := q.succeededPair(ctx, from, to)
+	if err != nil {
+		return JobView{}, JobView{}, Comparison{}, err
+	}
+	return q.diff(ctx, views[0], views[1])
+}
+
+func (q *Queue) succeededPair(ctx context.Context, a, b string) ([2]JobView, error) {
+	views := [2]JobView{}
+	for i, id := range [2]string{a, b} {
+		v, err := q.store.GetView(ctx, id)
+		if err != nil {
+			return views, err
+		}
+		if v.Status != StatusSucceeded || v.FinishedAt == nil {
+			return views, ErrNotSucceeded
+		}
+		views[i] = v
+	}
+	return views, nil
+}
+
+func (q *Queue) diff(ctx context.Context, older, newer JobView) (JobView, JobView, Comparison, error) {
 	of, err := q.store.Findings(ctx, older.ID)
 	if err != nil {
 		return JobView{}, JobView{}, Comparison{}, err

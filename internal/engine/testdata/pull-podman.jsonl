@@ -1,0 +1,7 @@
+{"status":"Pulling fs layer","progressDetail":{},"id":"871d48e9bf6b"}
+{"status":"Downloading","progressDetail":{"current":1211773,"total":3625402},"progress":"[================\u003e                                  ]  1.212MB/3.625MB","id":"871d48e9bf6b"}
+{"status":"Downloading","progressDetail":{"current":2588029,"total":3625402},"progress":"[===================================\u003e               ]  2.588MB/3.625MB","id":"871d48e9bf6b"}
+{"status":"Download complete","progressDetail":{},"id":"871d48e9bf6b"}
+{"status":"Pulling fs layer","progressDetail":{},"id":"e50d940e9d2c"}
+{"status":"Download complete","progressDetail":{},"id":"e50d940e9d2c"}
+{"status":"Download complete","progressDetail":{},"id":"e50d940e9d2c"}

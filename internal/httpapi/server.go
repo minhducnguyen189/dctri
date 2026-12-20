@@ -22,6 +22,7 @@ type Deps struct {
 	Limiter      LoginLimiter
 	Scans        ScanQueue    // scan.Queue in production
 	Registry     RegistryTags // registry.Service in production
+	Evaluations  Evaluations  // evaluate.Service in production
 	CookieSecure auth.CookieSecureMode
 	Version      string
 	SPA          http.Handler
@@ -75,6 +76,11 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("GET /api/scans/{id}", sc.get)
 	rg := &registryHandler{deps: d}
 	protected.HandleFunc("GET /api/registry/tags", rg.tags)
+	// Any signed-in user can evaluate a candidate tag (story 017).
+	ev := &evaluationsHandler{deps: d}
+	protected.HandleFunc("POST /api/evaluations", ev.create)
+	protected.HandleFunc("GET /api/evaluations", ev.list)
+	protected.HandleFunc("GET /api/evaluations/{id}", ev.get)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

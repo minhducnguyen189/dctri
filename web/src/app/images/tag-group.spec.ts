@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { EVALUATE_LATER, TagGroup } from './tag-group';
+import { TagGroup } from './tag-group';
 
 describe('TagGroup', () => {
   function render(tags: string[], extra: Record<string, unknown> = {}) {
@@ -66,26 +66,31 @@ describe('TagGroup', () => {
     expect(el.querySelector('.count')?.getAttribute('aria-label')).toBe('0 tags');
   });
 
-  it('keeps Evaluate focusable but disabled, with a title, until story 017', () => {
+  it('emits the tag from Evaluate', () => {
     const f = render(['1.25.5']);
     const emitted: string[] = [];
     f.componentInstance.evaluate.subscribe((t) => emitted.push(t));
     const btn = (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('td.act button')!;
-    expect(btn.disabled).toBe(false);
-    expect(btn.getAttribute('aria-disabled')).toBe('true');
-    expect(btn.title).toBe(EVALUATE_LATER);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
     expect(btn.getAttribute('aria-label')).toBe('Evaluate 1.25.5');
     btn.click();
-    expect(emitted).toEqual([]);
+    expect(emitted).toEqual(['1.25.5']);
   });
 
-  it('emits the tag once evaluation is enabled', () => {
-    const f = render(['1.25.5'], { evaluateEnabled: true });
-    const emitted: string[] = [];
-    f.componentInstance.evaluate.subscribe((t) => emitted.push(t));
-    const btn = (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('td.act button')!;
-    expect(btn.getAttribute('aria-disabled')).toBeNull();
-    btn.click();
-    expect(emitted).toEqual(['1.25.5']);
+  it('shows the summary of an evaluated tag with View', () => {
+    const f = render(['1.27.3', '1.26.0'], {
+      evaluated: new Map([['1.27.3', { id: 'e1', summary: 'fixes 110 · adds 2' }]]),
+    });
+    const el = f.nativeElement as HTMLElement;
+    const viewed: string[] = [];
+    f.componentInstance.view.subscribe((id) => viewed.push(id));
+    const first = el.querySelectorAll('tbody tr')[0];
+    expect(first.querySelector('.done')?.textContent).toBe('fixes 110 · adds 2');
+    const btns = [...first.querySelectorAll<HTMLButtonElement>('td.act button')];
+    expect(btns.map((b) => b.textContent?.trim())).toEqual(['View']);
+    expect(btns[0].getAttribute('aria-label')).toBe('View evaluation of 1.27.3');
+    btns[0].click();
+    expect(viewed).toEqual(['e1']);
+    expect(el.querySelectorAll('tbody tr')[1].querySelector('.done')).toBeNull();
   });
 });

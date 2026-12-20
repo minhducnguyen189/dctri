@@ -74,3 +74,41 @@ describe('CompareGroupCard', () => {
     expect(host.selected).toEqual(['new']);
   });
 });
+
+@Component({
+  imports: [CompareGroupCard],
+  template: `<button
+    appCompareGroup
+    variant="candidate"
+    fromTag="1.25.3"
+    toTag="1.27.3"
+    [key]="key()"
+    [group]="g"
+    [count]="110"
+  ></button>`,
+})
+class CandidateHost {
+  key = signal<CompareGroupKey>('fixed');
+  g = group([compareRow()]);
+}
+
+describe('CompareGroupCard candidate variant', () => {
+  function render(key: CompareGroupKey) {
+    const f = TestBed.createComponent(CandidateHost);
+    f.componentInstance.key.set(key);
+    f.detectChanges();
+    return (f.nativeElement as HTMLElement).querySelector('button')!;
+  }
+
+  it('names the groups after the tags and uses count for the total', () => {
+    const fixed = render('fixed');
+    expect(fixed.textContent).toContain('Would fix');
+    expect(fixed.textContent).toContain('In 1.25.3 only');
+    expect(fixed.textContent).toContain('110');
+    expect(fixed.getAttribute('aria-label')).toMatch(/^Would fix: 110 CVEs .*, in 1\.25\.3 only$/);
+    expect(render('new').textContent).toContain('In 1.27.3 only');
+    const still = render('still');
+    expect(still.textContent).toContain('Still present');
+    expect(still.textContent).toContain('In both');
+  });
+});

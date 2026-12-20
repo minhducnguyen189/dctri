@@ -14,6 +14,8 @@ export function triggeredByLabel(
       return job.scheduleName ? `schedule: ${job.scheduleName}` : 'schedule';
     case 'upgrade':
       return `upgrade: ${displayUsername(job.triggeredBy)}`;
+    case 'candidate':
+      return `candidate: ${displayUsername(job.triggeredBy)}`;
     default:
       return displayUsername(job.triggeredBy);
   }
