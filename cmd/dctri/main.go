@@ -23,6 +23,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/config"
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
+	"github.com/minhducnguyen189/dctri/internal/evaluate"
 	"github.com/minhducnguyen189/dctri/internal/httpapi"
 	"github.com/minhducnguyen189/dctri/internal/registry"
 	"github.com/minhducnguyen189/dctri/internal/scan"
@@ -112,6 +113,17 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); worker.Run(ctx) }()
 
+	// Candidate evaluations (story 017): same restart rule as scans.
+	evals := evaluate.New(conn, scans, rt, nil)
+	evals.Logger, evals.ScanTimeout = logger, cfg.ScanTimeout
+	if n, err := evals.RecoverInterrupted(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		logger.Warn("evaluations interrupted by the restart marked failed", "count", n)
+	}
+	evalsDone := make(chan struct{})
+	go func() { defer close(evalsDone); evals.Run(ctx) }()
+
 	sessions := &auth.SessionStore{DB: conn}
 	limiter := &auth.LoginLimiter{DB: conn}
 	go cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter)
@@ -122,6 +134,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			DB: conn, Engine: rt, Version: version.Version,
 			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter, Scans: scans,
 			Registry:     registry.New("dctri/" + version.Version),
+			Evaluations:  evals,
 			CookieSecure: cfg.CookieSecure,
 			SPA:          web.Handler(web.Dist), Logger: logger,
 		}),
@@ -148,6 +161,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	case <-workerDone:
 	case <-shutdownCtx.Done():
 		logger.Warn("scan worker did not stop in time")
+	}
+	select {
+	case <-evalsDone:
+	case <-shutdownCtx.Done():
+		logger.Warn("evaluator did not stop in time")
 	}
 	return nil
 }

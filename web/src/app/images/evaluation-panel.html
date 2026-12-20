@@ -1,0 +1,209 @@
+@let e = evaluation();
+<p class="sr-only" role="status" aria-atomic="true">{{ live() }}</p>
+
+@if (e.status === 'succeeded') {
+  <div class="head">
+    <div>
+      <h2 id="ev-heading" #heading tabindex="-1" class="jump">
+        {{ e.currentTag }}
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          aria-hidden="true"
+        >
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+        <span class="sr-only">to</span>
+        {{ e.candidateTag }}
+      </h2>
+      <p class="meta">
+        {{ pulled() }} ·
+        @if (e.finishedAt) {
+          <time [attr.datetime]="e.finishedAt" [title]="e.finishedAt | date: 'medium'"
+            >evaluated {{ evaluatedAgo() }}</time
+          >
+        }
+        @if (db()) {
+          · {{ db() }}
+        }
+      </p>
+    </div>
+    <div class="acts">
+      <button matButton type="button" class="stitched sm" (click)="reevaluate.emit(e.candidateTag)">
+        Re-evaluate
+      </button>
+      <button
+        matButton
+        type="button"
+        class="stitched sm"
+        aria-label="Close evaluation"
+        (click)="closed.emit()"
+      >
+        Close
+      </button>
+    </div>
+  </div>
+
+  <div class="grps" role="group" aria-label="Comparison groups">
+    @for (k of ['fixed', 'new', 'still']; track k) {
+      @let key = $any(k);
+      @let g = key === 'fixed' ? e.wouldFix : key === 'new' ? e.wouldIntroduce : e.stillPresent;
+      @if (g) {
+        <button
+          appCompareGroup
+          variant="candidate"
+          [key]="key"
+          [group]="g"
+          [count]="g.total"
+          [fromTag]="e.currentTag"
+          [toTag]="e.candidateTag"
+          [pressed]="pressed() === key"
+          (select)="pressed.set($event)"
+        ></button>
+      }
+    }
+  </div>
+
+  @let s = shown();
+  @if (s.total > 0) {
+    <div class="card rows">
+      <table>
+        <caption class="sr-only">
+          {{
+            shownName()
+          }}: first
+          {{
+            s.rows.length
+          }}
+          of
+          {{
+            s.total
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">CVE</th>
+            <th scope="col">Severity</th>
+            <th scope="col">Package</th>
+            <th scope="col">Installed</th>
+            <th scope="col">Title</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of s.rows; track r.vulnerabilityId + r.pkgName) {
+            <tr>
+              <td class="cve">
+                @if (r.primaryUrl) {
+                  <a [href]="r.primaryUrl" target="_blank" rel="noopener noreferrer">{{
+                    r.vulnerabilityId
+                  }}</a>
+                } @else {
+                  {{ r.vulnerabilityId }}
+                }
+              </td>
+              <td>
+                <span [class]="'sev ' + r.severity.toLowerCase()" aria-hidden="true">{{
+                  r.severity[0]
+                }}</span>
+                <span class="sr-only">{{ r.severity | titlecase }}</span>
+              </td>
+              <td class="pkg">{{ r.pkgName }}</td>
+              <td>
+                <code>{{
+                  versions(r.newerVersions.length ? r.newerVersions : r.olderVersions)
+                }}</code>
+              </td>
+              <td class="ttl">{{ r.title }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  <div class="foot">
+    <span class="muted">
+      @if (s.total > 0) {
+        Showing {{ s.rows.length }} of {{ s.total }}
+      }
+    </span>
+    @if (compareLink(); as q) {
+      <a class="lnk" routerLink="/scans/compare" [queryParams]="q">View full comparison →</a>
+    }
+  </div>
+} @else {
+  <div class="head">
+    <h2 id="ev-heading" #heading tabindex="-1">Evaluating {{ e.candidateTag }}</h2>
+  </div>
+  @if (e.status === 'failed') {
+    @let f = failure();
+    <app-banner tone="err" role="alert" class="fail">
+      <strong>Evaluation of {{ e.candidateTag }} failed:</strong> {{ f.reason }}
+      @if (f.sub) {
+        <div class="small">{{ f.sub }}</div>
+      }
+      @if (e.failedScanId) {
+        <div class="small">
+          <a class="lnk" [routerLink]="['/scans', e.failedScanId]">Open the failed scan</a>
+        </div>
+      }
+      <div class="banner-acts">
+        <button matButton type="button" class="stitched sm" (click)="retry.emit(e.candidateTag)">
+          Try again
+        </button>
+        <button matButton type="button" class="stitched sm" (click)="closed.emit()">Dismiss</button>
+      </div>
+    </app-banner>
+  } @else {
+    <p class="line">
+      <strong>{{ line() }}</strong>
+    </p>
+    @if (percent() !== null) {
+      <div
+        class="bar"
+        role="progressbar"
+        [attr.aria-label]="'Pulling ' + e.repository + ':' + e.candidateTag"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        [attr.aria-valuenow]="percent()"
+      >
+        <i [style.width.%]="percent()"></i>
+      </div>
+    } @else {
+      <div
+        class="bar indet"
+        [attr.role]="e.status === 'running' ? 'progressbar' : null"
+        [attr.aria-label]="e.status === 'running' ? line() : null"
+        [attr.aria-hidden]="e.status === 'running' ? null : 'true'"
+      >
+        @if (e.status === 'running') {
+          <i></i>
+        }
+      </div>
+    }
+  }
+  <ol class="steps" aria-label="Evaluation steps">
+    @for (st of steps(); track st.label; let i = $index) {
+      <li [class]="st.state" [attr.aria-current]="st.state === 'now' ? 'step' : null">
+        <span class="dot" aria-hidden="true">{{
+          st.state === 'done' ? '✓' : st.state === 'fail' ? '✕' : i + 1
+        }}</span>
+        {{ st.label }}
+        @if (st.state === 'done') {
+          <span class="sr-only">(done)</span>
+        } @else if (st.state === 'fail') {
+          <span class="sr-only">(failed)</span>
+        }
+        @if (st.note) {
+          <span class="note">· {{ st.note }}</span>
+        }
+      </li>
+    }
+  </ol>
+}
+@if (stale()) {
+  <p class="muted stale">Couldn’t refresh — retrying</p>
+}

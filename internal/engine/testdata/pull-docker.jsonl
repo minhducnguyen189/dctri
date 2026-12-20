@@ -1,0 +1,18 @@
+{"status":"Pulling from library/nginx","id":"1.27.3"}
+{"status":"Already exists","progressDetail":{},"id":"bc0965b23a04"}
+{"status":"Pulling fs layer","progressDetail":{},"id":"650ee30bbe5e"}
+{"status":"Pulling fs layer","progressDetail":{},"id":"8cc1569e58f5"}
+{"status":"Waiting","progressDetail":{},"id":"8cc1569e58f5"}
+{"status":"Downloading","progressDetail":{"current":1048576,"total":41000000},"progress":"[=>   ]  1.049MB/41MB","id":"650ee30bbe5e"}
+{"status":"Downloading","progressDetail":{"current":524288,"total":629000},"progress":"[==>  ]  524.3kB/629kB","id":"8cc1569e58f5"}
+{"status":"Downloading","progressDetail":{"current":20971520,"total":41000000},"progress":"[==>  ]  20.97MB/41MB","id":"650ee30bbe5e"}
+{"status":"Verifying Checksum","progressDetail":{},"id":"8cc1569e58f5"}
+{"status":"Download complete","progressDetail":{},"id":"8cc1569e58f5"}
+{"status":"Downloading","progressDetail":{"current":41000000,"total":41000000},"progress":"[=====]  41MB/41MB","id":"650ee30bbe5e"}
+{"status":"Download complete","progressDetail":{},"id":"650ee30bbe5e"}
+{"status":"Extracting","progressDetail":{"current":32768,"total":41000000},"progress":"[>    ]  32.77kB/41MB","id":"650ee30bbe5e"}
+{"status":"Pull complete","progressDetail":{},"id":"650ee30bbe5e"}
+{"status":"Extracting","progressDetail":{"current":629000,"total":629000},"id":"8cc1569e58f5"}
+{"status":"Pull complete","progressDetail":{},"id":"8cc1569e58f5"}
+{"status":"Digest: sha256:0a399eb16751829e1af26fea27b20c3ec28d7ab1fb72182879dcae1cca21206a"}
+{"status":"Status: Downloaded newer image for nginx:1.27.3"}

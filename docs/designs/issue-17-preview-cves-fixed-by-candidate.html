@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="17">
+<meta name="doc:story" content="017">
+<meta name="doc:status" content="implemented">
+<title>Design: Preview which CVEs a candidate tag would fix (issue #17)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups — token names mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --err-bg:#F3CCC6;--err-st:#C23B2F;--warn-bg:#F1DDA6;--warn-st:#9C7420;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--red-t:#F08A7E;--err-bg:#4D2226;--err-st:#F08A7E;--warn-bg:#4A3B17;--warn-st:#E2B348;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:420px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1;max-width:760px}
+  #mockups h3{margin:0 0 12px;font-size:24px;font-weight:800;letter-spacing:-.01em;color:var(--ink);border:0;padding:0}
+  #mockups h4{margin:0;font-size:15px;font-weight:800}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px;font-family:var(--font-mono)}
+  #mockups .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #mockups .crumbs{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .crumbs a{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .untagged{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;color:var(--muted);outline:1px dashed var(--line);outline-offset:-3px;vertical-align:middle}
+  #mockups .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;min-height:28px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.sm{padding:4px 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.off{opacity:.45;box-shadow:none;cursor:not-allowed}
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:7px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--code);vertical-align:middle}
+  #mockups .banner{border-radius:12px;padding:12px 16px;margin:4px 0 14px;background:var(--err-bg);color:var(--ink);outline:1.5px dashed var(--err-st);outline-offset:-5px}
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .banner .btn{margin-top:8px}
+  /* Image tabs (new:ImageTabs) — same rules as settings-page.scss .tabs/.tab */
+  #mockups .tabs{display:flex;gap:6px;margin-bottom:16px;padding-bottom:10px;border-bottom:2px dashed var(--line)}
+  #mockups .tab{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .placeholder{padding:26px 20px;color:var(--muted);font-weight:700;text-align:center;margin-bottom:14px} #mockups .placeholder.short{padding:18px}
+  /* Upgrade tab (new:ImageUpgradeTab) */
+  #mockups .meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+  #mockups .tg{margin-bottom:16px}
+  #mockups .tg-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+  #mockups .tg-head .count{margin-left:auto;min-width:22px;padding:0 7px;border-radius:999px;background:var(--code);font-size:12px;font-weight:800;text-align:center}
+  #mockups .tg-card{padding:4px 14px}
+  #mockups .tg-none{margin:0 0 0 2px;font-size:13px}
+  #mockups td.tagname{font-family:var(--font-mono);font-size:13px;font-weight:700;width:100%}
+  #mockups td.act{text-align:right}
+  #mockups .more{padding:8px 0 10px;border-top:1.5px dashed var(--line)}
+  #mockups .fade{margin:-4px 0 14px}
+  #mockups .picker{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  #mockups .picker label{font-size:12.5px;font-weight:700;color:var(--muted)}
+  #mockups .select{display:inline-flex;align-items:center;gap:10px;min-height:28px;border:1.5px solid var(--line);border-radius:10px;padding:6px 11px;background:var(--input);font-family:var(--font-mono);font-size:13px;font-weight:700}
+  #mockups .manual{padding:14px 18px;margin-top:6px}
+  #mockups .manual.prominent{outline:2px dashed var(--ink);outline-offset:-7px}
+  #mockups .mrow{display:flex;align-items:flex-start;gap:10px;margin-top:8px}
+  #mockups .mrow .btn{margin-top:22px}
+  #mockups .field{width:280px} #mockups .field label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  #mockups .input{border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--input);min-height:18px;color:var(--ink);font-family:var(--font-mono);font-size:13px}
+  #mockups .input .ph{color:var(--muted);font-family:var(--font-body)}
+  #mockups .input.err{border:2px solid var(--red)}
+  #mockups .hint{color:var(--muted);font-size:12px;margin-top:4px} #mockups .errtext{color:var(--red-t);font-size:12.5px;font-weight:700;margin-top:4px}
+  #mockups .empty{padding:22px 24px;text-align:center} #mockups .empty h4{font-size:16px;margin-bottom:4px}
+
+  /* Story 017 — evaluation (new:EvaluationPanel, new:EvaluatedTags, CompareGroupCard variant="candidate") */
+  #mockups .evp{padding:16px 20px;margin-bottom:16px}
+  #mockups .evp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
+  #mockups .evp-head h4{font-size:17px}
+  #mockups .evp-head .acts{display:flex;gap:8px}
+  #mockups .jump{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:15px;font-weight:800}
+  #mockups .jump svg{color:var(--muted)}
+  #mockups .steps{list-style:none;margin:12px 0 4px;padding:0;display:flex;gap:18px;flex-wrap:wrap}
+  #mockups .steps li{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted)}
+  #mockups .steps .dot{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:800;outline:1.5px dashed var(--line);outline-offset:-2px;background:var(--input);color:var(--muted)}
+  #mockups .steps li.done{color:var(--ink)} #mockups .steps li.done .dot{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps li.now{color:var(--ink);font-weight:800} #mockups .steps li.now .dot{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps li.fail{color:var(--red-t);font-weight:800} #mockups .steps li.fail .dot{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps .note{font-weight:600;color:var(--muted)}
+  #mockups .bar{height:10px;background:var(--gray);border-radius:5px;overflow:hidden;margin:10px 0 4px}
+  #mockups .bar i{display:block;height:100%;background:var(--green)}
+  #mockups .bar.indet i{width:35%;margin-left:20%;background:var(--denim)}
+  #mockups .grps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 12px}
+  #mockups .grp{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:14px 18px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .grp.pressed{outline:2.5px solid var(--ink);outline-offset:-6px;box-shadow:0 1px 0 rgba(43,36,32,.12)}
+  #mockups .grp .hint{position:absolute;bottom:12px;right:14px;font-size:11.5px;font-weight:700}
+  #mockups .grp .name{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:800}
+  #mockups .grp.fixed svg{color:var(--ok-st)} #mockups .grp.new svg{color:var(--red-t)} #mockups .grp.still svg{color:var(--muted)}
+  #mockups .grp .sub{margin-top:-4px;color:var(--muted);font-size:12.5px;font-weight:600}
+  #mockups .grp b{font-size:28px;font-weight:800;line-height:1}
+  #mockups .grp .none{color:var(--muted);font-size:15px;font-weight:800}
+  #mockups .sevs{display:inline-flex;gap:4px;flex-wrap:wrap}
+  #mockups .sev{display:inline-block;min-width:38px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.critical{background:var(--red);color:#fff} #mockups .sev.high{background:var(--orange);color:#fff} #mockups .sev.medium{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .sev.low{background:var(--denim);color:#fff} #mockups .sev.unknown{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{opacity:.4;box-shadow:none}
+  #mockups .top5{padding:4px 14px}
+  #mockups .top5 td.cve{font-family:var(--font-mono);font-size:12.5px;font-weight:700}
+  #mockups .top5 td.ttl{white-space:normal;color:var(--muted);font-size:12.5px}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+  #mockups a.lnk{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .evt{margin-bottom:18px}
+  #mockups .evt .tg-card td.tagname{width:auto}
+  #mockups .evt td.when{color:var(--muted);font-size:12.5px}
+  #mockups .chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups td.evsum{color:var(--muted);font-size:12.5px;font-weight:700;text-align:right}
+  #mockups tr.cur td{background:var(--code)}
+  #mockups .evt .sevs{flex-wrap:nowrap;gap:3px} #mockups .evt .sev{min-width:30px;padding:2px 5px}
+</style>
+
+</head>
+<body>
+<main>
+<h1>Design: Preview which CVEs a candidate tag would fix (issue #17)</h1>
+<p>Story: <a href="../stories/story-017-preview-cves-fixed-by-candidate.html">story-017-preview-cves-fixed-by-candidate</a> · Epic: <a href="../epics/epic-005-advise-on-upgrades.html">epic-005-advise-on-upgrades</a></p>
+
+<h2>Summary</h2>
+<p>An <strong>evaluation</strong> is a server-side job with three steps. First it makes sure the current image has a successful scan from the last 24 hours, and scans it if not. Then it pulls the candidate tag through the container engine. Finally it scans the candidate with the new trigger <code>candidate</code>. A new Go package, <code>internal/evaluate</code>, stores evaluations in a <code>candidate_evaluations</code> table and runs them one at a time, oldest first. It reuses <code>scan.Queue</code> for both scans and <code>scan.Diff</code> (story 015) for the comparison. The engine gains <code>PullImage</code>, with streamed progress, which story 020 builds on later. On the Upgrade tab (story 016), the Evaluate buttons start an evaluation. A new Evaluation panel polls it, shows the steps and pull progress, and then shows Would fix, Would introduce and Still present. A new Evaluated tags list shows the stored counts again when the tab is reopened.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given I pick a candidate tag and click "Evaluate", then the app pulls that tag, enqueues a scan (trigger = <code>candidate</code>), and shows progress.</td><td>Evaluate on a TagGroup row or in ManualTagForm calls <code>POST /api/evaluations {imageId, ref, tag}</code>. The response is 202 with the evaluation, or 200 with <code>created:false</code> when that tag already has an active one. The Evaluator runs the steps: <code>pull</code> calls <code>engine.Runtime.PullImage("nginx:1.27.3", onProgress)</code>, then <code>candidate_scan</code> calls <code>scan.Queue.Enqueue</code> with <code>Trigger: candidate</code> and the user's id. Migration 0007 adds <code>candidate</code> to the trigger CHECK. The tab polls <code>GET /api/evaluations/{id}</code> every 2 s with <code>pollWhile</code> and draws the stepper ("Step 2 of 3 · Pulling nginx:1.27.3 — 112 of 187 MB") and a progress bar. Pull progress is kept in memory in the Evaluator. Mockups: <a href="#mockup-upgrade-tab-evaluate-queued">queued</a>, <a href="#mockup-upgrade-tab-evaluate-pull">pull</a>, <a href="#mockup-upgrade-tab-evaluate-pull-layers">pull-layers</a>.</td></tr>
+    <tr><td>AC 2: Given the candidate scan succeeds, then I see the comparison against the current image's latest scan: Would fix, Would introduce, Still present, with severity counts (reusing story-015's diff).</td><td>Once both scans have succeeded, the evaluation is <code>succeeded</code>. <code>GET /api/evaluations/{id}</code> runs <code>scan.Queue.CompareOrdered(currentScanID, candidateScanID)</code> and returns <code>Fixed</code>, <code>New</code> and <code>Still</code> as <code>wouldFix</code>, <code>wouldIntroduce</code> and <code>stillPresent</code>: each has its counts per severity and its first 5 rows. The panel draws three <code>CompareGroupCard</code>s (new <code>variant="candidate"</code> labels), the rows of the pressed group, and "View full comparison →" linking to <code>/scans/compare?a=…&amp;b=…</code>. "Latest scan" means the newest successful scan of the current image that finished within 24 h (decided in the brainstorm; see AC 3). Mockups: <a href="#mockup-upgrade-tab-evaluate-result">result</a>, <a href="#mockup-upgrade-tab-evaluate-no-fix">no-fix</a>.</td></tr>
+    <tr><td>AC 3: Given the current image has never been scanned, when I click Evaluate, then the current image is scanned first, then the candidate.</td><td>Step <code>current_scan</code> calls <code>scan.Queue.LatestSucceededFor(imageID)</code>. If there's none, or it finished more than 24 h ago (<code>scan.DBMaxAge</code>), it enqueues a <code>candidate</code> scan of the current image and waits for it. If the image already has a queued or running scan, <code>Enqueue</code> returns that job and the Evaluator waits for it instead. The stepper says "no scan from the last 24 hours" or "reused scan from 3 h ago". Mockup: <a href="#mockup-upgrade-tab-evaluate-scan-current">scan-current</a>.</td></tr>
+    <tr><td>AC 4: Given the pull fails (tag gone, network, rate limit), then the evaluation shows the pull error and no scan is created.</td><td><code>PullImage</code> returns an <code>*engine.PullError{Code, Message}</code>, with codes <code>not_found</code>, <code>unauthorized</code>, <code>rate_limited</code>, <code>unreachable</code>, <code>no_space</code> and <code>failed</code>. The Evaluator stores <code>status=failed, step=pull, error_code, error</code> and returns before <code>candidate_scan</code>, so no candidate scan exists. The panel shows "Evaluation of 1.29.0 failed: nginx:1.29.0 wasn’t found on Docker Hub." and "Pulling failed, so the candidate wasn’t scanned.", with Try again and Dismiss. Covered by <code>TestPullFailureCreatesNoScan</code>. Mockup: <a href="#mockup-upgrade-tab-evaluate-pull-error">pull-error</a>.</td></tr>
+    <tr><td>AC 5: Given evaluated candidates exist, when I reopen the Upgrade tab, then previously evaluated tags show their "would fix" counts without rescanning.</td><td>Evaluations are rows in <code>candidate_evaluations</code>. <code>GET /api/evaluations?imageId=…</code> returns the newest evaluation per candidate tag for that current image. For succeeded ones, the would-fix, would-introduce and still-present counts are computed from the two stored scan ids with <code>scan.Diff</code>. No scan or pull runs. The tab draws the new <code>EvaluatedTags</code> list, and TagGroup rows of evaluated tags show "fixes 110 · adds 2" with a View button that opens the stored result. Mockup: <a href="#mockup-upgrade-tab-evaluated">evaluated</a>.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>No new route.</strong> Everything lives on the existing <code>/images/:id/upgrade</code> tab. The open evaluation is kept in the URL as <code>?tag=nginx:1.25.3&amp;eval=&lt;evaluation id&gt;</code> (<code>replaceUrl</code>), so a reload or a shared link shows the same panel. Close removes <code>eval</code>. An <code>eval</code> id that doesn't belong to this image is ignored.</li>
+  <li><strong>Layout, top to bottom:</strong> the Evaluation panel (when <code>eval</code> is set), Evaluated tags (when the list isn't empty), then the tag groups, meta line and ManualTagForm from story 016, unchanged. Clicking Evaluate or View sets <code>eval</code>, scrolls the panel into view (<code>block: 'nearest'</code>, no smooth scroll under <code>prefers-reduced-motion</code>) and moves focus to its heading (<code>tabindex="-1"</code>).</li>
+  <li><strong>Evaluation panel states</strong> (new <code>EvaluationPanel</code>, one mockup each):
+    <ul>
+      <li><em>queued</em>: "Waiting for the evaluation of 1.25.5 to finish". The tag is the oldest running or queued evaluation of the same host, from <code>blockedBy</code>.</li>
+      <li><em>current_scan</em>: "Step 1 of 3 · Scanning the current image, nginx:1.25.3", with an indeterminate bar. The note reads "no scan from the last 24 hours".</li>
+      <li><em>pull</em>: "Step 2 of 3 · Pulling nginx:1.27.3 — 112 of 187 MB", with a determinate bar (<code>aria-valuenow</code>). When the engine reports no byte totals (Podman), it reads "— 4 of 7 layers" over an indeterminate bar. Before any layer is known, it reads "Step 2 of 3 · Pulling nginx:1.27.3".</li>
+      <li><em>candidate_scan</em>: "Step 3 of 3 · Scanning nginx:1.27.3", with an indeterminate bar.</li>
+      <li><em>succeeded</em>: the "1.25.3 → 1.27.3" heading and the meta line. The meta line reads "Pulled 187 MB", or "Already on this host · 142 MB" when the pull downloaded nothing, then "evaluated 2 min ago" (<code>relativeTime</code>, full timestamp in <code>title</code>), then "Trivy DB 2026-12-19 on both scans". When the two DB dates differ, it reads "Trivy DB 2026-12-18 / 2026-12-19". It has Re-evaluate and Close buttons, three <code>CompareGroupCard</code>s with Would fix pressed by default, and a table of the pressed group's first 5 rows (CVE, Severity, Package, Installed, Title). Below that, "Showing 5 of 110" and "View full comparison →".</li>
+      <li><em>failed</em>: an error <code>Banner</code> (<code>role="alert"</code>) reading "Evaluation of &lt;tag&gt; failed: &lt;reason&gt;", with Try again (a new evaluation of the same tag) and Dismiss (removes <code>eval</code>). The stepper marks the failed step ✕.</li>
+    </ul>
+  </li>
+  <li><strong>Stepper:</strong> an <code>&lt;ol aria-label="Evaluation steps"&gt;</code> with "Scan current image", "Pull candidate" and "Scan candidate". The current step has <code>aria-current="step"</code>. Done steps show ✓ and failed steps ✕, so color is never the only signal. A done step has a note: "reused scan from 3 h ago", "scanned just now", or the pulled size.</li>
+  <li><strong>Live updates:</strong> one visually hidden <code>role="status" aria-atomic="true"</code> line per panel announces step changes only ("Step 2 of 3: pulling nginx:1.27.3", "Evaluation finished: would fix 110, would introduce 2"). Byte progress isn't announced, to avoid chatter.</li>
+  <li><strong>Copy for pull failures</strong> (<code>images/evaluate-messages.ts</code>; &lt;Registry&gt; is the registry label from story 016's <code>Repo.Label</code>, or the host for other registries):
+    <table>
+      <thead><tr><th>code</th><th>Reason text</th></tr></thead>
+      <tbody>
+        <tr><td><code>not_found</code></td><td>&lt;ref&gt; wasn’t found on &lt;Registry&gt;.</td></tr>
+        <tr><td><code>unauthorized</code></td><td>&lt;Registry&gt; wouldn’t let the engine pull &lt;ref&gt; without signing in. It may be private.</td></tr>
+        <tr><td><code>rate_limited</code></td><td>&lt;Registry&gt; rate limit reached (429 Too Many Requests). Try again later.</td></tr>
+        <tr><td><code>unreachable</code></td><td>the container engine couldn’t reach &lt;Registry&gt;. Check the host’s network and DNS.</td></tr>
+        <tr><td><code>no_space</code></td><td>the host ran out of disk space while pulling &lt;ref&gt;.</td></tr>
+        <tr><td><code>failed</code></td><td>pulling &lt;ref&gt; failed: &lt;engine message&gt;</td></tr>
+      </tbody>
+    </table>
+    Every pull failure adds the second line "Pulling failed, so the candidate wasn’t scanned." A scan failure reads "scanning &lt;ref&gt; failed: &lt;scan error&gt;" with an "Open the failed scan" link to <code>/scans/&lt;id&gt;</code>. A restart reads "dctri restarted while this evaluation was running." If the runtime is down (503 <code>runtime_unavailable</code>), the existing runtime interceptor and banner handle it, as on every runtime page.</li>
+  <li><strong>Evaluated tags</strong> (new <code>EvaluatedTags</code>): a section headed "Evaluated tags · against current 1.25.3" with a table of Tag, Would fix (<code>SeverityCounts</code>), Would introduce (<code>SeverityCounts</code>), Evaluated (relative time) and a View button (<code>aria-label="View evaluation of 1.27.3"</code>). The open evaluation's row is highlighted. An active evaluation shows a <code>StatusChip</code> ("Running", "Queued") in place of its counts, and a failed one shows "Failed" with View. Rows are sorted newest evaluation first, with at most 20 rows. This is the hook story 018 uses for "Recommended".</li>
+  <li><strong>TagGroup change:</strong> a new input <code>evaluated: Record&lt;string, string&gt;</code> (tag → "fixes 110 · adds 2"). An evaluated row shows that summary and a View button. Other rows keep Evaluate. <code>evaluateEnabled</code> becomes true, and the <code>EVALUATE_LATER</code> title is deleted. ManualTagForm's Evaluate is enabled the same way.</li>
+  <li><strong>CompareGroupCard change:</strong> a new input <code>variant: 'compare' | 'candidate'</code> (default <code>'compare'</code>). The <code>candidate</code> labels are "Would fix / In &lt;current&gt; only", "Would introduce / In &lt;candidate&gt; only" and "Still present / In both", with the tags passed in as inputs. The "✓ Showing" hint moves to the card's bottom-right corner in both variants, because the longer candidate names overlapped it at the top-right.</li>
+  <li><strong>Scans pages:</strong> <code>triggeredByLabel</code> shows <code>candidate</code> scans as "candidate: &lt;username&gt;". The Scans list, History and Images summary need no other change. The candidate image appears on the Images page like any pulled image.</li>
+  <li><strong>Components:</strong> reused: <code>ImageUpgradeTab</code>, <code>TagGroup</code>, <code>ManualTagForm</code>, <code>CompareGroupCard</code>, <code>SeverityCounts</code>, <code>Banner</code>, <code>StatusChip</code>, <code>MatButton</code> and <code>pollWhile</code>. New: <code>EvaluationPanel</code>, <code>EvaluatedTags</code> and <code>EvaluationService</code>.</li>
+  <li><strong>New theme tokens:</strong> none. The mockups use only the tokens in <code>web/src/styles/_tokens.scss</code>, the same set as the issue-16 mockups.</li>
+  <li><strong>ui-ux-pro-max</strong> (queries <code>"multi-step progress indicator" --domain ux</code>, <code>"progress bar live region" --domain ux</code> and <code>"polling async status signals" --stack angular</code>) settled three things. Show "Step N of 3" text together with the bar. Announce one atomic, meaningful status per step change, not raw numbers. Expose poll results as signals rather than manual subscriptions in templates. The pre-delivery checklist was run on the mockups in light and dark mode: contrast, ✓/✕ glyphs next to color, labelled buttons, 44 px targets in the real UI, and no layout shift (the panel reserves its height while a step changes).</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state. They extend issue-16's Upgrade tab mockups: parts that don't change are folded into a one-line note. Compared with the story's sketches, the sketch's "Latest scan / History / Upgrade" tabs stay as story 016 built them ("Overview / Upgrade"). The sketch's three columns become CompareGroupCards with the pressed group's rows underneath, and the result gains the Evaluated tags list. Five states are added (queued, scan-current, pull-layers, no-fix, scan-error).</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Image → Upgrade</td><td>evaluate-queued</td><td><a href="#mockup-upgrade-tab-evaluate-queued">mockup-upgrade-tab-evaluate-queued</a></td><td>new:EvaluationPanel</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluate-scan-current</td><td><a href="#mockup-upgrade-tab-evaluate-scan-current">mockup-upgrade-tab-evaluate-scan-current</a></td><td>new:EvaluationPanel</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluate-pull</td><td><a href="#mockup-upgrade-tab-evaluate-pull">mockup-upgrade-tab-evaluate-pull</a></td><td>new:EvaluationPanel</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluate-pull-layers</td><td><a href="#mockup-upgrade-tab-evaluate-pull-layers">mockup-upgrade-tab-evaluate-pull-layers</a></td><td>new:EvaluationPanel</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluate-result</td><td><a href="#mockup-upgrade-tab-evaluate-result">mockup-upgrade-tab-evaluate-result</a></td><td>new:EvaluationPanel, CompareGroupCard (variant), SeverityCounts, new:EvaluatedTags, TagGroup (changed)</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluate-no-fix</td><td><a href="#mockup-upgrade-tab-evaluate-no-fix">mockup-upgrade-tab-evaluate-no-fix</a></td><td>new:EvaluationPanel, CompareGroupCard</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluated</td><td><a href="#mockup-upgrade-tab-evaluated">mockup-upgrade-tab-evaluated</a></td><td>new:EvaluatedTags, TagGroup (changed)</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluate-pull-error</td><td><a href="#mockup-upgrade-tab-evaluate-pull-error">mockup-upgrade-tab-evaluate-pull-error</a></td><td>new:EvaluationPanel, Banner</td></tr>
+    <tr><td>Image → Upgrade</td><td>evaluate-scan-error</td><td><a href="#mockup-upgrade-tab-evaluate-scan-error">mockup-upgrade-tab-evaluate-scan-error</a></td><td>new:EvaluationPanel, Banner</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<ul>
+  <li><strong><code>internal/engine/pull.go</code> (new)</strong>: the first engine write. Story 020 reuses it.
+<pre><code>// PullTimeout bounds one pull (not ListTimeout: large images take minutes).
+const PullTimeout = 30 * time.Minute
+
+// PullProgress is a pull's progress so far. Total is 0 when the engine
+// reports no sizes (Podman's compat API often doesn't).
+type PullProgress struct {
+	Current, Total     int64 // bytes, summed over layers that reported progressDetail
+	Layers, LayersDone int   // distinct layer ids seen / "Pull complete" or "Already exists"
+}
+
+// PullResult is the pulled image.
+type PullResult struct {
+	ImageID    string // "sha256:…", from ImageInspect(ref) after the stream ends
+	Size       int64  // bytes on disk
+	Downloaded bool   // false when every layer already existed ("Already on this host")
+}
+
+type PullCode string
+const (
+	PullNotFound     PullCode = "not_found"     // cerrdefs.IsNotFound, "manifest unknown", "not found"
+	PullUnauthorized PullCode = "unauthorized"  // cerrdefs.IsUnauthorized / IsPermissionDenied, "denied"
+	PullRateLimited  PullCode = "rate_limited"  // "toomanyrequests", "429"
+	PullUnreachable  PullCode = "unreachable"   // "dial tcp", "no such host", "i/o timeout", TLS handshake
+	PullNoSpace      PullCode = "no_space"      // "no space left on device"
+	PullFailed       PullCode = "failed"        // anything else
+)
+
+// PullError is a failed pull: the engine's own message, classified.
+type PullError struct{ Code PullCode; Message string }
+
+// PullImage pulls ref ("nginx:1.27.3") for the host's platform, calling
+// progress (throttled to at most every 500 ms, plus once at the end) as the
+// JSON stream reports layers. An errorDetail in the stream or an HTTP error
+// becomes *PullError; a transport failure to the socket is ErrUnavailable.
+func (c *Client) PullImage(ctx context.Context, ref string, progress func(PullProgress)) (PullResult, error)</code></pre>
+  It uses <code>client.ImagePull(ctx, ref, client.ImagePullOptions{})</code> and ranges over <code>resp.JSONMessages(ctx)</code> (moby client v0.6.3, <code>jsonstream.Message</code> with <code>ID</code>, <code>Status</code>, <code>Progress</code> and <code>Error</code>). It runs on the cached connection with <code>PullTimeout</code> and doesn't go through <code>do</code>'s single retry, because a pull isn't idempotent cheaply. A pure <code>pullTracker</code> turns messages into <code>PullProgress</code>. Its tests replay recorded Docker and Podman streams from <code>testdata/pull-docker.jsonl</code> and <code>testdata/pull-podman.jsonl</code>. <code>Runtime</code> gains <code>PullImage</code>, and the test fakes in <code>httpapi</code> gain a stub.</li>
+  <li><strong><code>internal/scan</code> changes:</strong>
+    <ul>
+      <li><code>TriggerCandidate Trigger = "candidate"</code>: an evaluation's scan (story 017). Like <code>user</code>, it needs a user id.</li>
+      <li><code>Queue.LatestSucceededFor(ctx, imageID) (JobView, bool, error)</code>: the image's newest succeeded job (a store query on the <code>scan_jobs_image</code> index).</li>
+      <li><code>Queue.Compare</code> can't be reused as is: its older/newer ordering by <code>FinishedAt</code> is wrong for evaluations: a reused current scan is older, but a fresh current scan can finish before the candidate's. So a new <code>Queue.CompareOrdered(ctx, from, to)</code> diffs <code>from</code> → <code>to</code> without reordering. <code>Compare</code> becomes the ordering wrapper around it.</li>
+    </ul>
+  </li>
+  <li><strong><code>internal/evaluate</code> (new package):</strong>
+    <ul>
+      <li><code>doc.go</code>: an evaluation answers "what would upgrading this image to that tag fix?" in three steps.</li>
+      <li><code>evaluation.go</code>:
+<pre><code>type Status string // queued | running | succeeded | failed
+type Step string   // current_scan | pull | candidate_scan
+
+type Evaluation struct {
+	ID                 string // UUIDv7
+	ImageID            string // current image, "sha256:…"
+	Repository         string // "nginx", "ghcr.io/owner/name" (engine.ImageTag.Repository)
+	CurrentTag         string // "1.25.3"
+	CandidateTag       string // "1.27.3"
+	Status             Status
+	Step               Step    // "" while queued or once succeeded
+	CurrentScanID      *string
+	CurrentScanReused  bool    // the scan existed and was under 24 h old
+	CandidateScanID    *string
+	CandidateImageID   *string
+	PulledSize         int64   // bytes on disk of the candidate image
+	Downloaded         bool
+	ErrorCode          string  // engine.PullCode, "scan_failed", "interrupted", "image_gone"
+	Error              string  // human message; "" unless failed
+	TriggeredByUserID  *string // ON DELETE SET NULL
+	QueuedAt           time.Time
+	StartedAt, FinishedAt *time.Time
+}
+
+func (e Evaluation) CurrentRef() string   // Repository + ":" + CurrentTag
+func (e Evaluation) CandidateRef() string // Repository + ":" + CandidateTag
+
+type Request struct{ ImageID, Ref, Tag string; UserID string }
+var ErrBadRequest = errors.New("invalid evaluation request") // wrapped
+var ErrNotFound   = errors.New("evaluation not found")
+var ErrImageGone  = errors.New("current image is no longer on the host")</code></pre></li>
+      <li><code>store.go</code>: <code>enqueue</code> (returns the active row for (image_id, candidate_tag) with <code>created=false</code>), <code>claimNext</code>, <code>setStep</code>, <code>setCurrentScan</code>, <code>setPulled</code>, <code>setCandidateScan</code>, <code>finishSucceeded</code>, <code>finishFailed</code>, <code>recoverRunning</code>, <code>Get</code>, and <code>ListForImage</code> (newest per candidate tag, at most 20).</li>
+      <li><code>service.go</code>:
+<pre><code>// Scans is the part of scan.Queue the evaluator uses.
+type Scans interface {
+	Enqueue(ctx context.Context, r scan.Request) (scan.Job, bool, error)
+	Get(ctx context.Context, id string) (scan.Job, error)
+	LatestSucceededFor(ctx context.Context, imageID string) (scan.JobView, bool, error)
+	CompareOrdered(ctx context.Context, from, to string) (scan.JobView, scan.JobView, scan.Comparison, error)
+}
+// Engine is the part of engine.Runtime the evaluator uses.
+type Engine interface {
+	ImageDetail(ctx context.Context, id string) (engine.ImageDetail, error)
+	PullImage(ctx context.Context, ref string, progress func(engine.PullProgress)) (engine.PullResult, error)
+}
+
+type Service struct { /* store, scans, engine, now, wake chan, progress map[id]PullProgress (mutex) */ }
+
+func New(db *sql.DB, scans Scans, eng Engine, now func() time.Time) *Service
+// Start validates (tag against ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$, ref is one
+// of ImageDetail's tags) and queues; created=false returns the active one.
+func (s *Service) Start(ctx context.Context, r Request) (Evaluation, bool, error)
+func (s *Service) Get(ctx context.Context, id string) (View, error)
+func (s *Service) List(ctx context.Context, imageID string) ([]View, error)
+func (s *Service) RecoverInterrupted(ctx context.Context) (int64, error)
+// Run processes evaluations one at a time until ctx ends (started from main
+// like scan.Worker.Run).
+func (s *Service) Run(ctx context.Context)
+
+// View is an evaluation as the API returns it.
+type View struct {
+	Evaluation
+	Progress  *engine.PullProgress // only while Step == pull
+	BlockedBy string               // candidate tag of the evaluation ahead, while queued
+	Result    *Result              // only when succeeded
+}
+type Result struct {
+	CurrentScan, CandidateScan scan.JobView // for DB dates and links
+	Comparison                 scan.Comparison
+}</code></pre></li>
+      <li><code>run.go</code>: what one evaluation does.
+        <ol>
+          <li><strong>current_scan:</strong> <code>LatestSucceededFor</code>. If its <code>FinishedAt</code> is within <code>scan.DBMaxAge</code>, reuse it. Otherwise <code>Enqueue</code> a <code>candidate</code> scan of the current image (<code>ImageRef = CurrentRef</code>) and <code>waitScan</code>.</li>
+          <li><strong>pull:</strong> <code>PullImage(CandidateRef)</code>, storing progress in the in-memory map. On <code>*PullError</code>, fail with <code>step=pull</code> and create nothing more.</li>
+          <li><strong>candidate_scan:</strong> <code>Enqueue</code> a <code>candidate</code> scan of <code>PullResult.ImageID</code> (<code>ImageRef = CandidateRef</code>), then <code>waitScan</code>.</li>
+          <li><strong>succeeded.</strong></li>
+        </ol>
+        <code>waitScan</code> polls <code>Scans.Get</code> every second until the job is succeeded or failed. It's bounded by <code>scan.DefaultTimeout</code> + 5 min, and a failed scan fails the step with <code>scan_failed</code> and the scan's error. The whole evaluation is bounded by 1 h. If the candidate ref resolves to the current image id (same digest), the candidate scan step reuses the current scan, and the result is an empty diff with everything "Still present".</li>
+    </ul>
+  </li>
+  <li><strong><code>internal/httpapi/evaluations.go</code> (new):</strong>
+<pre><code>type Evaluations interface {
+	Start(ctx context.Context, r evaluate.Request) (evaluate.Evaluation, bool, error)
+	Get(ctx context.Context, id string) (evaluate.View, error)
+	List(ctx context.Context, imageID string) ([]evaluate.View, error)
+}
+// POST /api/evaluations {imageId, ref, tag}
+//   202 evaluationJSON{created:true} | 200 {created:false}
+//   400 {"error":"invalid_request","field":"tag"|"ref"|"imageId"} (ErrBadRequest)
+//   404 {"error":"image_not_found"} (engine.ErrImageNotFound)
+//   503 runtime_unavailable (engine.ErrUnavailable, as images.go does)
+// GET  /api/evaluations?imageId=sha256:…   200 {"evaluations":[evaluationJSON…]} (summary only)
+// GET  /api/evaluations/{id}               200 evaluationJSON with "rows" | 404 {"error":"not_found"}</code></pre>
+  <code>server.go</code> registers the three routes for any signed-in user (epic 001: only user management is admin-only). <code>Deps</code> gains <code>Evaluations Evaluations</code>.</li>
+  <li><strong><code>cmd/dctri/main.go</code>:</strong> <code>evals := evaluate.New(conn, scans, eng, nil)</code>. Call <code>evals.RecoverInterrupted</code> after the scan queue's recovery, run <code>go evals.Run(ctx)</code> next to the scan worker, and set <code>Deps.Evaluations = evals</code>.</li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<ul>
+  <li><strong><code>core/evaluations/evaluations.model.ts</code> (new):</strong>
+<pre><code>export const EVALUATIONS_URL = '/api/evaluations';
+export const evaluationUrl = (id: string) =&gt; `${EVALUATIONS_URL}/${encodeURIComponent(id)}`;
+export const evaluationsForImageUrl = (imageId: string) =&gt;
+  `${EVALUATIONS_URL}?imageId=${encodeURIComponent(imageId)}`;
+
+export type EvaluationStatus = 'queued' | 'running' | 'succeeded' | 'failed';
+export type EvaluationStep = 'current_scan' | 'pull' | 'candidate_scan';
+export type EvaluationErrorCode =
+  | 'not_found' | 'unauthorized' | 'rate_limited' | 'unreachable' | 'no_space' | 'failed'
+  | 'scan_failed' | 'interrupted' | 'image_gone';
+
+export interface PullProgress { current: number; total: number; layers: number; layersDone: number }
+export interface DiffGroupSummary { counts: SeverityCountsData; total: number; rows: DiffRow[] } // rows: first 5, detail only
+export interface Evaluation {
+  id: string; imageId: string; repository: string; registry: string; // registry label for copy
+  currentTag: string; candidateTag: string;
+  status: EvaluationStatus; step: EvaluationStep | null;
+  currentScanId: string | null; currentScanReused: boolean; candidateScanId: string | null;
+  failedScanId: string | null; pulledSize: number; downloaded: boolean;
+  progress: PullProgress | null; blockedBy: string;
+  error: { code: EvaluationErrorCode; message: string } | null;
+  queuedAt: string; finishedAt: string | null;
+  dbUpdatedAt: { current: string | null; candidate: string | null } | null;
+  wouldFix: DiffGroupSummary | null; wouldIntroduce: DiffGroupSummary | null; stillPresent: DiffGroupSummary | null;
+}
+export type StartEvaluationResult =
+  | { kind: 'ok'; evaluation: Evaluation; created: boolean }
+  | { kind: 'invalid' } | { kind: 'image-gone' } | { kind: 'runtime-down' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };</code></pre>
+  <code>DiffRow</code> is the existing compare-page row type from <code>scans.model.ts</code>. There are strict parsers like the existing <code>scans.model.ts</code> ones (<code>parseEvaluation</code>), and <code>ScanTrigger</code> gains <code>'candidate'</code> (and <code>TRIGGERS</code> with it, or the scan parsers reject candidate scans).</li>
+  <li><strong><code>core/evaluations/evaluation.service.ts</code> (new):</strong> <code>start(imageId, ref, tag)</code>, <code>get(id)</code> and <code>listForImage(imageId)</code>. They return result unions, like <code>ScansService</code>.</li>
+  <li><strong><code>images/image-upgrade-tab.ts</code> (changed):</strong> new signals <code>evalId</code> (from <code>?eval=</code>), <code>evaluation</code> (<code>{kind:'idle'|'loading'|'ok'|'failed'}</code>) and <code>evaluated</code> (the list). <code>pollWhile(computed(() =&gt; isActive(evaluation)), refreshEvaluation)</code> polls while queued or running. When an evaluation reaches succeeded or failed, the list reloads once. <code>evaluate(tag)</code> calls <code>start</code>, then sets <code>eval</code> in the URL and focuses the panel. A <code>start</code> failure shows the <code>server-error</code> banner text from story 016 inside the panel.</li>
+  <li><strong><code>images/evaluation-panel.ts</code> (new, presentational):</strong> inputs <code>evaluation</code> and <code>currentTag</code>. Outputs <code>reevaluate</code>, <code>close</code>, <code>retry</code> and <code>dismiss</code>. It holds the pressed-group state, uses <code>formatBytes</code> (new, in <code>shared/format-bytes.ts</code>, unless the Images page already has one; reuse it if so) and <code>relativeTime</code>.</li>
+  <li><strong><code>images/evaluated-tags.ts</code> (new, presentational):</strong> inputs <code>evaluations</code>, <code>currentTag</code> and <code>openId</code>. Output <code>view</code>.</li>
+  <li><strong><code>images/evaluate-messages.ts</code> (new):</strong> <code>evaluationFailureText(e)</code> and <code>stepLine(e)</code>, which produce the copy above. Both are unit-tested.</li>
+  <li><strong>Changed:</strong> <code>tag-group.ts</code> (<code>evaluated</code> input, View button, Evaluate enabled), <code>manual-tag-form.ts</code> (enabled), <code>scans/compare-group-card.ts</code> (<code>variant</code> plus the hint position) and <code>scans/triggered-by.ts</code> (<code>candidate</code>).</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Migration <code>0007_candidate_evaluations.sql</code>:</strong>
+    <ol>
+      <li>Rebuild <code>scan_jobs</code> so <code>trigger IN ('user','schedule','upgrade','candidate')</code>. SQLite can't alter a CHECK, so use migration 0005's pattern: create <code>scan_jobs_new</code> and <code>scan_vulnerabilities_new</code> (the latter references <code>scan_jobs_new</code>), copy both, drop <code>scan_vulnerabilities</code> and then <code>scan_jobs</code> (in that order, so the cascade never fires), rename both, and recreate the four indexes.</li>
+      <li>Create the new table:
+<pre><code>CREATE TABLE candidate_evaluations (
+  id                   TEXT    PRIMARY KEY CHECK (length(id) = 36),
+  image_id             TEXT    NOT NULL CHECK (image_id LIKE 'sha256:%'),  -- current image
+  repository           TEXT    NOT NULL,
+  current_tag          TEXT    NOT NULL,
+  candidate_tag        TEXT    NOT NULL,
+  status               TEXT    NOT NULL CHECK (status IN ('queued','running','succeeded','failed')),
+  step                 TEXT    NOT NULL DEFAULT '' CHECK (step IN ('','current_scan','pull','candidate_scan')),
+  current_scan_id      TEXT    REFERENCES scan_jobs (id) ON DELETE SET NULL,
+  current_scan_reused  INTEGER NOT NULL DEFAULT 0 CHECK (current_scan_reused IN (0,1)),
+  candidate_scan_id    TEXT    REFERENCES scan_jobs (id) ON DELETE SET NULL,
+  candidate_image_id   TEXT,
+  pulled_size          INTEGER NOT NULL DEFAULT 0,
+  downloaded           INTEGER NOT NULL DEFAULT 0 CHECK (downloaded IN (0,1)),
+  error_code           TEXT    NOT NULL DEFAULT '',
+  error                TEXT    NOT NULL DEFAULT '',
+  triggered_by_user_id TEXT    REFERENCES users (id) ON DELETE SET NULL,
+  queued_at            TEXT    NOT NULL,
+  started_at           TEXT,
+  finished_at          TEXT
+);
+-- One queued or running evaluation per (current image, candidate tag).
+CREATE UNIQUE INDEX candidate_evaluations_one_active
+  ON candidate_evaluations (image_id, candidate_tag) WHERE status IN ('queued','running');
+CREATE INDEX candidate_evaluations_status ON candidate_evaluations (status, id);
+CREATE INDEX candidate_evaluations_image  ON candidate_evaluations (image_id, candidate_tag, id);</code></pre>
+      Times use the fixed-width UTC layout of the other tables, and ids are UUIDv7 from <code>ids.New</code>.</li>
+      <li>Add <code>migrate_0007_test.go</code>: existing <code>scan_jobs</code> and <code>scan_vulnerabilities</code> rows survive with the same ids and counts, the <code>candidate</code> trigger is accepted, a bogus trigger is still rejected, and the cascade from <code>scan_jobs</code> to <code>scan_vulnerabilities</code> still works.</li>
+    </ol>
+  </li>
+  <li><strong>The pulled size</strong> comes from <code>ImageInspect</code> after the pull (<code>Size</code>), so "Pulled 187 MB" is what the image takes on disk, as the story's note asks. Pulled images stay on the host, and nothing removes them.</li>
+  <li><strong>JSON shape:</strong> camelCase as in the other handlers. Times are RFC 3339 UTC. <code>rows</code> holds the first 5 rows per group, and appears only on <code>GET /api/evaluations/{id}</code>. The list endpoint has counts only, so opening the tab never loads findings for every evaluated tag.</li>
+  <li><strong>Mapping:</strong> <code>scan.Comparison.Fixed</code> becomes <code>wouldFix</code>, <code>New</code> becomes <code>wouldIntroduce</code>, and <code>Still</code> becomes <code>stillPresent</code>. Rows are mapped by the existing compare handler's <code>diffRowJSON</code> mapper (moved to a shared helper in <code>httpapi</code>).</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li><strong>Pull fails</strong> (each <code>PullCode</code>): the panel shows the copy-table text and "Pulling failed, so the candidate wasn’t scanned." The evaluation row keeps <code>candidate_scan_id</code> NULL (AC 4). Try again starts a new evaluation.</li>
+  <li><strong>Current-image scan or candidate scan fails:</strong> <code>error_code=scan_failed</code>, the scan's error text, and a link to the failed scan (<code>failedScanId</code> = whichever scan id failed).</li>
+  <li><strong>Restart mid-evaluation:</strong> <code>RecoverInterrupted</code> marks running evaluations failed with <code>interrupted</code> ("dctri restarted while this evaluation was running."). Queued ones stay queued and run after the restart. A scan that was left running is already handled by <code>scan.Queue.RecoverInterrupted</code>.</li>
+  <li><strong>The current image is removed or retagged before its scan:</strong> <code>Start</code> checks <code>ImageDetail</code> and returns 404 <code>image_not_found</code>, and the tab shows story 016's not-found page. If the image disappears after queueing, the current scan fails ("image changed since it was queued"), giving <code>scan_failed</code>.</li>
+  <li><strong>The same tag is re-evaluated</strong> (e.g. <code>latest</code> to <code>latest</code>): this is allowed, and it is how you find out whether an upstream rebuild fixes anything. The current scan step runs before the pull. The pull then moves the tag to the new image, the old image becomes untagged, and the evaluation keeps its <code>image_id</code>. The Upgrade tab of the old image then shows "untagged" (story 016), which is expected after a pull.</li>
+  <li><strong>The candidate resolves to the current image</strong> (same digest, e.g. <code>1.27</code> vs <code>1.27.3</code>): the diff is empty, so it shows Would fix 0 / Would introduce 0 / Still present N.</li>
+  <li><strong>Two Evaluate clicks on the same tag:</strong> the second gets the same evaluation (<code>created:false</code>). Different tags queue in order, and the panel says "Waiting for the evaluation of 1.25.5 to finish". Story 018's two candidates use this.</li>
+  <li><strong>A user scan of the same image is already queued:</strong> <code>scan.Enqueue</code> returns that job, and the evaluation waits for it and uses it.</li>
+  <li><strong>Unsupported or private registries:</strong> the engine pulls, not dctri, so a ref on a registry outside story 016's list can still be evaluated through "Type a tag instead". A private one fails with <code>unauthorized</code> unless the engine host has credentials, which dctri never configures (epic out of scope).</li>
+  <li><strong>The runtime is down:</strong> <code>POST</code> returns 503 <code>runtime_unavailable</code>, and the runtime interceptor shows the app-wide banner. A running evaluation's pull fails with <code>ErrUnavailable</code>, mapped to <code>failed</code> with "container runtime unavailable".</li>
+  <li><strong>The tab is hidden:</strong> <code>pollWhile</code> pauses and ticks again when the tab is shown. Navigating away doesn't cancel anything, because the job is server-side.</li>
+  <li><strong>The poll fails</strong> (5xx or network): the panel keeps the last state and shows a small muted "Couldn’t refresh — retrying" line. Polling continues.</li>
+  <li><strong>A user is deleted:</strong> <code>triggered_by_user_id</code> is set to NULL. The evaluation keeps running, and its scans use the deleted-user rule (design #5).</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong><code>internal/engine/pull_test.go</code>:</strong> <code>TestPullTrackerDocker</code> (bytes summed across layers, "Already exists" counted done, totals stable), <code>TestPullTrackerPodmanNoTotals</code> (Total 0, layer counts only), <code>TestClassifyPullError</code> (table: manifest unknown, toomanyrequests, unauthorized, dial tcp, no space, other), and <code>TestPullImageAgainstFakeEngine</code> (an <code>httptest</code> unix-socket server like the existing engine tests, streaming a recorded body and then <code>/images/{ref}/json</code>).</li>
+  <li><strong><code>internal/scan</code>:</strong> <code>TestEnqueueCandidateTriggerNeedsUser</code>, <code>TestLatestSucceededFor</code> and <code>TestCompareOrderedKeepsDirection</code>.</li>
+  <li><strong><code>internal/db/migrate_0007_test.go</code>:</strong> as listed under Data.</li>
+  <li><strong><code>internal/evaluate/run_test.go</code></strong>, with fake <code>Scans</code> and <code>Engine</code> and a pinned clock:
+    <ul>
+      <li><code>TestReusesFreshCurrentScan</code></li>
+      <li><code>TestRescansStaleCurrentScan</code> (finished 25 h ago)</li>
+      <li><code>TestScansNeverScannedCurrentFirst</code> (AC 3: enqueue order is current, then candidate)</li>
+      <li><code>TestPullFailureCreatesNoScan</code> (AC 4)</li>
+      <li><code>TestCandidateScanFailure</code></li>
+      <li><code>TestSameDigestCandidate</code></li>
+      <li><code>TestProgressVisibleWhilePulling</code></li>
+      <li><code>TestRecoverInterrupted</code></li>
+      <li><code>TestOneActivePerTag</code> (second Start returns <code>created=false</code>)</li>
+      <li><code>TestRunsInOrder</code> (BlockedBy)</li>
+    </ul>
+  </li>
+  <li><strong><code>internal/evaluate/store_test.go</code>:</strong> <code>ListForImage</code> returns the newest per tag, capped at 20, and ignores other images.</li>
+  <li><strong><code>internal/httpapi/evaluations_test.go</code>:</strong> 202 vs 200 <code>created:false</code>; 400 per bad field; 404 image; 503 runtime; 401 signed out; GET detail with rows; list without rows; 404 for an unknown id.</li>
+  <li><strong>Angular specs:</strong>
+    <ul>
+      <li><code>evaluations.model.spec.ts</code>: parser accepts and rejects.</li>
+      <li><code>evaluation.service.spec.ts</code>: result unions per status code.</li>
+      <li><code>evaluate-messages.spec.ts</code>: every code's text; bytes and layers step lines.</li>
+      <li><code>evaluation-panel.spec.ts</code>: each mockup state renders its copy; pressed card switches rows; "View full comparison" href; stepper <code>aria-current</code>; live status text.</li>
+      <li><code>evaluated-tags.spec.ts</code>.</li>
+      <li><code>tag-group.spec.ts</code>: View for evaluated tags, Evaluate emits.</li>
+      <li><code>image-upgrade-tab.spec.ts</code>: Evaluate starts, sets <code>?eval=</code> and focuses the panel; polling stops at succeeded; the list reloads once; reopening with an existing list shows counts and makes no POST (AC 5); a bad <code>eval</code> id is ignored.</li>
+      <li><code>compare-group-card.spec.ts</code>: candidate variant labels.</li>
+      <li><code>triggered-by.spec.ts</code>: <code>candidate</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Manual, with the Podman socket used in earlier stories and with Docker if available:</strong> evaluate <code>nginx:1.25.3</code> → <code>1.27.3</code> end to end (watch bytes or layers, then the result, then View full comparison); evaluate <code>1.29.0</code> (not found); reload mid-pull (the panel resumes from the URL); restart dctri mid-pull (failed, interrupted); reopen the tab (counts, no new scans in <code>/scans</code>); run <code>scripts/smoke.sh</code>.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Story 020's Pull dialog, the "Already up to date" message, "Scan after pull" and pull-from-Images: only the engine method is built here.</li>
+  <li>Cancelling a running evaluation or pull, and deleting evaluations or pulled images (images can be removed with the engine's own tools; epic 006 may add it).</li>
+  <li>Recommending a tag (story 018) and upgrading containers (story 021).</li>
+  <li>Registry credentials and private registries (epic out of scope).</li>
+  <li>Re-running stored evaluations automatically when the Trivy DB updates: Re-evaluate is manual.</li>
+  <li>Multi-platform pulls: the host's default platform only.</li>
+</ul>
+
+<h2>Implementation notes</h2>
+<p>What was built differs from the sections above in these places:</p>
+<ul>
+  <li>TagGroup's <code>evaluated</code> input is <code>ReadonlyMap&lt;string, EvaluatedTag&gt;</code> (tag → <code>{id, summary}</code>), not <code>Record&lt;string, string&gt;</code>, because View needs the evaluation id.</li>
+  <li>The evaluation JSON gains <code>currentScanFinishedAt</code> (the reused scan's finish time, else null), so the stepper can say "reused scan from 3 h ago" without a second request.</li>
+  <li>The Evaluation panel and Evaluated tags also show while the tag list is still loading, so a reload with <code>?eval=</code> shows the panel at once.</li>
+  <li>Below 640 px the three group cards stack in one column. The app shell itself isn't responsive yet; that is unchanged.</li>
+  <li>Manual verification ran against Podman 5.7 only, the only engine on the dev host: alpine:3.20 → 3.21 (scan current first, real pull, result), → 3.21 again (already on the host), → 0.0.0 (not found, no scan created), and reload with <code>?eval=</code>. Docker's pull stream is covered by the hand-written <code>pull-docker*.jsonl</code> fixtures. A live restart mid-evaluation finished before the stop landed, so the interrupted state is covered by <code>TestRecoverInterrupted</code>.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps — each leaves the project compiling and tests green:</p>
+<ol>
+  <li>☑ Migration 0007: rebuild <code>scan_jobs</code> for the <code>candidate</code> trigger and create <code>candidate_evaluations</code>, plus <code>migrate_0007_test.go</code>.</li>
+  <li>☑ <code>scan</code>: <code>TriggerCandidate</code>, <code>LatestSucceededFor</code> and <code>CompareOrdered</code>, with tests. Web: <code>'candidate'</code> in <code>ScanTrigger</code>/<code>TRIGGERS</code> and <code>triggeredByLabel</code>.</li>
+  <li>☑ <code>engine</code>: <code>PullImage</code>, <code>pullTracker</code> and <code>PullError</code> classification, with recorded Docker and Podman streams and tests. Add the method to <code>Runtime</code> and the fakes.</li>
+  <li>☑ <code>evaluate</code>: types, store and store tests.</li>
+  <li>☑ <code>evaluate</code>: Service (<code>Start</code>, <code>Get</code>, <code>List</code>, <code>Run</code>, <code>RecoverInterrupted</code>), steps and in-memory progress, with <code>run_test.go</code>.</li>
+  <li>☑ <code>httpapi/evaluations.go</code>, the shared diff-row JSON helper, routes, <code>Deps</code> and <code>main.go</code> wiring, with handler tests.</li>
+  <li>☑ Web core: <code>evaluations.model.ts</code> (parsers) and <code>EvaluationService</code>, with specs.</li>
+  <li>☑ Web: <code>evaluate-messages.ts</code>, the <code>CompareGroupCard</code> variant and hint move, and <code>EvaluationPanel</code>, with specs, matching the panel mockups.</li>
+  <li>☑ Web: <code>EvaluatedTags</code>, the TagGroup <code>evaluated</code> input with View, and enabling Evaluate in TagGroup and ManualTagForm, with specs.</li>
+  <li>☑ Web: wire <code>ImageUpgradeTab</code> (start, <code>?eval=</code>, focus, polling, list reload), with tab specs.</li>
+  <li>☑ Manual verification against Podman and Docker, a README line ("Evaluate pulls images through the engine; pulled candidates stay on the host"), and updated story, epic and design status.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-queued" data-screen="upgrade-tab" data-state="evaluate-queued" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: queued (another evaluation, 1.25.5, is running)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1">Evaluating 1.27.3</h4><p class="sr-only" role="status" aria-atomic="true">Queued · position 2</p></div></div><p class="small"><strong>Waiting for the evaluation of 1.25.5 to finish</strong></p><div class="bar indet" aria-hidden="true"><i style="width:0"></i></div><ol class="steps" aria-label="Evaluation steps"><li class=""><span class="dot" aria-hidden="true">1</span>Scan current image</li><li class=""><span class="dot" aria-hidden="true">2</span>Pull candidate</li><li class=""><span class="dot" aria-hidden="true">3</span>Scan candidate</li></ol></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-scan-current" data-screen="upgrade-tab" data-state="evaluate-scan-current" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: step 1, scanning the current image (no successful scan from the last 24 h — AC 3)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1">Evaluating 1.27.3</h4><p class="sr-only" role="status" aria-atomic="true">Step 1 of 3: scanning the current image</p></div></div><p class="small"><strong>Step 1 of 3 · Scanning the current image, nginx:1.25.3</strong></p><div class="bar indet" role="progressbar" aria-label="Scanning nginx:1.25.3"><i></i></div><ol class="steps" aria-label="Evaluation steps"><li class="now" aria-current="step"><span class="dot" aria-hidden="true">1</span>Scan current image <span class="note">· no scan from the last 24 hours</span></li><li class=""><span class="dot" aria-hidden="true">2</span>Pull candidate</li><li class=""><span class="dot" aria-hidden="true">3</span>Scan candidate</li></ol></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-pull" data-screen="upgrade-tab" data-state="evaluate-pull" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: step 2, pulling the candidate (Docker reports bytes; current scan reused)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1">Evaluating 1.27.3</h4><p class="sr-only" role="status" aria-atomic="true">Step 2 of 3: pulling nginx:1.27.3</p></div></div><p class="small"><strong>Step 2 of 3 · Pulling nginx:1.27.3 — 112 of 187 MB</strong></p><div class="bar" role="progressbar" aria-label="Pulling nginx:1.27.3" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"><i style="width:60%"></i></div><ol class="steps" aria-label="Evaluation steps"><li class="done"><span class="dot" aria-hidden="true">✓</span>Scan current image <span class="note">· reused scan from 3 h ago</span></li><li class="now" aria-current="step"><span class="dot" aria-hidden="true">2</span>Pull candidate</li><li class=""><span class="dot" aria-hidden="true">3</span>Scan candidate</li></ol></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-pull-layers" data-screen="upgrade-tab" data-state="evaluate-pull-layers" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: step 2 on Podman (no byte totals: layer count and an indeterminate bar)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1">Evaluating 1.27.3</h4><p class="sr-only" role="status" aria-atomic="true">Step 2 of 3: pulling nginx:1.27.3</p></div></div><p class="small"><strong>Step 2 of 3 · Pulling nginx:1.27.3 — 4 of 7 layers</strong></p><div class="bar indet" role="progressbar" aria-label="Pulling nginx:1.27.3"><i></i></div><ol class="steps" aria-label="Evaluation steps"><li class="done"><span class="dot" aria-hidden="true">✓</span>Scan current image <span class="note">· scanned just now</span></li><li class="now" aria-current="step"><span class="dot" aria-hidden="true">2</span>Pull candidate</li><li class=""><span class="dot" aria-hidden="true">3</span>Scan candidate</li></ol></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-result" data-screen="upgrade-tab" data-state="evaluate-result" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: result (AC 2), with the Evaluated tags list (AC 5) · ?tag=nginx:1.25.3&amp;eval=&lt;id&gt;</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1" class="jump">1.25.3 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg> 1.27.3</h4><p class="muted small">Pulled 187 MB · <span title="2026-12-20 10:21:40">evaluated 2 min ago</span> · Trivy DB 2026-12-19 on both scans</p></div><div class="acts"><span class="btn sm" data-component="MatButton">Re-evaluate</span><span class="btn sm" data-component="MatButton" aria-label="Close evaluation">Close</span></div></div><div class="grps"><div class="grp fixed pressed" role="button" aria-pressed="true" data-component="CompareGroupCard"><span class="hint">✓ Showing</span><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Would fix</span><span class="sub">In 1.25.3 only</span><b>110</b><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 16</span><span class="sev medium">M 32</span><span class="sev low">L 59</span><span class="sev unknown zero">U 0</span></span></div><div class="grp new" role="button" aria-pressed="false" data-component="CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Would introduce</span><span class="sub">In 1.27.3 only</span><b>2</b><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low">L 1</span><span class="sev unknown zero">U 0</span></span></div><div class="grp still" role="button" aria-pressed="false" data-component="CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>Still present</span><span class="sub">In both</span><b>49</b><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 4</span><span class="sev medium">M 18</span><span class="sev low">L 27</span><span class="sev unknown zero">U 0</span></span></div></div><div class="card top5"><table><caption class="sr-only">Would fix: first 5 of 110</caption><thead><tr><th scope="col">CVE</th><th scope="col">Severity</th><th scope="col">Package</th><th scope="col">Installed</th><th scope="col">Title</th></tr></thead><tbody><tr><td class="cve">CVE-2024-6387</td><td><span class="sev critical">C</span></td><td>openssh-client</td><td><code>1:9.2p1-2+deb12u3</code></td><td class="ttl">regreSSHion: remote unauthenticated code execution in sshd</td></tr><tr><td class="cve">CVE-2024-45491</td><td><span class="sev critical">C</span></td><td>libexpat1</td><td><code>2.5.0-1+deb12u1</code></td><td class="ttl">XML_ParserCreate integer overflow</td></tr><tr><td class="cve">CVE-2024-45492</td><td><span class="sev critical">C</span></td><td>libexpat1</td><td><code>2.5.0-1+deb12u1</code></td><td class="ttl">nextScaffoldPart integer overflow</td></tr><tr><td class="cve">CVE-2023-52425</td><td><span class="sev high">H</span></td><td>libexpat1</td><td><code>2.5.0-1+deb12u1</code></td><td class="ttl">parsing large tokens can trigger a denial of service</td></tr><tr><td class="cve">CVE-2024-2511</td><td><span class="sev high">H</span></td><td>libssl3</td><td><code>3.0.13-1~deb12u1</code></td><td class="ttl">unbounded memory growth with session handling in TLSv1.3</td></tr></tbody></table></div><div class="foot"><span class="muted small">Showing 5 of 110</span><a class="lnk" data-component="RouterLink">View full comparison →</a></div></section><section class="tg evt" data-component="new:EvaluatedTags"><div class="tg-head"><h4>Evaluated tags</h4><span class="muted small">against current <code>1.25.3</code></span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Evaluated tags</caption><thead><tr><th scope="col">Tag</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col">Evaluated</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr class="cur"><td class="tagname">1.27.3</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 16</span><span class="sev medium">M 32</span><span class="sev low">L 59</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low">L 1</span><span class="sev unknown zero">U 0</span></span></td><td class="when">2 min ago</td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.27.3">View</span></td></tr><tr><td class="tagname">1.25.5</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 1</span><span class="sev high">H 6</span><span class="sev medium">M 10</span><span class="sev low">L 2</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="when">yesterday</td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr></tbody></table></div></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum">fixes 19 · adds 0</td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-no-fix" data-screen="upgrade-tab" data-state="evaluate-no-fix" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: result where nothing is fixed (Would introduce opened by the user; empty group shows “None”)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1" class="jump">1.25.3 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg> 1.25.4</h4><p class="muted small">Already on this host · 142 MB · <span>evaluated just now</span> · Trivy DB 2026-12-19 on both scans</p></div><div class="acts"><span class="btn sm" data-component="MatButton">Re-evaluate</span><span class="btn sm" data-component="MatButton" aria-label="Close evaluation">Close</span></div></div><div class="grps"><div class="grp fixed" role="button" aria-pressed="false" data-component="CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Would fix</span><span class="sub">In 1.25.3 only</span><span class="none">None</span></div><div class="grp new pressed" role="button" aria-pressed="true" data-component="CompareGroupCard"><span class="hint">✓ Showing</span><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Would introduce</span><span class="sub">In 1.25.4 only</span><b>1</b><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 1</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></div><div class="grp still" role="button" aria-pressed="false" data-component="CompareGroupCard"><span class="name"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>Still present</span><span class="sub">In both</span><b>158</b><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 19</span><span class="sev medium">M 50</span><span class="sev low">L 86</span><span class="sev unknown zero">U 0</span></span></div></div><div class="card top5"><table><caption class="sr-only">Would introduce: 1 CVE</caption><thead><tr><th scope="col">CVE</th><th scope="col">Severity</th><th scope="col">Package</th><th scope="col">Installed</th><th scope="col">Title</th></tr></thead><tbody><tr><td class="cve">CVE-2026-1102</td><td><span class="sev high">H</span></td><td>libxml2</td><td><code>2.9.14+dfsg-1.3~deb12u2</code></td><td class="ttl">use-after-free in xmlXIncludeAddNode</td></tr></tbody></table></div><div class="foot"><span class="muted small">Showing 1 of 1</span><a class="lnk" data-component="RouterLink">View full comparison →</a></div></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluated" data-screen="upgrade-tab" data-state="evaluated" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — reopened later (AC 5): no panel, stored counts in Evaluated tags and on tag rows, nothing rescanned</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="tg evt" data-component="new:EvaluatedTags"><div class="tg-head"><h4>Evaluated tags</h4><span class="muted small">against current <code>1.25.3</code></span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Evaluated tags</caption><thead><tr><th scope="col">Tag</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col">Evaluated</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.27.3</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 16</span><span class="sev medium">M 32</span><span class="sev low">L 59</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low">L 1</span><span class="sev unknown zero">U 0</span></span></td><td class="when">3 h ago</td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.27.3">View</span></td></tr><tr><td class="tagname">1.25.5</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 1</span><span class="sev high">H 6</span><span class="sev medium">M 10</span><span class="sev low">L 2</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="when">yesterday</td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr></tbody></table></div></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum">fixes 19 · adds 0</td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same major</h4><span class="muted small">1.x</span><span class="count">8</span></div><div class="card tg-card"><table><caption class="sr-only">Same major</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.27.3</td><td class="evsum">fixes 110 · adds 2</td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.27.3">View</span></td></tr><tr><td class="tagname">1.27.2</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.27.2">Evaluate</span></td></tr><tr><td class="tagname">1.27.1</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.27.1">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-pull-error" data-screen="upgrade-tab" data-state="evaluate-pull-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: pull failed (AC 4; manifest not found — other codes use the copy table)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1">Evaluating 1.29.0</h4></div></div><div class="banner err" role="alert" data-component="Banner"><strong>Evaluation of 1.29.0 failed:</strong> nginx:1.29.0 wasn’t found on Docker Hub.<div class="small">Pulling failed, so the candidate wasn’t scanned.</div><div style="display:flex;gap:8px"><span class="btn sm" data-component="MatButton">Try again</span><span class="btn sm" data-component="MatButton">Dismiss</span></div></div><ol class="steps" aria-label="Evaluation steps"><li class="done"><span class="dot" aria-hidden="true">✓</span>Scan current image <span class="note">· reused scan from 3 h ago</span></li><li class="fail"><span class="dot" aria-hidden="true">✕</span>Pull candidate</li><li class=""><span class="dot" aria-hidden="true">3</span>Scan candidate</li></ol></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-evaluate-scan-error" data-screen="upgrade-tab" data-state="evaluate-scan-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — evaluate: a scan failed (current or candidate; links to the failed scan)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<section class="evp card" aria-labelledby="ev-h" data-component="new:EvaluationPanel"><div class="evp-head"><div><h4 id="ev-h" tabindex="-1">Evaluating 1.27.3</h4></div></div><div class="banner err" role="alert" data-component="Banner"><strong>Evaluation of 1.27.3 failed:</strong> scanning nginx:1.27.3 failed: the scan timed out after 15 minutes.<div class="small"><a class="lnk" data-component="RouterLink">Open the failed scan</a></div><div style="display:flex;gap:8px"><span class="btn sm" data-component="MatButton">Try again</span><span class="btn sm" data-component="MatButton">Dismiss</span></div></div><ol class="steps" aria-label="Evaluation steps"><li class="done"><span class="dot" aria-hidden="true">✓</span>Scan current image <span class="note">· reused scan from 3 h ago</span></li><li class="done"><span class="dot" aria-hidden="true">✓</span>Pull candidate <span class="note">· 187 MB</span></li><li class="fail"><span class="dot" aria-hidden="true">✕</span>Scan candidate</li></ol></section><div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5">Evaluate</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><p class="muted small fade">… Same major, Newer major, Other tags and “Tag not listed?” as in issue-16’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

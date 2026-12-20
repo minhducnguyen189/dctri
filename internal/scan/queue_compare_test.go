@@ -87,3 +87,46 @@ func TestCompareNotSucceeded(t *testing.T) {
 		}
 	}
 }
+
+func TestCompareOrderedKeepsDirection(t *testing.T) {
+	q, _, first, second := twoScans(t)
+	// second → first: CVE-3 is in "from" only, so it's Fixed; CVE-1 is New.
+	from, to, c, err := q.CompareOrdered(context.Background(), second.ID, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from.ID != second.ID || to.ID != first.ID {
+		t.Fatalf("CompareOrdered from=%s to=%s", from.ID, to.ID)
+	}
+	if len(c.Fixed.Rows) != 1 || c.Fixed.Rows[0].VulnerabilityID != "CVE-3" ||
+		len(c.New.Rows) != 1 || c.New.Rows[0].VulnerabilityID != "CVE-1" {
+		t.Fatalf("comparison = %+v", c)
+	}
+}
+
+func TestLatestSucceededFor(t *testing.T) {
+	q, c, first, _ := twoScans(t)
+	ctx := context.Background()
+	v, ok, err := q.LatestSucceededFor(ctx, imageID("a"))
+	if err != nil || !ok || v.ID != first.ID || v.Counts == nil {
+		t.Fatalf("LatestSucceededFor(a) = %+v, %v, %v", v, ok, err)
+	}
+	// A newer failed scan doesn't replace it.
+	mustEnqueue(t, q, refReq(imageID("a"), "nginx:1.25.3"))
+	runToEnd(t, q, c, false, nil)
+	if v, ok, _ := q.LatestSucceededFor(ctx, imageID("a")); !ok || v.ID != first.ID {
+		t.Fatalf("after a failed scan: %+v, %v", v, ok)
+	}
+	if _, ok, err := q.LatestSucceededFor(ctx, imageID("c")); ok || err != nil {
+		t.Fatalf("never scanned: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestEnqueueCandidateTrigger(t *testing.T) {
+	q, _, conn := newTestQueue(t)
+	bob := createUser(t, conn, "bob")
+	j := mustEnqueue(t, q, Request{ImageID: imageID("a"), ImageRef: "nginx:1.27.3", Trigger: TriggerCandidate, UserID: &bob})
+	if j.Trigger != TriggerCandidate {
+		t.Fatalf("trigger = %q", j.Trigger)
+	}
+}

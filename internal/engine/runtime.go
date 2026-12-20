@@ -39,7 +39,7 @@ type Info struct {
 var ErrUnavailable = errors.New("container runtime unavailable")
 
 // Runtime is the engine API the rest of the app uses. Later stories add
-// methods (pull, …) here.
+// methods here.
 type Runtime interface {
 	Info(ctx context.Context) (Info, error)
 	ListImages(ctx context.Context) ([]Image, error)
@@ -47,6 +47,9 @@ type Runtime interface {
 	// ImageDetail takes the 64-character hex ID (no "sha256:") and returns
 	// ErrImageNotFound when the engine has no such image.
 	ImageDetail(ctx context.Context, id string) (ImageDetail, error)
+	// PullImage pulls ref ("nginx:1.27.3"); failures the engine reports are
+	// *PullError (story 017; story 020 builds its Pull dialog on it).
+	PullImage(ctx context.Context, ref string, progress func(PullProgress)) (PullResult, error)
 }
 
 // DefaultCandidates are tried in order when no socket is configured.

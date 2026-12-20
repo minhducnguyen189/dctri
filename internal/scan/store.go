@@ -303,6 +303,18 @@ func (s *Store) LatestSucceededPerImage(ctx context.Context) ([]JobView, error) 
 		ORDER BY id`)
 }
 
+// LatestSucceededFor returns one image's newest succeeded job, with its
+// counts; ok is false when the image has none (story 017).
+func (s *Store) LatestSucceededFor(ctx context.Context, imageID string) (JobView, bool, error) {
+	views, err := s.listViews(ctx, "latest succeeded scan of image", `
+		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		WHERE id = (SELECT max(id) FROM scan_jobs WHERE image_id = ? AND status = 'succeeded')`, imageID)
+	if err != nil || len(views) == 0 {
+		return JobView{}, false, err
+	}
+	return views[0], true, nil
+}
+
 // ListByRepository returns every job of one image repository, across all its
 // tags and statuses, newest first (story 014). A job belongs to repo when its
 // image_ref is repo + ":" + a tag with no '/': so "nginx" never matches

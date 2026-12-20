@@ -4,7 +4,6 @@ import { MatButton } from '@angular/material/button';
 
 import { TAG_PATTERN } from '../core/registry/registry.model';
 import { FieldControl, FormField } from '../shared/form-field/form-field';
-import { EVALUATE_LATER } from './tag-group';
 
 export const TAG_ERROR = 'Enter a valid tag, such as 1.27.3 or 1.27-alpine.';
 export const TAG_HINT = 'Letters, digits, “.”, “_” and “-”; up to 128 characters.';
@@ -12,7 +11,7 @@ export const TAG_HINT = 'Letters, digits, “.”, “_” and “-”; up to 12
 /**
  * "Tag not listed?" on the Upgrade tab (story 016 AC 4): one tag field,
  * checked against the OCI tag grammar on blur and on submit, and an Evaluate
- * button that story 017 enables. Prominent when the registry couldn't be read.
+ * button (story 017). Prominent when the registry couldn't be read.
  */
 @Component({
   selector: 'app-manual-tag-form',
@@ -34,16 +33,7 @@ export const TAG_HINT = 'Letters, digits, “.”, “_” and “-”; up to 12
           (blur)="onBlur()"
         />
       </app-form-field>
-      <button
-        matButton="filled"
-        type="submit"
-        class="go"
-        [disabled]="!evaluateEnabled()"
-        [disabledInteractive]="true"
-        [title]="evaluateEnabled() ? '' : evaluateLater"
-      >
-        Evaluate
-      </button>
+      <button matButton="filled" type="submit" class="go">Evaluate</button>
     </form>
   `,
   styles: `
@@ -98,17 +88,10 @@ export const TAG_HINT = 'Letters, digits, “.”, “_” and “-”; up to 12
     .go {
       margin-top: 24px;
     }
-    .go[aria-disabled='true'] {
-      opacity: 0.45;
-      box-shadow: none;
-      cursor: not-allowed;
-    }
   `,
 })
 export class ManualTagForm {
   readonly prominent = input(false);
-  /** Story 017 turns this on. */
-  readonly evaluateEnabled = input(false);
   readonly evaluate = output<string>();
 
   readonly tag = new FormControl('', {
@@ -118,7 +101,6 @@ export class ManualTagForm {
   readonly form = new FormGroup({ tag: this.tag });
   readonly error = signal<string | null>(null);
   protected readonly hint = TAG_HINT;
-  protected readonly evaluateLater = EVALUATE_LATER;
 
   /** Check a typed tag when leaving the field; an empty field isn't an error yet. */
   onBlur(): void {
@@ -133,6 +115,6 @@ export class ManualTagForm {
       return;
     }
     this.error.set(null);
-    if (this.evaluateEnabled()) this.evaluate.emit(this.tag.value);
+    this.evaluate.emit(this.tag.value);
   }
 }

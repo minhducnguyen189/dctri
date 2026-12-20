@@ -136,6 +136,12 @@ The API (signed in) is `GET /api/registry/tags?ref=nginx:1.25.3` (add `&refresh=
 
 It answers `400 {"error":"invalid_ref"}` for a reference without a tag, `422` for a registry other than the three above, and `502` when the registry fails, with `{"error":"registry","code":"rate_limited|not_found|unauthorized|unreachable|bad_response","registry":"Docker Hub","repository":"nginx","retryAfter":240}`.
 
+### Evaluate a tag
+
+**Evaluate** shows which CVEs a candidate tag would fix before you upgrade. dctri scans the current image (reusing its latest scan when it finished within 24 hours), pulls the candidate through the container engine, scans it, and lists **Would fix**, **Would introduce** and **Still present**. The engine pulls with the host's own registry access, and **pulled candidates stay on the host**: remove them with `docker image rm` (or `podman image rm`) when you're done. Evaluations run one at a time per registry host; a dctri restart marks a running one as interrupted. **Evaluated tags** keeps the newest result per tag, so reopening the tab shows the counts without rescanning.
+
+The API (signed in) is `POST /api/evaluations` with `{"imageId":"sha256:…","ref":"nginx:1.25.3","tag":"1.27.3"}` (`202`, or `200` with `"created":false` when that tag is already being evaluated), `GET /api/evaluations/{id}` to follow one, and `GET /api/evaluations?imageId=sha256:…` for an image's evaluated tags.
+
 ## Containers
 
 **Containers** lists every container on the host, running or stopped, read live from the runtime each time you open the page. Columns: name, image, state, status text (as `docker ps` shows it), published ports, compose project (from the `com.docker.compose.project` label) and created date. Running, paused and restarting containers come first.

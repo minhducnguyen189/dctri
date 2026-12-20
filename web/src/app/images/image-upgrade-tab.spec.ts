@@ -1,8 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Subject } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 
+import { EvaluationService } from '../core/evaluations/evaluation.service';
+import { evaluation, succeeded } from '../core/evaluations/evaluations.fixtures';
+import {
+  Evaluation,
+  GetEvaluationResult,
+  StartEvaluationResult,
+} from '../core/evaluations/evaluations.model';
 import { ImageDetail } from '../core/images/images.model';
 import { NGINX_TAGS } from '../core/registry/registry.fixtures';
 import { RegistryError, TagListResult } from '../core/registry/registry.model';
@@ -11,7 +18,7 @@ import { ImageContext } from './image-context';
 import { ImageUpgradeTab } from './image-upgrade-tab';
 
 const nginx: ImageDetail = {
-  id: 'sha256:a875',
+  id: 'sha256:' + 'a'.repeat(64),
   tags: [
     { repository: 'nginx', tag: '1.25.3' },
     { repository: 'nginx', tag: '1.25' },
@@ -34,6 +41,22 @@ describe('ImageUpgradeTab', () => {
   let el: HTMLElement;
   let context: ImageContext;
   let calls: { ref: string; refresh: boolean; answer: Subject<TagListResult> }[];
+  let stored: Evaluation[];
+  let gets: Record<string, GetEvaluationResult>;
+  let starts: {
+    imageId: string;
+    ref: string;
+    tag: string;
+    answer: Subject<StartEvaluationResult>;
+  }[];
+  let lists: number;
+
+  beforeEach(() => {
+    stored = [];
+    gets = {};
+    starts = [];
+    lists = 0;
+  });
 
   async function open(image: ImageDetail, url = '/upgrade') {
     calls = [];
@@ -43,6 +66,22 @@ describe('ImageUpgradeTab', () => {
       providers: [
         provideRouter([{ path: 'upgrade', component: ImageUpgradeTab }]),
         { provide: ImageContext, useValue: context },
+        {
+          provide: EvaluationService,
+          useValue: {
+            listForImage: () => {
+              lists++;
+              return of({ kind: 'ok', evaluations: stored });
+            },
+            get: (id: string): Observable<GetEvaluationResult> =>
+              of(gets[id] ?? { kind: 'not-found' }),
+            start: (imageId: string, ref: string, tag: string) => {
+              const answer = new Subject<StartEvaluationResult>();
+              starts.push({ imageId, ref, tag, answer });
+              return answer;
+            },
+          },
+        },
         {
           provide: RegistryService,
           useValue: {
@@ -253,5 +292,91 @@ describe('ImageUpgradeTab', () => {
     expect(headings()).toEqual(['Same major', 'Newer major', 'Other tags']);
     expect(text('app-tag-group .sub')).toBe('15.x');
     expect(el.textContent).toContain('Showing tags from the first 20,000 the registry listed.');
+  });
+
+  describe('evaluations (story 017)', () => {
+    const url = () => harness.routeNativeElement && TestBed.inject(Router).url;
+
+    it('starts an evaluation from a tag row, opens it in ?eval and reloads the list', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      expect(lists).toBe(1);
+      const evalButton = el.querySelector<HTMLButtonElement>(
+        'app-tag-group button[aria-label="Evaluate 1.27.3"]',
+      )!;
+      evalButton.click();
+      expect(starts.map((c) => [c.imageId, c.ref, c.tag])).toEqual([
+        [nginx.id, 'nginx:1.25.3', '1.27.3'],
+      ]);
+      const running = evaluation({ status: 'running', step: 'current_scan' });
+      gets[running.id] = { kind: 'ok', evaluation: running };
+      starts[0].answer.next({ kind: 'ok', evaluation: running, created: true });
+      await harness.fixture.whenStable();
+      expect(url()).toContain(`eval=${running.id}`);
+      expect(text('app-evaluation-panel .line')).toBe(
+        'Step 1 of 3 · Scanning the current image, nginx:1.25.3',
+      );
+      expect(lists).toBe(2);
+      expect(el.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement?.id).toBe('ev-heading');
+    });
+
+    it('evaluates a typed tag', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      const input = el.querySelector<HTMLInputElement>('app-manual-tag-form input')!;
+      input.value = '1.28.0';
+      input.dispatchEvent(new Event('input'));
+      el.querySelector('app-manual-tag-form form')!.dispatchEvent(new Event('submit'));
+      expect(starts.at(-1)?.tag).toBe('1.28.0');
+    });
+
+    it('opens ?eval on load, lists evaluated tags and marks rows with View (AC 5)', async () => {
+      const done = succeeded();
+      stored = [done];
+      gets[done.id] = { kind: 'ok', evaluation: done };
+      await open(nginx, `/upgrade?eval=${done.id}`);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      expect(text('app-evaluation-panel h2')).toBe('1.25.3 to 1.27.3');
+      expect(text('app-evaluated-tags .sub')).toBe('against current 1.25.3');
+      const row = [...el.querySelectorAll('app-tag-group tbody tr')].find((r) =>
+        r.textContent?.includes('1.27.3'),
+      )!;
+      expect(text('app-tag-group .done')).toBe('fixes 110 · adds 2');
+      expect(row.querySelector('button')?.textContent?.trim()).toBe('View');
+      expect(starts).toEqual([]);
+    });
+
+    it('closes the panel and drops ?eval', async () => {
+      const done = succeeded();
+      gets[done.id] = { kind: 'ok', evaluation: done };
+      await open(nginx, `/upgrade?eval=${done.id}`);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      button('Close')!.click();
+      await harness.fixture.whenStable();
+      expect(url()).not.toContain('eval=');
+      expect(el.querySelector('app-evaluation-panel')).toBeNull();
+    });
+
+    it('ignores an evaluation of another image', async () => {
+      const other = succeeded({ imageId: 'sha256:' + 'b'.repeat(64) });
+      gets[other.id] = { kind: 'ok', evaluation: other };
+      await open(nginx, `/upgrade?eval=${other.id}`);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      expect(el.querySelector('app-evaluation-panel')).toBeNull();
+    });
+
+    it('shows why Evaluate did not start', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      el.querySelector<HTMLButtonElement>(
+        'app-tag-group button[aria-label="Evaluate 1.27.3"]',
+      )!.click();
+      starts[0].answer.next({ kind: 'image-gone' });
+      await harness.fixture.whenStable();
+      expect(text('[role=alert]')).toBe(
+        'Couldn’t start the evaluation. This image is no longer on the host.',
+      );
+    });
   });
 });

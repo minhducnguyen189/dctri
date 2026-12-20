@@ -3,30 +3,42 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, map } from 'rxjs';
 
+import { EvaluationService } from '../core/evaluations/evaluation.service';
+import { Evaluation, isEvaluationActive } from '../core/evaluations/evaluations.model';
 import { RegistryError, TagList } from '../core/registry/registry.model';
 import { RegistryService } from '../core/registry/registry.service';
+import { pollWhile } from '../core/scans/poll';
 import { relativeTime } from '../scans/scan-time';
 import { Banner } from '../shared/banner/banner';
 import { FieldControl, FormField } from '../shared/form-field/form-field';
+import { evaluatedSummary } from './evaluate-messages';
+import { EvaluatedTags } from './evaluated-tags';
+import { EvaluationPanel } from './evaluation-panel';
 import { ImageContext } from './image-context';
 import { ManualTagForm } from './manual-tag-form';
-import { TagGroup } from './tag-group';
+import { EvaluatedTag, TagGroup } from './tag-group';
 import { canRetry, fetchErrorReason, versionLines } from './upgrade-messages';
 
 /** Why tags are missing or stale: the registry's answer, or dctri's own API failing. */
 export type UpgradeProblem =
   { kind: 'registry'; error: RegistryError } | { kind: 'server' } | { kind: 'unreachable' };
+
+/** Why Evaluate didn't start; the runtime banner covers a stopped runtime. */
+export type StartProblem = 'invalid' | 'image-gone' | 'server' | 'unreachable';
 
 export type UpgradeTabState =
   | { kind: 'untagged' }
@@ -49,7 +61,8 @@ const MINUTE = 60_000;
  * Upgrade tab of the image page (/images/:id/upgrade, story 016): newer tags
  * of the selected tag's repository on Docker Hub, ghcr.io or quay.io, grouped
  * by version line, with Refresh, the registry's error, and a field to type a
- * tag. The Evaluate buttons are disabled until story 017.
+ * tag. Evaluate pulls and scans a tag and shows what it would fix (story
+ * 017); the open evaluation lives in ?eval=.
  */
 @Component({
   selector: 'app-image-upgrade-tab',
@@ -63,12 +76,15 @@ const MINUTE = 60_000;
     FieldControl,
     ManualTagForm,
     TagGroup,
+    EvaluationPanel,
+    EvaluatedTags,
   ],
   templateUrl: './image-upgrade-tab.html',
   styleUrl: './image-upgrade-tab.scss',
 })
 export class ImageUpgradeTab {
   private readonly registry = inject(RegistryService);
+  private readonly evaluations = inject(EvaluationService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly image = inject(ImageContext).image;
@@ -86,10 +102,47 @@ export class ImageUpgradeTab {
     return q !== null && refs.includes(q) ? q : (refs[0] ?? '');
   });
 
+  private readonly evalParam = toSignal(this.route.queryParamMap.pipe(map((q) => q.get('eval'))), {
+    initialValue: null,
+  });
+  private readonly panel = viewChild(EvaluationPanel);
+  private evalRequest?: Subscription;
+  private listRequest?: Subscription;
+  private readonly injector = inject(Injector);
+  /** The evaluation whose panel takes focus once it's drawn (after Evaluate or View). */
+  private focusOn: string | null = null;
+
+  /** The open evaluation (?eval=), once loaded; null when none or not this image's. */
+  readonly openEval = signal<Evaluation | null>(null);
+  /** The last poll of the open evaluation failed. */
+  readonly evalStale = signal(false);
+  /** Why the last Evaluate didn't start. */
+  readonly startProblem = signal<StartProblem | null>(null);
+  /** This image's evaluations, newest per candidate tag. */
+  readonly evaluated = signal<Evaluation[]>([]);
+  /** The evaluations against the selected tag. */
+  readonly evaluatedHere = computed(() => {
+    const ref = this.ref();
+    return this.evaluated().filter((e) => `${e.repository}:${e.currentTag}` === ref);
+  });
+  /** TagGroup's "fixes 110 · adds 2" per succeeded candidate tag. */
+  readonly evaluatedByTag = computed(() => {
+    const m = new Map<string, EvaluatedTag>();
+    for (const e of this.evaluatedHere()) {
+      if (e.status === 'succeeded')
+        m.set(e.candidateTag, { id: e.id, summary: evaluatedSummary(e) });
+    }
+    return m;
+  });
+  readonly currentTag = computed(() => {
+    const r = this.ref();
+    return r.slice(r.lastIndexOf(':') + 1);
+  });
+
   readonly state = signal<UpgradeTabState>({ kind: 'loading' });
   /** Polite announcement after a refresh. */
   readonly announcement = signal('');
-  private readonly now = signal(new Date());
+  readonly now = signal(new Date());
 
   readonly list = computed(() => {
     const s = this.state();
@@ -161,10 +214,125 @@ export class ImageUpgradeTab {
       const ref = this.ref();
       untracked(() => this.load(ref, false));
     });
+    effect(() => {
+      const id = this.image()?.id;
+      untracked(() => (id ? this.loadEvaluations(id) : this.evaluated.set([])));
+    });
+    effect(() => {
+      const id = this.evalParam();
+      untracked(() => this.loadEvaluation(id));
+    });
+    pollWhile(
+      computed(() => isEvaluationActive(this.openEval())),
+      () => this.loadEvaluation(this.openEval()?.id ?? null, true),
+    );
     const tick = setInterval(() => this.now.set(new Date()), MINUTE);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
       this.request?.unsubscribe();
+      this.evalRequest?.unsubscribe();
+      this.listRequest?.unsubscribe();
+    });
+  }
+
+  /** Evaluate (or Re-evaluate / Try again) a candidate tag against the selected tag. */
+  evaluate(tag: string): void {
+    const image = this.image();
+    const ref = this.ref();
+    if (!image || !ref) return;
+    this.startProblem.set(null);
+    this.evaluations.start(image.id, ref, tag).subscribe((r) => {
+      switch (r.kind) {
+        case 'ok':
+          this.openEval.set(r.evaluation);
+          this.evalStale.set(false);
+          this.focusOn = null;
+          this.focusPanelSoon();
+          this.setEvalParam(r.evaluation.id);
+          this.loadEvaluations(image.id);
+          return;
+        case 'runtime-down':
+          return; // the runtime banner says so
+        case 'failed':
+          this.startProblem.set(r.reason);
+          return;
+        default:
+          this.startProblem.set(r.kind);
+      }
+    });
+  }
+
+  /** View a stored evaluation. */
+  view(id: string): void {
+    if (this.openEval()?.id === id) {
+      this.panel()?.focus();
+      return;
+    }
+    this.focusOn = id;
+    this.setEvalParam(id);
+  }
+
+  /** Moves focus to the panel's heading after the next render. */
+  private focusPanelSoon(): void {
+    afterNextRender(() => this.panel()?.focus(), { injector: this.injector });
+  }
+
+  /** Close or Dismiss: remove ?eval=. */
+  closeEval(): void {
+    this.setEvalParam(null);
+  }
+
+  private setEvalParam(id: string | null): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { eval: id },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  /** Loads ?eval='s evaluation; poll keeps the panel while a request fails. */
+  private loadEvaluation(id: string | null, poll = false): void {
+    this.evalRequest?.unsubscribe();
+    if (!id) {
+      this.openEval.set(null);
+      return;
+    }
+    if (!poll && this.openEval()?.id !== id) this.openEval.set(null);
+    const before = this.openEval();
+    this.evalRequest = this.evaluations.get(id).subscribe((r) => {
+      this.now.set(new Date());
+      switch (r.kind) {
+        case 'ok': {
+          // An id from another image is ignored.
+          if (r.evaluation.imageId !== this.image()?.id) {
+            this.openEval.set(null);
+            return;
+          }
+          this.openEval.set(r.evaluation);
+          this.evalStale.set(false);
+          if (this.focusOn === id) {
+            this.focusOn = null;
+            this.focusPanelSoon();
+          }
+          if (isEvaluationActive(before) && !isEvaluationActive(r.evaluation)) {
+            this.loadEvaluations(r.evaluation.imageId);
+          }
+          return;
+        }
+        case 'not-found':
+          this.openEval.set(null);
+          return;
+        default:
+          this.evalStale.set(this.openEval() !== null);
+      }
+    });
+  }
+
+  private loadEvaluations(imageId: string): void {
+    this.listRequest?.unsubscribe();
+    this.listRequest = this.evaluations.listForImage(imageId).subscribe((r) => {
+      if (r.kind === 'ok') this.evaluated.set(r.evaluations);
     });
   }
 

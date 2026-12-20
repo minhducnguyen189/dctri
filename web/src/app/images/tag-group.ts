@@ -6,12 +6,16 @@ export const GROUP_ROWS = 10;
 /** Rows each "Show N more" adds; ghcr.io repositories can list 10,000+ tags. */
 export const MORE_ROWS = 200;
 
-/** Title of the Evaluate buttons until story 017 wires them. */
-export const EVALUATE_LATER = 'Evaluation arrives in a later update';
+/** An evaluated tag's row: the evaluation to open and "fixes 110 · adds 2". */
+export interface EvaluatedTag {
+  id: string;
+  summary: string;
+}
 
 /**
  * One group of candidate tags on the Upgrade tab (story 016): heading,
- * subtitle and count, then a table of tags with an Evaluate button each.
+ * subtitle and count, then a table of tags with an Evaluate button each, or
+ * for an evaluated tag its summary and a View button (story 017).
  * Shows GROUP_ROWS rows; each "Show N more" adds up to MORE_ROWS.
  */
 @Component({
@@ -38,20 +42,35 @@ export const EVALUATE_LATER = 'Evaluation arrives in a later update';
           <tbody>
             @for (t of shown(); track t) {
               <tr>
-                <td class="tag">{{ t }}</td>
+                @let ev = evaluated().get(t);
+                <td class="tag">
+                  {{ t }}
+                  @if (ev) {
+                    <span class="done">{{ ev.summary }}</span>
+                  }
+                </td>
                 <td class="act">
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched sm"
-                    [disabled]="!evaluateEnabled()"
-                    [disabledInteractive]="true"
-                    [attr.aria-label]="'Evaluate ' + t"
-                    [title]="evaluateEnabled() ? '' : evaluateLater"
-                    (click)="evaluateEnabled() && evaluate.emit(t)"
-                  >
-                    Evaluate
-                  </button>
+                  @if (ev) {
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched sm"
+                      [attr.aria-label]="'View evaluation of ' + t"
+                      (click)="view.emit(ev.id)"
+                    >
+                      View
+                    </button>
+                  } @else {
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched sm"
+                      [attr.aria-label]="'Evaluate ' + t"
+                      (click)="evaluate.emit(t)"
+                    >
+                      Evaluate
+                    </button>
+                  }
                 </td>
               </tr>
             }
@@ -147,14 +166,17 @@ export const EVALUATE_LATER = 'Evaluation arrives in a later update';
       font-size: 13px;
       font-weight: 700;
     }
+    .done {
+      margin-left: 10px;
+      color: var(--muted);
+      font-family: var(--font-body);
+      font-size: 12.5px;
+      font-weight: 700;
+    }
     .act {
       text-align: right;
     }
-    .act [aria-disabled='true'] {
-      opacity: 0.45;
-      box-shadow: none;
-      cursor: not-allowed;
-    }
+
     .more {
       padding: 8px 0 10px;
       border-top: 1.5px dashed var(--line);
@@ -176,9 +198,10 @@ export class TagGroup {
   readonly subtitle = input('');
   readonly tags = input.required<string[]>();
   readonly emptyText = input('None');
-  /** Story 017 turns this on. */
-  readonly evaluateEnabled = input(false);
+  /** Evaluated tags (story 017), by tag. */
+  readonly evaluated = input<ReadonlyMap<string, EvaluatedTag>>(new Map());
   readonly evaluate = output<string>();
+  readonly view = output<string>();
 
   readonly limit = signal(GROUP_ROWS);
   readonly shown = computed(() => this.tags().slice(0, this.limit()));
@@ -188,7 +211,6 @@ export class TagGroup {
     () => `${this.tags().length} ${this.tags().length === 1 ? 'tag' : 'tags'}`,
   );
   protected readonly headingId = signal(`tag-group-${TagGroup.next++}`);
-  protected readonly evaluateLater = EVALUATE_LATER;
 
   showMore(): void {
     this.limit.update((n) => n + MORE_ROWS);
