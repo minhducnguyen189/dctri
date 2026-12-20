@@ -130,17 +130,16 @@
           >fetched {{ fetchedAgo() }}</time
         ></span
       >
-      <button
-        matButton
-        type="button"
-        class="stitched sm refresh"
-        [attr.aria-disabled]="s.refreshing ? 'true' : null"
-        (click)="refresh()"
-      >
-        @if (s.refreshing) {
-          <span class="spin" aria-hidden="true"></span>
-          Refreshing…
-        } @else {
+      <span class="meta-acts">
+        <button
+          matButton="filled"
+          type="button"
+          class="suggest"
+          [aria-disabled]="suggestDisabled() || suggesting() ? true : null"
+          [attr.aria-describedby]="suggestDisabled() ? 'suggest-why' : null"
+          [title]="suggestDisabled()"
+          (click)="suggest()"
+        >
           <svg
             width="14"
             height="14"
@@ -150,13 +149,56 @@
             stroke-width="2.5"
             aria-hidden="true"
           >
-            <path d="M20 11a8 8 0 1 0-2.3 5.7" />
-            <path d="M20 4v7h-7" />
+            <path
+              d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"
+            />
           </svg>
-          Refresh
-        }
-      </button>
+          {{ suggesting() ? 'Suggesting…' : 'Suggest' }}
+        </button>
+        <button
+          matButton
+          type="button"
+          class="stitched sm refresh"
+          [attr.aria-disabled]="s.refreshing ? 'true' : null"
+          (click)="refresh()"
+        >
+          @if (s.refreshing) {
+            <span class="spin" aria-hidden="true"></span>
+            Refreshing…
+          } @else {
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              aria-hidden="true"
+            >
+              <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+              <path d="M20 4v7h-7" />
+            </svg>
+            Refresh
+          }
+        </button>
+      </span>
     </div>
+    @if (suggestReason(); as why) {
+      <p class="suggest-why" id="suggest-why">
+        @switch (why.kind) {
+          @case ('not-version') {
+            <code>{{ s.list.current }}</code> isn’t a version number. Pick a tag below to evaluate.
+          }
+          @case ('up-to-date') {
+            <code>{{ s.list.current }}</code> is already the newest version. Pick another tag below
+            to evaluate.
+          }
+          @default {
+            {{ suggestDisabled() }}
+          }
+        }
+      </p>
+    }
 
     @if (s.problem) {
       <ng-container *ngTemplateOutlet="problemBanner; context: { $implicit: s.problem }" />
@@ -178,6 +220,16 @@
       </app-banner>
     }
 
+    @if (suggestOpen()) {
+      <app-suggestion-card
+        [rows]="suggestionRows()"
+        [suggestion]="suggestion()"
+        [currentTag]="currentTag()"
+        (view)="view($event)"
+        (evaluate)="evaluate($event)"
+        (closed)="closeSuggestion()"
+      />
+    }
     <ng-container *ngTemplateOutlet="evaluation" />
     @for (g of groups(); track g.heading) {
       <app-tag-group

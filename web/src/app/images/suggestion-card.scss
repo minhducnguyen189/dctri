@@ -1,0 +1,159 @@
+:host {
+  display: block;
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  background-color: var(--card);
+  background-image: var(--felt);
+  background-size: 3px 3px;
+  border-radius: var(--radius-md);
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -7px;
+  box-shadow:
+    0 2px 0 rgba(43, 36, 32, 0.12),
+    0 8px 18px rgba(43, 36, 32, 0.16);
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+.sub,
+.muted,
+.line,
+.stale {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--code);
+}
+
+.progress {
+  margin: 4px 0 8px;
+  font-size: 13.5px;
+}
+
+app-banner {
+  margin: 4px 0 12px;
+}
+
+// The Recommended box: the ok banner with a heavier stitch.
+app-banner.rec {
+  outline-width: 2px;
+
+  .rec-title {
+    display: block;
+    font-size: 15px;
+  }
+
+  .reason {
+    font-size: 12.5px;
+  }
+}
+
+.stale {
+  margin: -6px 0 10px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+th,
+td {
+  height: 44px;
+  padding: 0 6px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  border-bottom: 1.5px dashed var(--line);
+}
+
+th {
+  height: 36px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom-width: 2px;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tr.win td {
+  background: var(--code);
+}
+
+// Narrow content columns scroll the table rather than overflow the card.
+.scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.tag {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+
+  // The Recommended chip sits under the tag, keeping the column narrow.
+  app-status-chip {
+    display: table;
+    margin-top: 3px;
+    font-family: var(--font-body, inherit);
+  }
+}
+
+.state {
+  white-space: normal;
+
+  app-status-chip {
+    margin-right: 6px;
+  }
+}
+
+app-severity-counts {
+  --sev-min-width: 28px;
+}
+
+td.line {
+  white-space: normal;
+}
+
+.act {
+  text-align: right;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

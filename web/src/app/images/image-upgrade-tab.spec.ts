@@ -12,7 +12,7 @@ import {
 } from '../core/evaluations/evaluations.model';
 import { ImageDetail } from '../core/images/images.model';
 import { NGINX_TAGS } from '../core/registry/registry.fixtures';
-import { RegistryError, TagListResult } from '../core/registry/registry.model';
+import { RegistryError, TagList, TagListResult } from '../core/registry/registry.model';
 import { RegistryService } from '../core/registry/registry.service';
 import { ImageContext } from './image-context';
 import { ImageUpgradeTab } from './image-upgrade-tab';
@@ -378,5 +378,125 @@ describe('ImageUpgradeTab', () => {
         'Couldn’t start the evaluation. This image is no longer on the host.',
       );
     });
+  });
+
+  describe('Suggest (story 018)', () => {
+    const url = () => TestBed.inject(Router).url;
+    const suggestBtn = () => el.querySelector<HTMLButtonElement>('button.suggest')!;
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const HOUR = 3_600_000;
+
+    it('evaluates only candidates without a fresh result and opens the card (AC 1)', async () => {
+      const fresh = succeeded({ id: 'e-minor', candidateTag: '1.25.5', finishedAt: ago(3 * HOUR) });
+      stored = [fresh];
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      expect(suggestBtn().getAttribute('aria-disabled')).not.toBe('true');
+      suggestBtn().click();
+      await harness.fixture.whenStable();
+      expect(url()).toContain('suggest=1');
+      expect(starts.map((c) => [c.ref, c.tag])).toEqual([['nginx:1.25.3', '1.27.3']]);
+      const running = evaluation({ id: 'e-major', status: 'running', step: 'pull' });
+      stored = [running, fresh];
+      starts[0].answer.next({ kind: 'ok', evaluation: running, created: true });
+      await harness.fixture.whenStable();
+      expect(text('app-suggestion-card .progress')).toContain('Evaluating 2 candidates…');
+      expect(text('button.suggest')).toBe('Suggesting…');
+      expect(document.activeElement?.id).toBe('suggest-heading');
+    });
+
+    it('starts candidates in order, same minor first, and re-evaluates stale results', async () => {
+      stored = [succeeded({ id: 'e-minor', candidateTag: '1.25.5', finishedAt: ago(25 * HOUR) })];
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      suggestBtn().click();
+      expect(starts.map((c) => c.tag)).toEqual(['1.25.5']);
+      starts[0].answer.next({
+        kind: 'ok',
+        evaluation: evaluation({ candidateTag: '1.25.5' }),
+        created: true,
+      });
+      expect(starts.map((c) => c.tag)).toEqual(['1.25.5', '1.27.3']);
+    });
+
+    it('shows the recommendation from stored results on load, without starting anything (AC 2)', async () => {
+      stored = [
+        succeeded({ id: 'e-major', finishedAt: ago(HOUR) }),
+        succeeded({ id: 'e-minor', candidateTag: '1.25.5', finishedAt: ago(HOUR) }),
+      ];
+      await open(nginx, '/upgrade?suggest=1');
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      expect(starts).toEqual([]);
+      expect(text('app-suggestion-card .rec-title')).toBe('Recommended: 1.25.5');
+      expect(text('app-suggestion-card .reason')).toBe(
+        'Fixes 3 CRITICAL and 16 HIGH, introduces 0 CRITICAL/HIGH. 1.27.3 fixes as many; 1.25.5 is the smaller jump.',
+      );
+    });
+
+    it('polls the evaluation list while a candidate is active', async () => {
+      stored = [evaluation({ id: 'e-major', status: 'running', step: 'pull' })];
+      await open(nginx, '/upgrade?suggest=1');
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      const before = lists;
+      await new Promise((r) => setTimeout(r, 2_100)); // SCAN_POLL_MS
+      expect(lists).toBeGreaterThan(before);
+    });
+
+    it('closes the card and drops ?suggest', async () => {
+      await open(nginx, '/upgrade?suggest=1');
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      el.querySelector<HTMLButtonElement>('[aria-label="Close suggestion"]')!.click();
+      await harness.fixture.whenStable();
+      expect(url()).not.toContain('suggest=');
+      expect(el.querySelector('app-suggestion-card')).toBeNull();
+    });
+
+    it('shows why a candidate did not start', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      suggestBtn().click();
+      starts[0].answer.next({ kind: 'failed', reason: 'server' });
+      await harness.fixture.whenStable();
+      expect(text('[role=alert]')).toContain('Couldn’t start the evaluation.');
+      expect(starts.length).toBe(1);
+    });
+
+    const cases: [string, TagList, string][] = [
+      [
+        'not a version',
+        {
+          ...NGINX_TAGS,
+          current: 'latest',
+          versioned: false,
+          sameMinor: [],
+          sameMajor: [],
+          versions: ['1.27.3'],
+        },
+        'latest isn’t a version number. Pick a tag below to evaluate.',
+      ],
+      [
+        'only a newer major',
+        { ...NGINX_TAGS, sameMinor: [], sameMajor: [], newerMajor: ['2.0.0'] },
+        'Only newer major versions exist, and they aren’t suggested. Evaluate one manually.',
+      ],
+      [
+        'up to date',
+        { ...NGINX_TAGS, sameMinor: [], sameMajor: [], newerMajor: [] },
+        '1.25.3 is already the newest version. Pick another tag below to evaluate.',
+      ],
+    ];
+    for (const [name, list, why] of cases) {
+      it(`disables Suggest with the reason when ${name} (AC 4)`, async () => {
+        await open(nginx);
+        await answer({ kind: 'ok', list });
+        const b = suggestBtn();
+        expect(b.getAttribute('aria-disabled')).toBe('true');
+        expect(b.getAttribute('aria-describedby')).toBe('suggest-why');
+        expect(b.title).toBe(why);
+        expect(text('#suggest-why')).toBe(why);
+        b.click();
+        expect(starts).toEqual([]);
+      });
+    }
   });
 });
