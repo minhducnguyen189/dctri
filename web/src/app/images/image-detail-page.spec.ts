@@ -9,6 +9,7 @@ import { ImagesService } from '../core/images/images.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { RuntimeState } from '../core/runtime/runtime.model';
 import { ImageDetailPage } from './image-detail-page';
+import { ImageOverview } from './image-overview';
 
 const HEX = 'a8758716bb6aa4d90071160d27028fe4eaee7ce8166221a97d30440c8eac2be6';
 const OTHER = 'b'.repeat(64);
@@ -45,7 +46,14 @@ describe('ImageDetailPage', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'images/:id', component: ImageDetailPage },
+          {
+            path: 'images/:id',
+            component: ImageDetailPage,
+            children: [
+              { path: '', pathMatch: 'full', component: ImageOverview },
+              { path: 'upgrade', children: [] },
+            ],
+          },
           { path: 'images', children: [] },
           { path: 'containers', children: [] },
         ]),
@@ -144,6 +152,25 @@ describe('ImageDetailPage', () => {
       '/scans/history?repo=myreg.local:5000%2Fnginx',
       '/scans/history?repo=nginx',
     ]);
+  });
+
+  it('shows Overview and Upgrade tabs once the image loads (story 016)', async () => {
+    expect(el.querySelector('nav.tabs')).toBeNull();
+    await answer({ kind: 'ok', image: nginx });
+    const tabs = [...el.querySelectorAll<HTMLAnchorElement>('nav.tabs a')];
+    expect(tabs.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Overview', `/images/${HEX}`],
+      ['Upgrade', `/images/${HEX}/upgrade`],
+    ]);
+    expect(tabs[0].getAttribute('aria-current')).toBe('page');
+    expect(tabs[1].getAttribute('aria-current')).toBeNull();
+
+    await harness.navigateByUrl(`/images/${HEX}/upgrade?tag=nginx:1.25`);
+    expect(get).toHaveBeenCalledTimes(1); // switching tabs keeps the loaded image
+    expect(tabs[0].getAttribute('aria-current')).toBeNull();
+    expect(tabs[1].getAttribute('aria-current')).toBe('page');
+    expect(tabs[1].classList).toContain('on');
+    expect(el.querySelector('.facts')).toBeNull();
   });
 
   it('says one container in the singular', async () => {

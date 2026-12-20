@@ -1,0 +1,44 @@
+// Felt card and the facts grid, shared by the image page's loading skeleton and
+// ImageOverview. Use from a component stylesheet: @use './image-facts';
+
+.card {
+  background-color: var(--card);
+  background-image: var(--felt);
+  background-size: 3px 3px;
+  border-radius: var(--radius-md);
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -7px;
+  box-shadow:
+    0 2px 0 rgba(43, 36, 32, 0.12),
+    0 8px 18px rgba(43, 36, 32, 0.16);
+}
+
+.facts-card {
+  margin-top: 14px;
+  padding: 18px 20px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 10px 16px;
+  align-items: center;
+  margin: 0;
+
+  dt {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+  }
+}

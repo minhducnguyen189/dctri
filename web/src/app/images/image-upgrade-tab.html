@@ -1,0 +1,151 @@
+@let s = state();
+<p class="sr-only" aria-live="polite">{{ announcement() }}</p>
+
+@if (refs().length > 1) {
+  <app-form-field class="picker" label="Tag" fieldId="upgrade-tag">
+    <select appFieldControl [value]="ref()" (change)="selectTag($any($event.target).value)">
+      @for (r of refs(); track r) {
+        <option [value]="r" [selected]="r === ref()">{{ r }}</option>
+      }
+    </select>
+  </app-form-field>
+}
+
+<ng-template #problemBanner let-p>
+  @if (p.kind === 'registry') {
+    @let why = fetchErrorReason(p.error);
+    <app-banner tone="err" role="alert" class="problem">
+      <strong
+        >Could not fetch tags: {{ why.lead }}
+        @if (why.code) {
+          <code>{{ why.code }}</code>
+        }
+        {{ why.rest }}</strong
+      >
+      @if (canRetry(p.error)) {
+        <div>
+          <button matButton type="button" class="stitched sm retry" (click)="retry()">
+            Try again
+          </button>
+        </div>
+      }
+    </app-banner>
+  } @else {
+    <app-banner tone="err" role="alert" class="problem">
+      <strong>Couldn’t load tags.</strong>
+      @if (p.kind === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched sm retry" (click)="retry()">
+          Try again
+        </button>
+      </div>
+    </app-banner>
+  }
+</ng-template>
+
+@switch (s.kind) {
+  @case ('untagged') {
+    <div class="card empty">
+      <h2>No tag to compare</h2>
+      <p class="muted">This image has no tag, so there’s nothing to compare against.</p>
+    </div>
+  }
+  @case ('loading') {
+    <p class="sr-only" role="status">Loading tags…</p>
+    <div class="meta" aria-hidden="true">
+      <span class="skel" style="width: 280px"></span>
+    </div>
+    @for (w of [110, 120]; track $index) {
+      <div class="skel-group" aria-hidden="true">
+        <span class="skel" [style.width.px]="w"></span>
+        <div class="card skel-card">
+          @for (r of [60, 52, 64]; track $index) {
+            <div class="skel-row"><span class="skel" [style.width.px]="r"></span></div>
+          }
+        </div>
+      </div>
+    }
+  }
+  @case ('failed') {
+    <ng-container *ngTemplateOutlet="problemBanner; context: { $implicit: s.problem }" />
+    @if (s.problem.kind === 'registry') {
+      <app-manual-tag-form [prominent]="true" />
+    }
+  }
+  @case ('ok') {
+    <div class="meta">
+      <span class="muted small"
+        >Current: <code>{{ s.list.current }}</code> · {{ s.list.registry }} ·
+        <time [attr.datetime]="s.list.fetchedAt" [title]="s.list.fetchedAt | date: 'medium'"
+          >fetched {{ fetchedAgo() }}</time
+        ></span
+      >
+      <button
+        matButton
+        type="button"
+        class="stitched sm refresh"
+        [attr.aria-disabled]="s.refreshing ? 'true' : null"
+        (click)="refresh()"
+      >
+        @if (s.refreshing) {
+          <span class="spin" aria-hidden="true"></span>
+          Refreshing…
+        } @else {
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            aria-hidden="true"
+          >
+            <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+            <path d="M20 4v7h-7" />
+          </svg>
+          Refresh
+        }
+      </button>
+    </div>
+
+    @if (s.problem) {
+      <ng-container *ngTemplateOutlet="problemBanner; context: { $implicit: s.problem }" />
+    }
+    @if (!s.list.versioned) {
+      <app-banner tone="info" class="note">
+        <code>{{ s.list.current }}</code> isn’t a version number, so dctri can’t tell which tags are
+        newer.
+        @if (s.list.versions.length) {
+          The {{ s.list.versions.length }} highest version tags are listed instead.
+        }
+      </app-banner>
+    } @else if (upToDate()) {
+      <app-banner tone="ok" class="note">
+        <strong
+          ><code>{{ s.list.current }}</code> is the newest version on {{ s.list.registry }}.</strong
+        >
+        Only tags shaped like <code>{{ s.list.current }}</code> are compared.
+      </app-banner>
+    }
+
+    @for (g of groups(); track g.heading) {
+      <app-tag-group
+        [heading]="g.heading"
+        [subtitle]="g.subtitle"
+        [tags]="g.tags"
+        [emptyText]="g.emptyText"
+      />
+    }
+    <app-tag-group heading="Other tags" subtitle="not version numbers" [tags]="s.list.other" />
+    @if (s.list.truncated) {
+      <p class="muted small">Showing tags from the first 20,000 the registry listed.</p>
+    }
+    <app-manual-tag-form />
+  }
+}

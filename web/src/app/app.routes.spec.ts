@@ -169,3 +169,23 @@ describe('app routes: compare scans (story 015)', () => {
     expect(paths.indexOf('scans/compare')).toBeLessThan(paths.indexOf('scans/:id'));
   });
 });
+
+describe('app routes: image tabs (story 016)', () => {
+  const shellChildren = () =>
+    routes.flatMap((r) => r.children ?? []).flatMap((r) => (r.children ? r.children : [r]));
+  const image = () => shellChildren().find((r) => r.path === 'images/:id');
+
+  it('nests Overview and Upgrade under images/:id, which keeps the runtime flag', async () => {
+    expect(image()?.data?.['runtime']).toBe(true);
+    const [overview, upgrade] = image()?.children ?? [];
+    expect([overview?.path, overview?.title]).toEqual(['', 'Image · dctri']);
+    expect([upgrade?.path, upgrade?.title]).toEqual(['upgrade', 'Upgrade · Image · dctri']);
+    // The shell reads the deepest route's data for the runtime banner.
+    expect(overview?.data?.['runtime']).toBe(true);
+    expect(upgrade?.data?.['runtime']).toBe(true);
+    const { ImageOverview } = await import('./images/image-overview');
+    const { ImageUpgradeTab } = await import('./images/image-upgrade-tab');
+    expect(await (overview?.loadComponent as () => Promise<unknown>)()).toBe(ImageOverview);
+    expect(await (upgrade?.loadComponent as () => Promise<unknown>)()).toBe(ImageUpgradeTab);
+  });
+});

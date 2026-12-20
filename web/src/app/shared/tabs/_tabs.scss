@@ -1,0 +1,46 @@
+// Route tab strip: a <nav class="tabs"> of <a class="tab" routerLinkActive="on">.
+// Sections are routes, so these are links with aria-current, not ARIA tabs.
+// Used by Settings and the image page. Use from a component stylesheet:
+// @use '../shared/tabs/tabs';
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed var(--line);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 700;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  // Same look as the active sidebar item.
+  &.on {
+    background: var(--yellow);
+    color: var(--ink-fixed);
+    font-weight: 800;
+    outline: 1.5px dashed rgba(43, 36, 32, 0.45);
+    outline-offset: -4px;
+  }
+
+  &.on:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+}

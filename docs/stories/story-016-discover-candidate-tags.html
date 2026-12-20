@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="016">
 <meta name="doc:epic" content="005">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="16">
 <title>Story 016: Discover newer tags from public registries</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want to see the newer tags available for an image, so that I know what versions I could upgrade to.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given an image from Docker Hub (including official images like <code>nginx</code>), when I open its Upgrade tab, then I see tags newer than the current one, fetched from the registry.</li>
-  <li>☐ Given an image from <code>ghcr.io</code> or <code>quay.io</code> (public), when I open the Upgrade tab, then newer tags are listed via the OCI distribution tags API with anonymous token auth.</li>
-  <li>☐ Given semver-like tags, when listed, then they are grouped as <strong>same minor</strong>, <strong>same major</strong>, <strong>newer major</strong>, and non-version tags (e.g. <code>latest</code>, <code>alpine</code>) are shown separately; tag suffix variants (e.g. <code>-alpine</code>) are matched to the current tag's suffix.</li>
-  <li>☐ Given a private registry or a registry error / rate limit, when I open the tab, then I see "Could not fetch tags: &lt;reason&gt;" and a field to type a tag manually.</li>
-  <li>☐ Given tags were fetched in the last hour, when I reopen the tab, then a cached list is shown with a Refresh button.</li>
+  <li>☑ Given an image from Docker Hub (including official images like <code>nginx</code>), when I open its Upgrade tab, then I see tags newer than the current one, fetched from the registry.</li>
+  <li>☑ Given an image from <code>ghcr.io</code> or <code>quay.io</code> (public), when I open the Upgrade tab, then newer tags are listed via the OCI distribution tags API with anonymous token auth.</li>
+  <li>☑ Given semver-like tags, when listed, then they are grouped as <strong>same minor</strong>, <strong>same major</strong>, <strong>newer major</strong>, and non-version tags (e.g. <code>latest</code>, <code>alpine</code>) are shown separately; tag suffix variants (e.g. <code>-alpine</code>) are matched to the current tag's suffix.</li>
+  <li>☑ Given a private registry or a registry error / rate limit, when I open the tab, then I see "Could not fetch tags: &lt;reason&gt;" and a field to type a tag manually.</li>
+  <li>☑ Given tags were fetched in the last hour, when I reopen the tab, then a cached list is shown with a Refresh button.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-001</p>

@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -14,18 +13,21 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  ActivatedRoute,
+  IsActiveMatchOptions,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
 import { Subscription } from 'rxjs';
 
 import { ImageDetail } from '../core/images/images.model';
 import { ImagesService } from '../core/images/images.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
-import { stateTone } from '../containers/container-filters';
 import { Banner } from '../shared/banner/banner';
-import { StatusChip } from '../shared/status-chip/status-chip';
-import { formatSize, shortId } from './image-rows';
-
-const REPO_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+import { ImageContext } from './image-context';
+import { shortId } from './image-rows';
 
 export type ImageDetailState =
   | { kind: 'loading' }
@@ -35,13 +37,15 @@ export type ImageDetailState =
   | { kind: 'error'; reason: 'server' | 'unreachable' };
 
 /**
- * One image (/images/:id, story 009): tags, ID, size, created date and the
- * containers using it. Later stories add scan, history and upgrade tabs here.
+ * One image (/images/:id, story 009): breadcrumbs, heading and the image load,
+ * then a tab strip whose routes share the loaded image through ImageContext:
+ * Overview (facts and containers) and Upgrade (newer registry tags, story 016).
  */
 @Component({
   selector: 'app-image-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, Banner, StatusChip],
+  imports: [MatButton, RouterLink, RouterLinkActive, RouterOutlet, Banner],
+  providers: [ImageContext],
   templateUrl: './image-detail-page.html',
   styleUrl: './image-detail-page.scss',
 })
@@ -52,6 +56,7 @@ export class ImageDetailPage implements AfterViewInit {
   private request?: Subscription;
   private id = '';
 
+  private readonly context = inject(ImageContext);
   readonly state = signal<ImageDetailState>({ kind: 'loading' });
 
   readonly image = computed(() => {
@@ -66,16 +71,13 @@ export class ImageDetailPage implements AfterViewInit {
     return t ? `${t.repository}:${t.tag}` : shortId(img.id);
   });
 
-  /** The image's distinct repositories, in natural order: one Scan history link each (story 014). */
-  readonly repositories = computed(() => {
-    const img = this.image();
-    if (!img) return [];
-    return [...new Set(img.tags.map((t) => t.repository))].sort(REPO_ORDER.compare);
-  });
-
-  protected readonly formatSize = formatSize;
-  protected readonly shortId = shortId;
-  protected readonly stateTone = stateTone;
+  /** Overview is active on /images/:id only, whatever the query string. */
+  protected readonly overviewMatch: IsActiveMatchOptions = {
+    paths: 'exact',
+    queryParams: 'ignored',
+    matrixParams: 'ignored',
+    fragment: 'ignored',
+  };
 
   constructor() {
     inject(ActivatedRoute)
@@ -101,6 +103,8 @@ export class ImageDetailPage implements AfterViewInit {
     this.request?.unsubscribe();
     this.state.set({ kind: 'loading' });
     this.request = this.images.get(this.id).subscribe((r) => {
+      // The tab routes read the image from the context; set it before they render.
+      this.context.image.set(r.kind === 'ok' ? r.image : null);
       switch (r.kind) {
         case 'ok':
           this.state.set({ kind: 'ok', image: r.image });
