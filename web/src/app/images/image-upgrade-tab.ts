@@ -30,6 +30,15 @@ import { EvaluatedTags } from './evaluated-tags';
 import { EvaluationPanel } from './evaluation-panel';
 import { ImageContext } from './image-context';
 import { ManualTagForm } from './manual-tag-form';
+import {
+  SuggestionRow,
+  pickCandidates,
+  rankCandidates,
+  reusable,
+  suggestDisabledReason,
+  suggestDisabledText,
+} from './suggest';
+import { SuggestionCard } from './suggestion-card';
 import { EvaluatedTag, TagGroup } from './tag-group';
 import { canRetry, fetchErrorReason, versionLines } from './upgrade-messages';
 
@@ -62,7 +71,9 @@ const MINUTE = 60_000;
  * of the selected tag's repository on Docker Hub, ghcr.io or quay.io, grouped
  * by version line, with Refresh, the registry's error, and a field to type a
  * tag. Evaluate pulls and scans a tag and shows what it would fix (story
- * 017); the open evaluation lives in ?eval=.
+ * 017); the open evaluation lives in ?eval=. Suggest evaluates the newest
+ * same-minor and same-major tags and recommends one (story 018); its card
+ * lives in ?suggest=1.
  */
 @Component({
   selector: 'app-image-upgrade-tab',
@@ -78,6 +89,7 @@ const MINUTE = 60_000;
     TagGroup,
     EvaluationPanel,
     EvaluatedTags,
+    SuggestionCard,
   ],
   templateUrl: './image-upgrade-tab.html',
   styleUrl: './image-upgrade-tab.scss',
@@ -106,9 +118,16 @@ export class ImageUpgradeTab {
     initialValue: null,
   });
   private readonly panel = viewChild(EvaluationPanel);
+  private readonly suggestCard = viewChild(SuggestionCard);
+  private readonly suggestParam = toSignal(
+    this.route.queryParamMap.pipe(map((q) => q.get('suggest') === '1')),
+    { initialValue: false },
+  );
   private evalRequest?: Subscription;
   private listRequest?: Subscription;
   private readonly injector = inject(Injector);
+  /** The suggestion card takes focus once it's drawn (after Suggest). */
+  private focusSuggestion = false;
   /** The evaluation whose panel takes focus once it's drawn (after Evaluate or View). */
   private focusOn: string | null = null;
 
@@ -138,6 +157,36 @@ export class ImageUpgradeTab {
     const r = this.ref();
     return r.slice(r.lastIndexOf(':') + 1);
   });
+
+  /** Suggest's candidates: the newest same-minor and same-major tags (story 018). */
+  readonly candidates = computed(() => {
+    const l = this.list();
+    return l ? pickCandidates(l) : [];
+  });
+  /** Why Suggest is disabled; null when it isn't. */
+  readonly suggestReason = computed(() => {
+    const l = this.list();
+    return l ? suggestDisabledReason(l) : null;
+  });
+  /** The same reason as plain text, for the button's title; '' when enabled. */
+  readonly suggestDisabled = computed(() => {
+    const r = this.suggestReason();
+    return r ? suggestDisabledText(r) : '';
+  });
+  /** Each candidate with its newest evaluation against the selected tag. */
+  readonly suggestionRows = computed((): SuggestionRow[] =>
+    this.candidates().map((candidate) => ({
+      candidate,
+      evaluation: this.evaluatedHere().find((e) => e.candidateTag === candidate.tag) ?? null,
+    })),
+  );
+  readonly suggestion = computed(() => rankCandidates(this.suggestionRows(), this.now()));
+  /** The suggestion card is open and has candidates. */
+  readonly suggestOpen = computed(() => this.suggestParam() && this.candidates().length > 0);
+  /** The open suggestion still has a candidate queued or running. */
+  readonly suggesting = computed(
+    () => this.suggestOpen() && this.suggestionRows().some((r) => isEvaluationActive(r.evaluation)),
+  );
 
   readonly state = signal<UpgradeTabState>({ kind: 'loading' });
   /** Polite announcement after a refresh. */
@@ -226,6 +275,17 @@ export class ImageUpgradeTab {
       computed(() => isEvaluationActive(this.openEval())),
       () => this.loadEvaluation(this.openEval()?.id ?? null, true),
     );
+    effect(() => {
+      const card = this.suggestCard();
+      if (card && this.focusSuggestion) {
+        this.focusSuggestion = false;
+        card.focus();
+      }
+    });
+    pollWhile(this.suggesting, () => {
+      const id = this.image()?.id;
+      if (id) this.loadEvaluations(id);
+    });
     const tick = setInterval(() => this.now.set(new Date()), MINUTE);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
@@ -262,6 +322,55 @@ export class ImageUpgradeTab {
     });
   }
 
+  /**
+   * Suggest (story 018 AC 1): evaluate each candidate that has no active or
+   * fresh (under 24 h) evaluation, same-minor first, and open the card.
+   */
+  suggest(): void {
+    const image = this.image();
+    const ref = this.ref();
+    if (!image || !ref || this.suggestDisabled() || this.suggesting()) return;
+    this.startProblem.set(null);
+    this.setQueryParams({ suggest: '1' });
+    const card = this.suggestCard();
+    if (card) card.focus();
+    else this.focusSuggestion = true;
+    const now = new Date();
+    const todo = this.suggestionRows()
+      .filter((r) => !reusable(r.evaluation, now))
+      .map((r) => r.candidate.tag);
+    this.startNext(image.id, ref, todo);
+  }
+
+  /** Starts the tags one after another, so the server queues them in this order. */
+  private startNext(imageId: string, ref: string, tags: string[]): void {
+    const [tag, ...rest] = tags;
+    if (tag === undefined) {
+      this.loadEvaluations(imageId);
+      return;
+    }
+    this.evaluations.start(imageId, ref, tag).subscribe((r) => {
+      switch (r.kind) {
+        case 'ok':
+          this.startNext(imageId, ref, rest);
+          return;
+        case 'runtime-down':
+          break; // the runtime banner says so
+        case 'failed':
+          this.startProblem.set(r.reason);
+          break;
+        default:
+          this.startProblem.set(r.kind);
+      }
+      this.loadEvaluations(imageId);
+    });
+  }
+
+  /** Close the suggestion card: remove ?suggest=. */
+  closeSuggestion(): void {
+    this.setQueryParams({ suggest: null });
+  }
+
   /** View a stored evaluation. */
   view(id: string): void {
     if (this.openEval()?.id === id) {
@@ -283,9 +392,13 @@ export class ImageUpgradeTab {
   }
 
   private setEvalParam(id: string | null): void {
+    this.setQueryParams({ eval: id });
+  }
+
+  private setQueryParams(queryParams: Record<string, string | null>): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { eval: id },
+      queryParams,
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

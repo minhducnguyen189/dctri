@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="18">
+<meta name="doc:story" content="018">
+<meta name="doc:status" content="implemented">
+<title>Design: Auto-suggest the best upgrade candidate (issue #18)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups — token names mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --err-bg:#F3CCC6;--err-st:#C23B2F;--warn-bg:#F1DDA6;--warn-st:#9C7420;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--red-t:#F08A7E;--err-bg:#4D2226;--err-st:#F08A7E;--warn-bg:#4A3B17;--warn-st:#E2B348;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:420px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1;max-width:760px}
+  #mockups h3{margin:0 0 12px;font-size:24px;font-weight:800;letter-spacing:-.01em;color:var(--ink);border:0;padding:0}
+  #mockups h4{margin:0;font-size:15px;font-weight:800}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px;font-family:var(--font-mono)}
+  #mockups .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #mockups .crumbs{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .crumbs a{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .untagged{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;color:var(--muted);outline:1px dashed var(--line);outline-offset:-3px;vertical-align:middle}
+  #mockups .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;min-height:28px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.sm{padding:4px 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.off{opacity:.45;box-shadow:none;cursor:not-allowed}
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:7px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--code);vertical-align:middle}
+  #mockups .banner{border-radius:12px;padding:12px 16px;margin:4px 0 14px;background:var(--err-bg);color:var(--ink);outline:1.5px dashed var(--err-st);outline-offset:-5px}
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .banner .btn{margin-top:8px}
+  /* Image tabs (new:ImageTabs) — same rules as settings-page.scss .tabs/.tab */
+  #mockups .tabs{display:flex;gap:6px;margin-bottom:16px;padding-bottom:10px;border-bottom:2px dashed var(--line)}
+  #mockups .tab{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .placeholder{padding:26px 20px;color:var(--muted);font-weight:700;text-align:center;margin-bottom:14px} #mockups .placeholder.short{padding:18px}
+  /* Upgrade tab (new:ImageUpgradeTab) */
+  #mockups .meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+  #mockups .tg{margin-bottom:16px}
+  #mockups .tg-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+  #mockups .tg-head .count{margin-left:auto;min-width:22px;padding:0 7px;border-radius:999px;background:var(--code);font-size:12px;font-weight:800;text-align:center}
+  #mockups .tg-card{padding:4px 14px}
+  #mockups .tg-none{margin:0 0 0 2px;font-size:13px}
+  #mockups td.tagname{font-family:var(--font-mono);font-size:13px;font-weight:700;width:100%}
+  #mockups td.act{text-align:right}
+  #mockups .more{padding:8px 0 10px;border-top:1.5px dashed var(--line)}
+  #mockups .fade{margin:-4px 0 14px}
+  #mockups .picker{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  #mockups .picker label{font-size:12.5px;font-weight:700;color:var(--muted)}
+  #mockups .select{display:inline-flex;align-items:center;gap:10px;min-height:28px;border:1.5px solid var(--line);border-radius:10px;padding:6px 11px;background:var(--input);font-family:var(--font-mono);font-size:13px;font-weight:700}
+  #mockups .manual{padding:14px 18px;margin-top:6px}
+  #mockups .manual.prominent{outline:2px dashed var(--ink);outline-offset:-7px}
+  #mockups .mrow{display:flex;align-items:flex-start;gap:10px;margin-top:8px}
+  #mockups .mrow .btn{margin-top:22px}
+  #mockups .field{width:280px} #mockups .field label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  #mockups .input{border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--input);min-height:18px;color:var(--ink);font-family:var(--font-mono);font-size:13px}
+  #mockups .input .ph{color:var(--muted);font-family:var(--font-body)}
+  #mockups .input.err{border:2px solid var(--red)}
+  #mockups .hint{color:var(--muted);font-size:12px;margin-top:4px} #mockups .errtext{color:var(--red-t);font-size:12.5px;font-weight:700;margin-top:4px}
+  #mockups .empty{padding:22px 24px;text-align:center} #mockups .empty h4{font-size:16px;margin-bottom:4px}
+
+  /* Story 017 — evaluation (new:EvaluationPanel, new:EvaluatedTags, CompareGroupCard variant="candidate") */
+  #mockups .evp{padding:16px 20px;margin-bottom:16px}
+  #mockups .evp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
+  #mockups .evp-head h4{font-size:17px}
+  #mockups .evp-head .acts{display:flex;gap:8px}
+  #mockups .jump{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:15px;font-weight:800}
+  #mockups .jump svg{color:var(--muted)}
+  #mockups .steps{list-style:none;margin:12px 0 4px;padding:0;display:flex;gap:18px;flex-wrap:wrap}
+  #mockups .steps li{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted)}
+  #mockups .steps .dot{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:800;outline:1.5px dashed var(--line);outline-offset:-2px;background:var(--input);color:var(--muted)}
+  #mockups .steps li.done{color:var(--ink)} #mockups .steps li.done .dot{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps li.now{color:var(--ink);font-weight:800} #mockups .steps li.now .dot{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps li.fail{color:var(--red-t);font-weight:800} #mockups .steps li.fail .dot{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps .note{font-weight:600;color:var(--muted)}
+  #mockups .bar{height:10px;background:var(--gray);border-radius:5px;overflow:hidden;margin:10px 0 4px}
+  #mockups .bar i{display:block;height:100%;background:var(--green)}
+  #mockups .bar.indet i{width:35%;margin-left:20%;background:var(--denim)}
+  #mockups .grps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 12px}
+  #mockups .grp{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:14px 18px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .grp.pressed{outline:2.5px solid var(--ink);outline-offset:-6px;box-shadow:0 1px 0 rgba(43,36,32,.12)}
+  #mockups .grp .hint{position:absolute;bottom:12px;right:14px;font-size:11.5px;font-weight:700}
+  #mockups .grp .name{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:800}
+  #mockups .grp.fixed svg{color:var(--ok-st)} #mockups .grp.new svg{color:var(--red-t)} #mockups .grp.still svg{color:var(--muted)}
+  #mockups .grp .sub{margin-top:-4px;color:var(--muted);font-size:12.5px;font-weight:600}
+  #mockups .grp b{font-size:28px;font-weight:800;line-height:1}
+  #mockups .grp .none{color:var(--muted);font-size:15px;font-weight:800}
+  #mockups .sevs{display:inline-flex;gap:4px;flex-wrap:wrap}
+  #mockups .sev{display:inline-block;min-width:38px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.critical{background:var(--red);color:#fff} #mockups .sev.high{background:var(--orange);color:#fff} #mockups .sev.medium{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .sev.low{background:var(--denim);color:#fff} #mockups .sev.unknown{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{opacity:.4;box-shadow:none}
+  #mockups .top5{padding:4px 14px}
+  #mockups .top5 td.cve{font-family:var(--font-mono);font-size:12.5px;font-weight:700}
+  #mockups .top5 td.ttl{white-space:normal;color:var(--muted);font-size:12.5px}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+  #mockups a.lnk{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .evt{margin-bottom:18px}
+  #mockups .evt .tg-card td.tagname{width:auto}
+  #mockups .evt td.when{color:var(--muted);font-size:12.5px}
+  #mockups .chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups td.evsum{color:var(--muted);font-size:12.5px;font-weight:700;text-align:right}
+  #mockups tr.cur td{background:var(--code)}
+  #mockups .evt .sevs{flex-wrap:nowrap;gap:3px} #mockups .evt .sev{min-width:30px;padding:2px 5px}
+  #mockups .sgc{padding:16px 20px;margin-bottom:16px}
+  #mockups .sgc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
+  #mockups .sgc-head h4{margin:0;font-size:17px}
+  #mockups .rec{border-radius:12px;padding:10px 14px;margin:4px 0 12px;background:var(--ok-bg);outline:2px dashed var(--ok-st);outline-offset:-5px}
+  #mockups .rec strong{font-size:15px}
+  #mockups .rec p{margin:2px 0 0}
+  #mockups .sgc table td.tagname{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;font-weight:700}
+  #mockups .sgc tr.win td{background:var(--code)}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .sgbtn{display:flex;align-items:center;gap:8px}
+  #mockups .why{color:var(--muted);font-size:12.5px;text-align:right;margin:-6px 0 12px}
+  #mockups .sgc .banner{margin:4px 0 12px}
+  #mockups .sgc .sevs{flex-wrap:nowrap;gap:3px} #mockups .sgc .sev{min-width:30px;padding:2px 5px}
+  #mockups .sgc table{width:100%} #mockups .sgc td.act{text-align:right} #mockups .sgc td.tagname{width:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Auto-suggest the best upgrade candidate (issue #18)</h1>
+<p>Story: <a href="../stories/story-018-suggest-best-upgrade.html">story-018-suggest-best-upgrade</a> · Epic: <a href="../epics/epic-005-advise-on-upgrades.html">epic-005-advise-on-upgrades</a></p>
+
+<h2>Summary</h2>
+<p>A Suggest button on the Upgrade tab picks at most two candidates from the tag list the tab already has: the newest Same minor tag and the newest Same major tag. It evaluates each one with story 017's existing <code>POST /api/evaluations</code>, and reuses a succeeded evaluation from the last 24 hours instead of pulling again. A pure function, <code>rankCandidates</code>, picks the Recommended tag and writes its one-line reason. A new <code>SuggestionCard</code> shows the candidates, their progress and the result. Everything is on the frontend, so the backend and the schema don't change. <code>?suggest=1</code> keeps the card open across reloads.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given newer tags exist, when I click "Suggest", then the app evaluates at most two candidates: the newest tag in the same minor line and the newest in the same major line (deduplicated), using story-017.</td><td><code>pickCandidates(list)</code> in <code>images/suggest.ts</code> returns <code>[{tag: sameMinor[0], line: 'same-minor'}, {tag: sameMajor[0], line: 'same-major'}]</code>, leaving out empty groups. <code>registry.Classify</code> already makes the groups disjoint, so no tag can appear twice. Deduplication is still done by tag, as a guard. Newer major is never a candidate. For each candidate, <code>ImageUpgradeTab.suggest()</code> looks up its newest evaluation against the selected tag in <code>evaluatedHere()</code>. If that evaluation is active, or succeeded with <code>finishedAt</code> within 24 h (<code>SUGGEST_REUSE_MS</code>, the same window as story 017's <code>scan.DBMaxAge</code>), it's reused. Otherwise <code>EvaluationService.start(imageId, ref, tag)</code> starts a new one. The server runs the evaluations one at a time, as before. While any candidate is active, the tab polls <code>GET /api/evaluations?imageId=…</code> every 2 s with a new <code>pollWhile</code>. Mockup: suggest-running.</td></tr>
+    <tr><td>AC 2: Given evaluations finish, then the candidate fixing the most CRITICAL+HIGH CVEs (tie-break: fewer introduced, then smaller version jump) is marked <strong>Recommended</strong> with a one-line reason.</td><td>Once no candidate is active, <code>rankCandidates(rows)</code> runs. A candidate is eligible if its evaluation succeeded, it fixes at least one CVE of any severity (<code>wouldFix.total &gt; 0</code>), and it introduces no more CRITICAL+HIGH than it fixes. Eligible candidates are sorted by CRITICAL+HIGH fixed (highest first), then CRITICAL+HIGH introduced (fewest first), then line (same-minor before same-major, the smaller jump). The winner's row gets a "Recommended" StatusChip, and a Recommended box above the table shows <code>reasonLine()</code>, e.g. "Fixes 3 CRITICAL and 16 HIGH, introduces 0 CRITICAL/HIGH." When a tie-break decided it, a clause is added (copy below). Mockups: suggest-recommended, suggest-recommended-tie.</td></tr>
+    <tr><td>AC 3: Given no candidate fixes any CVE, then the result says "No newer tag in this line reduces vulnerabilities".</td><td>When no candidate is eligible and at least one succeeded, <code>rankCandidates</code> returns <code>{kind: 'none'}</code>. The card shows the info Banner "No newer tag in this line reduces vulnerabilities." and keeps the table, so the counts stay visible. This also covers a candidate that fixes some CVEs but adds more CRITICAL+HIGH than it fixes (decided in the brainstorm). Mockup: suggest-no-improvement.</td></tr>
+    <tr><td>AC 4: Given no semver-like newer tags exist, then Suggest is disabled with a tooltip explaining manual selection.</td><td>When <code>pickCandidates</code> returns <code>[]</code>, the Suggest button gets <code>aria-disabled="true"</code>, a <code>title</code>, and <code>aria-describedby</code> pointing at a visible muted hint, so touch and keyboard users see it too. The hint comes from <code>suggestDisabledReason(list)</code>: not a version, only newer major versions, or already the newest (copy below). Mockups: suggest-disabled, suggest-disabled-major-only.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li>No new route. The card lives on <code>/images/:id/upgrade</code>. Suggest adds <code>?suggest=1</code> (merged into the query, with <code>replaceUrl</code>), and Close removes it. On reload with <code>?suggest=1</code>, the card is rebuilt from the tag list and the stored evaluations. Nothing starts again until Suggest is clicked.</li>
+  <li>Placement: Suggest is a primary small button in the meta row, to the left of Refresh. The card sits right under the meta row and its banners, above the EvaluationPanel, Evaluated tags and the tag groups. Clicking Suggest moves focus to the card's heading (<code>tabindex="-1"</code>) after it renders, the same way the panel takes focus.</li>
+  <li>Suggest button states: enabled with "Suggest"; "Suggesting…" with <code>aria-disabled</code> while any candidate of the open suggestion is active; disabled with a hint when there are no candidates. Suggest isn't drawn in the untagged, loading or fetch-failed states, because the meta row isn't there.</li>
+  <li>SuggestionCard states (one mockup each):
+    <ul>
+      <li>running: "Evaluating 2 candidates…" (or "Evaluating 1 candidate…") plus "1 of 2 done. This page can be left; evaluations keep running." Finished rows show their counts. Active rows show a StatusChip ("Queued" or "Running") and <code>stepLine(e)</code> from evaluate-messages.ts.</li>
+      <li>recommended: the Recommended box (<code>role="status"</code>), with the winner's row highlighted and chipped.</li>
+      <li>recommended-tie: the same box, with the tie-break clause.</li>
+      <li>no-improvement: the info Banner and the table.</li>
+      <li>partial-failure: the failed row shows a "Failed" chip, <code>failureText(e).reason</code> and a Try again button. The winner is chosen from the succeeded rows, and the reason line adds "&lt;tag&gt; couldn’t be evaluated."</li>
+      <li>all-failed: an error Banner (<code>role="alert"</code>) "Couldn’t evaluate the candidates. Open a candidate to see why, or try again.", with Try again on each row.</li>
+    </ul>
+  </li>
+  <li>Card table columns: Candidate (tag, mono), Line ("Same minor" or "Same major"), Would fix (SeverityCounts), Would introduce (SeverityCounts), and an action. The action is View (<code>aria-label="View evaluation of 1.27.3"</code>, which opens the EvaluationPanel through the existing <code>view(id)</code>), Try again for failed rows (<code>evaluate(tag)</code>), or Evaluate for a candidate with no evaluation. Rows are ordered same-minor first.</li>
+  <li>Copy for the reason line (<code>reasonLine</code> in suggest.ts):
+    <table>
+      <thead><tr><th>Case</th><th>Text</th></tr></thead>
+      <tbody>
+        <tr><td>Base: fixed CRITICAL/HIGH</td><td>"Fixes 3 CRITICAL and 16 HIGH, introduces 0 CRITICAL/HIGH." Zero severities are left out ("Fixes 2 HIGH, …").</td></tr>
+        <tr><td>Base: no CRITICAL/HIGH fixed</td><td>"Fixes 4 MEDIUM and 2 LOW, introduces 0 CRITICAL/HIGH." This lists the non-zero MEDIUM, LOW and UNKNOWN counts.</td></tr>
+        <tr><td>Base: introduces CRITICAL/HIGH</td><td>"… introduces 1 HIGH."</td></tr>
+        <tr><td>Tie on fixed, decided by introduced</td><td>"&lt;other&gt; fixes as many but introduces more CRITICAL/HIGH."</td></tr>
+        <tr><td>Tie on both, decided by line</td><td>"&lt;other&gt; fixes as many; &lt;winner&gt; is the smaller jump."</td></tr>
+        <tr><td>Another candidate failed</td><td>"&lt;tag&gt; couldn’t be evaluated."</td></tr>
+        <tr><td>Results older than 24 h (reload days later)</td><td>A muted line under the box: "Results from 3 d ago. Suggest again to re-evaluate." (the time is the app’s relativeTime format)</td></tr>
+      </tbody>
+    </table>
+  </li>
+  <li>Copy for the disabled hint (<code>suggestDisabledReason</code>), used for both the visible hint and the <code>title</code>:
+    <table>
+      <thead><tr><th>Condition</th><th>Text</th></tr></thead>
+      <tbody>
+        <tr><td><code>!list.versioned</code></td><td>"&lt;code&gt;latest&lt;/code&gt; isn’t a version number. Pick a tag below to evaluate." (the title uses plain text)</td></tr>
+        <tr><td>no same-minor/major, but newer major exists</td><td>"Only newer major versions exist, and they aren’t suggested. Evaluate one manually."</td></tr>
+        <tr><td>up to date (all groups empty)</td><td>"&lt;current&gt; is already the newest version. Pick another tag below to evaluate."</td></tr>
+      </tbody>
+    </table>
+  </li>
+  <li>Accessibility: the card is a <code>&lt;section aria-labelledby&gt;</code> with an h2 (the visual h4 in the mockups) and a table with an sr-only caption. A visually hidden polite live region announces "Evaluating 2 candidates", then "Recommended: 1.27.3", "No newer tag in this line reduces vulnerabilities" or "Couldn’t evaluate the candidates". Byte progress isn't announced. The Recommended row has a text chip as well as the highlight, so color is never the only signal. The disabled Suggest stays focusable (<code>aria-disabled</code>, not <code>disabled</code>), so its description can be reached.</li>
+  <li>Components: reused: ImageUpgradeTab (changed), SeverityCounts, StatusChip (tones <code>ok</code>, <code>run</code>, <code>bad</code>), Banner (<code>info</code>, <code>err</code>), MatButton, pollWhile, and stepLine and failureText from evaluate-messages.ts. New: SuggestionCard (presentational) and suggest.ts (pure logic).</li>
+  <li>New theme tokens: none. The Recommended box uses <code>--ok-bg</code> and <code>--ok-st</code>, and the highlighted row uses <code>--code</code>, as Evaluated tags' open row does.</li>
+  <li>ui-ux-pro-max was not used. This is one new card on an existing tab, in the established style from the issue-16 and issue-17 mockups. The mockups were checked against the same items as issue 17: text next to color, labelled buttons, a visible reason for the disabled control, and live-region announcements.</li>
+  <li>Built as designed, with these implementation notes: Suggest is a <code>matButton="filled"</code> at the small button height (36 px), and its disabled state uses MatButton's own <code>aria-disabled</code> input, so it stays focusable and clicks are ignored in <code>suggest()</code>. <code>suggestDisabledReason</code> returns a kind instead of HTML, so the template doesn't need <code>innerHTML</code>.</li>
+  <li>Agreed deviation from the mockups, found when checking against the running app: the Upgrade tab's content column is about 720 px wide, not the mockup's 1,000 px or more. So the "Recommended" chip sits under the candidate tag instead of next to it, table cells use 6 px side padding, the Line cell can wrap, and the table scrolls horizontally if it still doesn't fit. The card's buttons use the project's small stitched button (36 px), like Refresh and View elsewhere on the tab.</li>
+  <li>Decided in the brainstorm: the sketch's "Upgrade a container…" button is dropped; it belongs to stories 020 and 021. Suggest doesn't open the EvaluationPanel; rows link to it with View.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state. Compared with the story's sketches, the sketch's "Latest scan / History / Upgrade" tabs stay as story 016 built them ("Overview / Upgrade"). The sketch's results become a SuggestionCard with a Line column, and five states are added: running, recommended-tie, partial-failure, all-failed and disabled-major-only.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Image → Upgrade</td><td>suggest-running</td><td><a href="#mockup-upgrade-tab-suggest-running">mockup-upgrade-tab-suggest-running</a></td><td>new:SuggestionCard, StatusChip, SeverityCounts, MatButton</td></tr>
+    <tr><td>Image → Upgrade</td><td>suggest-recommended</td><td><a href="#mockup-upgrade-tab-suggest-recommended">mockup-upgrade-tab-suggest-recommended</a></td><td>new:SuggestionCard, StatusChip (ok), SeverityCounts</td></tr>
+    <tr><td>Image → Upgrade</td><td>suggest-recommended-tie</td><td><a href="#mockup-upgrade-tab-suggest-recommended-tie">mockup-upgrade-tab-suggest-recommended-tie</a></td><td>new:SuggestionCard</td></tr>
+    <tr><td>Image → Upgrade</td><td>suggest-no-improvement</td><td><a href="#mockup-upgrade-tab-suggest-no-improvement">mockup-upgrade-tab-suggest-no-improvement</a></td><td>new:SuggestionCard, Banner (info)</td></tr>
+    <tr><td>Image → Upgrade</td><td>suggest-partial-failure</td><td><a href="#mockup-upgrade-tab-suggest-partial-failure">mockup-upgrade-tab-suggest-partial-failure</a></td><td>new:SuggestionCard, StatusChip (bad)</td></tr>
+    <tr><td>Image → Upgrade</td><td>suggest-all-failed</td><td><a href="#mockup-upgrade-tab-suggest-all-failed">mockup-upgrade-tab-suggest-all-failed</a></td><td>new:SuggestionCard, Banner (err)</td></tr>
+    <tr><td>Image → Upgrade</td><td>suggest-disabled</td><td><a href="#mockup-upgrade-tab-suggest-disabled">mockup-upgrade-tab-suggest-disabled</a></td><td>ImageUpgradeTab (changed), MatButton, Banner (info)</td></tr>
+    <tr><td>Image → Upgrade</td><td>suggest-disabled-major-only</td><td><a href="#mockup-upgrade-tab-suggest-disabled-major-only">mockup-upgrade-tab-suggest-disabled-major-only</a></td><td>ImageUpgradeTab (changed), TagGroup</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<p>Only the frontend changes (decided in the brainstorm: no endpoint, no table, no Go code).</p>
+<ul>
+  <li><code>web/src/app/images/suggest.ts</code> (new, pure, no Angular):
+<pre><code>import { TagList } from '../core/registry/registry.model';
+import { Evaluation } from '../core/evaluations/evaluations.model';
+
+export type CandidateLine = 'same-minor' | 'same-major';
+export interface Candidate { tag: string; line: CandidateLine }
+
+/** A succeeded evaluation is reused for this long (story 017's scan.DBMaxAge). */
+export const SUGGEST_REUSE_MS = 24 * 60 * 60_000;
+
+/** sameMinor[0] then sameMajor[0], empties left out, deduplicated by tag. Never newer major. */
+export function pickCandidates(list: TagList): Candidate[];
+
+/** Why Suggest is disabled, or null when pickCandidates(list) isn't empty. */
+export type SuggestDisabled =
+  | { kind: 'not-version'; tag: string } | { kind: 'major-only' } | { kind: 'up-to-date'; tag: string };
+export function suggestDisabledReason(list: TagList): SuggestDisabled | null;
+/** Plain text for the button's title; the template draws the hint with the tag as &lt;code&gt;. */
+export function suggestDisabledText(r: SuggestDisabled): string;
+
+/** Reuse e (active, or succeeded with finishedAt within SUGGEST_REUSE_MS of now)? */
+export function reusable(e: Evaluation | undefined, now: Date): boolean;
+
+/** One card row: a candidate and its newest evaluation against the current tag, if any. */
+export interface SuggestionRow { candidate: Candidate; evaluation: Evaluation | null }
+
+export type Suggestion =
+  | { kind: 'running'; done: number; total: number }
+  | { kind: 'recommended'; tag: string; reason: string; stale: string | null } // stale: finishedAt of the oldest result if &gt; 24 h
+  | { kind: 'none'; stale: string | null }
+  | { kind: 'failed' };   // every row failed or has no evaluation
+
+/** AC 2/3: eligibility, ordering and tie-breaks as in the mapping table. */
+export function rankCandidates(rows: SuggestionRow[], now: Date): Suggestion;
+
+/** "Fixes 3 CRITICAL and 16 HIGH, introduces 0 CRITICAL/HIGH." plus clauses. */
+export function reasonLine(winner: SuggestionRow, rows: SuggestionRow[]): string;</code></pre>
+  "CRITICAL+HIGH" means <code>counts.critical + counts.high</code> of <code>wouldFix</code> or <code>wouldIntroduce</code> (<code>SeverityCountsData</code>). A succeeded evaluation whose groups are null, because a scan was deleted, counts as failed for ranking, and its row shows "Results no longer available" with Evaluate.</li>
+  <li><code>web/src/app/images/suggestion-card.ts</code> (new, presentational, inline template and styles like EvaluatedTags). Inputs: <code>rows: SuggestionRow[]</code>, <code>suggestion: Suggestion</code>, <code>currentTag</code>, <code>now</code>. Outputs: <code>view(id)</code>, <code>evaluate(tag)</code> and <code>closed()</code>. Public method <code>focus()</code> (the heading). It holds no state.</li>
+  <li><code>web/src/app/images/image-upgrade-tab.ts</code> (changed):
+<pre><code>private readonly suggestParam = toSignal(queryParamMap → q.get('suggest') === '1', { initialValue: false });
+readonly candidates = computed(() =&gt; { const l = this.list(); return l ? pickCandidates(l) : []; });
+readonly suggestDisabled = computed(() =&gt; { const l = this.list(); return l ? suggestDisabledReason(l) : null; });
+readonly suggestionRows = computed((): SuggestionRow[] =&gt;
+  this.candidates().map((c) =&gt; ({ candidate: c,
+    evaluation: this.evaluatedHere().find((e) =&gt; e.candidateTag === c.tag) ?? null })));
+readonly suggestion = computed(() =&gt; rankCandidates(this.suggestionRows(), this.now()));
+readonly suggesting = computed(() =&gt;
+  this.suggestParam() &amp;&amp; this.suggestionRows().some((r) =&gt; isEvaluationActive(r.evaluation)));
+
+suggest(): void   // sets ?suggest=1; for each row !reusable → evaluations.start(...); then loadEvaluations once; focus card
+closeSuggestion(): void  // removes ?suggest</code></pre>
+  It adds <code>pollWhile(this.suggesting, () =&gt; this.loadEvaluations(imageId))</code>. The existing open-panel poll stays, and both ticks are cheap GETs. <code>suggest()</code> doesn't call <code>evaluate(tag)</code>, because that opens the panel. It calls <code>evaluations.start</code> directly and routes failures into the existing <code>startProblem</code> banner. The candidates are started in order, same-minor first, so the server's FIFO evaluates the smaller jump first. When an active candidate finishes, the next list poll picks it up, and <code>suggesting</code> going false stops the poll.</li>
+  <li><code>image-upgrade-tab.html</code> (changed): the Suggest button and the hint go in the meta row, and <code>&lt;app-suggestion-card&gt;</code> goes after the not-version and up-to-date banners, before the <code>evaluation</code> template outlet, when <code>suggestParam() &amp;&amp; candidates().length</code>.</li>
+  <li>No change to EvaluationService, evaluations.model.ts, EvaluationPanel, EvaluatedTags, TagGroup or any Go package.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li>No schema, migration, endpoint or DTO change. The inputs are <code>GET /api/registry/tags?ref=…</code> (TagList, story 016), <code>GET /api/evaluations?imageId=…</code> (newest evaluation per candidate tag, with counts, status, step, progress and error; story 017) and <code>POST /api/evaluations {imageId, ref, tag}</code>.</li>
+  <li>The suggestion isn't stored: it's recomputed from the stored evaluations every time. So two admins see the same recommendation for the same data, and a reload loses nothing.</li>
+  <li>The list endpoint returns at most 20 tags (the newest per candidate tag). If a candidate's evaluation has dropped out of those 20, the row has none and offers Evaluate. That's acceptable: Suggest itself starts a new one, which becomes the newest.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<ul>
+  <li>Only one candidate (two-part versions like <code>16.4</code> have no Same minor, or one group is empty): the card has one row, "Evaluating 1 candidate…", and ranking among one.</li>
+  <li>A candidate that's already active, started from a tag row or by another admin: it's reused, because the API returns <code>created:false</code> and the reuse check sees it first, so Suggest doesn't queue a duplicate.</li>
+  <li>A stale result (more than 24 h old): clicking Suggest starts a new evaluation. On a reload with <code>?suggest=1</code>, old results are still shown, with "Results from 3 d ago. Suggest again to re-evaluate."</li>
+  <li>Start fails: 400 or 404 shows the existing "Couldn’t start the evaluation." banner (invalid / image-gone); a 5xx or no response shows the server text. 503 <code>runtime_unavailable</code> is left to the runtime banner. A row whose start failed shows Evaluate, and the card is in the <code>failed</code> state if no row has an evaluation.</li>
+  <li>A candidate's evaluation fails (pull or scan): see partial-failure and all-failed. The row text is <code>failureText(e).reason</code>, so it says "Docker Hub rate limit reached (429 Too Many Requests)." and so on.</li>
+  <li>The tag list is refreshed while the card is open and the newest tags change: candidates are recomputed, so a new tag has no evaluation and shows Evaluate. Nothing starts automatically.</li>
+  <li>The selected tag changes (the multi-tag picker): <code>evaluatedHere</code> and <code>candidates</code> follow the new tag, and <code>?suggest</code> stays.</li>
+  <li>A list poll fails: the last list is kept and polling continues, as the existing <code>loadEvaluations</code> already ignores failures.</li>
+  <li>The tab is hidden: pollWhile pauses and ticks once when the tab is shown again.</li>
+  <li>A candidate tag is the same image as the current one (same digest): story 017 returns an empty diff, so it fixes 0 and isn't eligible.</li>
+</ul>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><code>suggest.spec.ts</code>:
+    <ul>
+      <li>pickCandidates: both groups; only sameMinor; only sameMajor; only newerMajor → []; not versioned → []; duplicate tag → one.</li>
+      <li>suggestDisabledReason: the three texts; null when there are candidates.</li>
+      <li>reusable: active → true; succeeded 23 h ago → true; succeeded 25 h ago → false; failed → false; undefined → false.</li>
+      <li>rankCandidates: most CRITICAL+HIGH fixed wins; tie → fewer CRITICAL+HIGH introduced wins; full tie → same-minor wins; only MEDIUM fixed is eligible; introduced CRITICAL+HIGH greater than fixed → not eligible; all fix 0 → none; one failed → ranks the other; all failed → failed; any active → running with done/total; null groups → treated as failed; stale flag over 24 h.</li>
+      <li>reasonLine: base with zero severities dropped; MEDIUM/LOW base; "introduces 1 HIGH"; each tie clause; failed clause.</li>
+    </ul>
+  </li>
+  <li><code>suggestion-card.spec.ts</code>: renders each mockup state with fixtures from <code>evaluations.fixtures.ts</code>. View, Try again and Evaluate emit the right outputs. The Recommended chip and the box text appear. The live region text is correct for each state.</li>
+  <li><code>image-upgrade-tab.spec.ts</code> additions:
+    <ul>
+      <li>"Suggest starts only candidates without a reusable evaluation" (fresh 1.25.5, none for 1.27.3 → one POST, for 1.27.3).</li>
+      <li>"Suggest re-evaluates a result older than 24 h".</li>
+      <li>"Suggest sets ?suggest=1 and focuses the card".</li>
+      <li>"?suggest=1 on load shows the card without starting anything".</li>
+      <li>"polls the evaluation list while a candidate is active and stops after".</li>
+      <li>"Suggest is aria-disabled with the reason when there are no candidates" (not-version, major-only, up-to-date).</li>
+      <li>"Close removes ?suggest".</li>
+      <li>"a start failure shows the start-problem banner".</li>
+    </ul>
+  </li>
+  <li>Manual: in the dev stack, open <code>nginx:1.25.3</code> → Upgrade → Suggest. Watch both evaluations run, check that the Recommended tag and its reason match the two Evaluated tags rows, reload with <code>?suggest=1</code>, then click Suggest again and confirm nothing is pulled (reused). Open <code>busybox:latest</code> and confirm Suggest is disabled with its hint. Run <code>npm run lint</code> and the web tests.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>The "Upgrade a container…" action on the recommendation: stories 020 and 021.</li>
+  <li>Recommending a newer major version (epic out of scope; Newer major stays manual).</li>
+  <li>Storing suggestions, or running Suggest from the server or on a schedule (epic 007).</li>
+  <li>Evaluating more than two candidates, or older patch releases in a line.</li>
+  <li>Cancelling queued evaluations.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps; each one leaves the project compiling:</p>
+<ol>
+  <li>☑ <code>images/suggest.ts</code> with pickCandidates, suggestDisabledReason, reusable, rankCandidates and reasonLine, plus <code>suggest.spec.ts</code> (TDD).</li>
+  <li>☑ <code>images/suggestion-card.ts</code>, the presentational card for every state, plus <code>suggestion-card.spec.ts</code>.</li>
+  <li>☑ ImageUpgradeTab: <code>?suggest</code>, the computed candidates and suggestion, <code>suggest()</code> with reuse and start, list polling, Close and focus.</li>
+  <li>☑ Template: the Suggest button and disabled hint in the meta row, and the card placement, plus the upgrade-tab spec additions.</li>
+  <li>☑ Manual verification in the browser against the mockups (light and dark), then lint and tests. Update the story and epic docs' status.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-running" data-screen="upgrade-tab" data-state="suggest-running" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-running: Suggest clicked: 1.25.5 reused (evaluated 3 h ago), 1.27.3 being pulled; the tab polls the list every 2 s (AC 1)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri off" data-component="MatButton" aria-disabled="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggesting…</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><section class="card sgc" data-component="new:SuggestionCard" aria-labelledby="suggest-heading"><div class="sgc-head"><div><h4 id="suggest-heading" tabindex="-1">Suggested upgrade</h4><span class="muted small">newest same-minor and same-major tags, against current <code>1.25.3</code></span></div><span class="btn sm" data-component="MatButton">Close</span></div>
+<p class="small"><strong>Evaluating 2 candidates…</strong> <span class="muted">1 of 2 done. This page can be left; evaluations keep running.</span></p><p class="sr-only" role="status" aria-live="polite">Evaluating 2 candidates</p>
+<table><caption class="sr-only">Suggestion candidates</caption><thead><tr><th scope="col">Candidate</th><th scope="col">Line</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="muted small">Same minor</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 1</span><span class="sev high">H 6</span><span class="sev medium">M 10</span><span class="sev low">L 2</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr><tr><td class="tagname">1.27.3</td><td class="muted small">Same major</td><td colspan="2"><span class="chip run" data-component="StatusChip">Running</span> <span class="muted small">Step 2 of 3 · Pulling nginx:1.27.3 — 112 of 187 MB</span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.27.3">View</span></td></tr></tbody></table></section><p class="muted small fade">… Evaluated tags, tag groups and “Tag not listed?” as in issue-17’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-recommended" data-screen="upgrade-tab" data-state="suggest-recommended" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-recommended: Both evaluated: 1.27.3 fixes the most CRITICAL+HIGH and is marked Recommended with a one-line reason (AC 1, AC 2)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggest</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><section class="card sgc" data-component="new:SuggestionCard" aria-labelledby="suggest-heading"><div class="sgc-head"><div><h4 id="suggest-heading" tabindex="-1">Suggested upgrade</h4><span class="muted small">newest same-minor and same-major tags, against current <code>1.25.3</code></span></div><span class="btn sm" data-component="MatButton">Close</span></div>
+<div class="rec" role="status"><strong>Recommended: 1.27.3</strong><p class="small">Fixes 3 CRITICAL and 16 HIGH, introduces 0 CRITICAL/HIGH.</p></div>
+<table><caption class="sr-only">Suggestion candidates</caption><thead><tr><th scope="col">Candidate</th><th scope="col">Line</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr class="win"><td class="tagname">1.27.3 <span class="chip ok" data-component="StatusChip">Recommended</span></td><td class="muted small">Same major</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 3</span><span class="sev high">H 16</span><span class="sev medium">M 32</span><span class="sev low">L 59</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 1</span><span class="sev low">L 1</span><span class="sev unknown zero">U 0</span></span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.27.3">View</span></td></tr><tr><td class="tagname">1.25.5</td><td class="muted small">Same minor</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 1</span><span class="sev high">H 6</span><span class="sev medium">M 10</span><span class="sev low">L 2</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr></tbody></table></section><p class="muted small fade">… Evaluated tags, tag groups and “Tag not listed?” as in issue-17’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-recommended-tie" data-screen="upgrade-tab" data-state="suggest-recommended-tie" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-recommended-tie: Tie on CRITICAL+HIGH fixed and introduced: the smaller version jump (same minor) wins, and the reason says so (AC 2 tie-break)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>redis:7.2.4</span></nav>
+<h3>redis:7.2.4</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>7.2.4</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggest</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><section class="card sgc" data-component="new:SuggestionCard" aria-labelledby="suggest-heading"><div class="sgc-head"><div><h4 id="suggest-heading" tabindex="-1">Suggested upgrade</h4><span class="muted small">newest same-minor and same-major tags, against current <code>7.2.4</code></span></div><span class="btn sm" data-component="MatButton">Close</span></div>
+<div class="rec" role="status"><strong>Recommended: 7.2.7</strong><p class="small">Fixes 2 HIGH, introduces 0 CRITICAL/HIGH. 7.4.2 fixes as many; 7.2.7 is the smaller jump.</p></div>
+<table><caption class="sr-only">Suggestion candidates</caption><thead><tr><th scope="col">Candidate</th><th scope="col">Line</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr class="win"><td class="tagname">7.2.7 <span class="chip ok" data-component="StatusChip">Recommended</span></td><td class="muted small">Same minor</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 2</span><span class="sev medium">M 4</span><span class="sev low">L 1</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 7.2.7">View</span></td></tr><tr><td class="tagname">7.4.2</td><td class="muted small">Same major</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high">H 2</span><span class="sev medium">M 5</span><span class="sev low">L 3</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium">M 2</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 7.4.2">View</span></td></tr></tbody></table></section><p class="muted small fade">… Evaluated tags, tag groups and “Tag not listed?” as in issue-17’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-no-improvement" data-screen="upgrade-tab" data-state="suggest-no-improvement" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-no-improvement: Evaluated, but no candidate fixes a CVE (or each makes CRITICAL+HIGH worse) (AC 3)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>postgres:16.4</span></nav>
+<h3>postgres:16.4</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>16.4</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggest</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><section class="card sgc" data-component="new:SuggestionCard" aria-labelledby="suggest-heading"><div class="sgc-head"><div><h4 id="suggest-heading" tabindex="-1">Suggested upgrade</h4><span class="muted small">newest same-major tag, against current <code>16.4</code></span></div><span class="btn sm" data-component="MatButton">Close</span></div>
+<div class="banner info" role="status" data-component="Banner"><strong>No newer tag in this line reduces vulnerabilities.</strong> Newer major versions aren’t suggested; evaluate one from the list below if you want to compare.</div>
+<table><caption class="sr-only">Suggestion candidates</caption><thead><tr><th scope="col">Candidate</th><th scope="col">Line</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">16.6</td><td class="muted small">Same major</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 16.6">View</span></td></tr></tbody></table></section><p class="muted small fade">… Evaluated tags, tag groups and “Tag not listed?” as in issue-17’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-partial-failure" data-screen="upgrade-tab" data-state="suggest-partial-failure" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-partial-failure: One candidate failed: the recommendation uses the one that succeeded; the failed row offers Try again</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggest</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><section class="card sgc" data-component="new:SuggestionCard" aria-labelledby="suggest-heading"><div class="sgc-head"><div><h4 id="suggest-heading" tabindex="-1">Suggested upgrade</h4><span class="muted small">newest same-minor and same-major tags, against current <code>1.25.3</code></span></div><span class="btn sm" data-component="MatButton">Close</span></div>
+<div class="rec" role="status"><strong>Recommended: 1.25.5</strong><p class="small">Fixes 1 CRITICAL and 6 HIGH, introduces 0 CRITICAL/HIGH. 1.27.3 couldn’t be evaluated.</p></div>
+<table><caption class="sr-only">Suggestion candidates</caption><thead><tr><th scope="col">Candidate</th><th scope="col">Line</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr class="win"><td class="tagname">1.25.5 <span class="chip ok" data-component="StatusChip">Recommended</span></td><td class="muted small">Same minor</td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical">C 1</span><span class="sev high">H 6</span><span class="sev medium">M 10</span><span class="sev low">L 2</span><span class="sev unknown zero">U 0</span></span></td><td><span class="sevs" data-component="SeverityCounts"><span class="sev critical zero">C 0</span><span class="sev high zero">H 0</span><span class="sev medium zero">M 0</span><span class="sev low zero">L 0</span><span class="sev unknown zero">U 0</span></span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr><tr><td class="tagname">1.27.3</td><td class="muted small">Same major</td><td colspan="2"><span class="chip bad" data-component="StatusChip">Failed</span> <span class="muted small">Docker Hub rate limit reached (429 Too Many Requests).</span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.27.3 again">Try again</span></td></tr></tbody></table></section><p class="muted small fade">… Evaluated tags, tag groups and “Tag not listed?” as in issue-17’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-all-failed" data-screen="upgrade-tab" data-state="suggest-all-failed" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-all-failed: Every candidate failed: error banner, no recommendation, Try again per row</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggest</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><section class="card sgc" data-component="new:SuggestionCard" aria-labelledby="suggest-heading"><div class="sgc-head"><div><h4 id="suggest-heading" tabindex="-1">Suggested upgrade</h4><span class="muted small">newest same-minor and same-major tags, against current <code>1.25.3</code></span></div><span class="btn sm" data-component="MatButton">Close</span></div>
+<div class="banner" role="alert" data-component="Banner"><strong>Couldn’t evaluate the candidates.</strong> Open a candidate to see why, or try again.</div>
+<table><caption class="sr-only">Suggestion candidates</caption><thead><tr><th scope="col">Candidate</th><th scope="col">Line</th><th scope="col">Would fix</th><th scope="col">Would introduce</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="muted small">Same minor</td><td colspan="2"><span class="chip bad" data-component="StatusChip">Failed</span> <span class="muted small">the container engine couldn’t reach Docker Hub.</span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.5 again">Try again</span></td></tr><tr><td class="tagname">1.27.3</td><td class="muted small">Same major</td><td colspan="2"><span class="chip bad" data-component="StatusChip">Failed</span> <span class="muted small">the container engine couldn’t reach Docker Hub.</span></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.27.3 again">Try again</span></td></tr></tbody></table></section><p class="muted small fade">… Evaluated tags, tag groups and “Tag not listed?” as in issue-17’s mockups.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-disabled" data-screen="upgrade-tab" data-state="suggest-disabled" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-disabled: No version-like newer tag in the same major: Suggest is disabled, with the reason as visible text and tooltip (AC 4)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>busybox:latest</span></nav>
+<h3>busybox:latest</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>latest</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri off" data-component="MatButton" aria-disabled="true" aria-describedby="suggest-why" title="latest isn’t a version number. Pick a tag below to evaluate."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggest</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><p class="why" id="suggest-why"><code>latest</code> isn’t a version number. Pick a tag below to evaluate.</p><div class="banner info" data-component="Banner"><code>latest</code> isn’t a version number, so dctri can’t tell which tags are newer. The 10 highest version tags are listed instead.</div><p class="muted small fade">… “Version tags” group and “Tag not listed?” as in issue-16’s not-version mockup.</p>
+</div></div></div></div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-upgrade-tab-suggest-disabled-major-only" data-screen="upgrade-tab" data-state="suggest-disabled-major-only" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — suggest-disabled-major-only: Only a newer major exists: Suggest is disabled; newer majors are never auto-recommended (AC 4, story note)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>node:18.20.4</span></nav>
+<h3>node:18.20.4</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>18.20.4</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="sgbtn"><span class="btn sm pri off" data-component="MatButton" aria-disabled="true" aria-describedby="suggest-why" title="Only newer major versions exist, and they aren’t suggested. Evaluate one manually."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg> Suggest</span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></span></div><p class="why" id="suggest-why">Only newer major versions exist, and they aren’t suggested. Evaluate one manually.</p><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">18.20.x</span><span class="count">0</span></div><p class="tg-none muted small">None</p></section><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same major</h4><span class="muted small">18.x</span><span class="count">0</span></div><p class="tg-none muted small">None</p></section><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Newer major</h4><span class="muted small">19.x and up</span><span class="count">4</span></div><div class="card tg-card"><table><caption class="sr-only">Newer major</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody><tr><td class="tagname">22.12.0</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 22.12.0">Evaluate</span></td></tr><tr><td class="tagname">20.18.1</td><td class="evsum"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Evaluate 20.18.1">Evaluate</span></td></tr></tbody></table></div></section>
+</div></div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

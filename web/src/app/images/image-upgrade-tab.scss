@@ -69,6 +69,38 @@ code {
   margin-bottom: 12px;
 }
 
+.meta-acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+// Suggest (story 018): the primary action, at the small button's height.
+.suggest {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+
+  svg {
+    margin-right: 6px;
+  }
+
+  &[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+}
+
+.suggest-why {
+  margin: -6px 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: right;
+}
+
 .refresh {
   flex: none;
 
