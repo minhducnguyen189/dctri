@@ -96,6 +96,27 @@ func (c *Client) PullImage(ctx context.Context, ref string, progress func(PullPr
 	return PullResult{ImageID: img.InspectResponse.ID, Size: img.InspectResponse.Size, Downloaded: t.downloaded}, nil
 }
 
+// LocalImageID returns the ID of the image ref ("nginx:1.27.3") names on the
+// host; ok is false when the engine has no such image.
+func (c *Client) LocalImageID(ctx context.Context, ref string) (string, bool, error) {
+	var id string
+	err := c.do(ctx, func(ctx context.Context, api *client.Client) error {
+		img, err := api.ImageInspect(ctx, ref)
+		if err != nil {
+			return err
+		}
+		id = img.InspectResponse.ID
+		return nil
+	})
+	switch {
+	case err == nil:
+		return id, true, nil
+	case cerrdefs.IsNotFound(err):
+		return "", false, nil
+	}
+	return "", false, err
+}
+
 // pullFailure turns an error from the pull request into ErrUnavailable (the
 // engine couldn't be reached) or a *PullError (the engine answered).
 func (c *Client) pullFailure(api *client.Client, err error) error {

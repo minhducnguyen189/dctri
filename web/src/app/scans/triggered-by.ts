@@ -16,6 +16,8 @@ export function triggeredByLabel(
       return `upgrade: ${displayUsername(job.triggeredBy)}`;
     case 'candidate':
       return `candidate: ${displayUsername(job.triggeredBy)}`;
+    case 'pull':
+      return `pull: ${displayUsername(job.triggeredBy)}`;
     default:
       return displayUsername(job.triggeredBy);
   }

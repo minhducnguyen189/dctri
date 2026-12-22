@@ -16,7 +16,7 @@ export function scanHistoryUrl(repo: string): string {
 export const SCAN_POLL_MS = 2_000;
 
 export type ScanStatus = 'queued' | 'running' | 'succeeded' | 'failed';
-export type ScanTrigger = 'user' | 'schedule' | 'upgrade' | 'candidate';
+export type ScanTrigger = 'user' | 'schedule' | 'upgrade' | 'candidate' | 'pull';
 
 /** A succeeded scan's findings per severity. */
 export interface SeverityCountsData {
@@ -112,7 +112,7 @@ export function isActive(job: ScanJob | undefined): boolean {
 }
 
 const STATUSES: readonly string[] = ['queued', 'running', 'succeeded', 'failed'];
-const TRIGGERS: readonly string[] = ['user', 'schedule', 'upgrade', 'candidate'];
+const TRIGGERS: readonly string[] = ['user', 'schedule', 'upgrade', 'candidate', 'pull'];
 const COUNT_KEYS = ['critical', 'high', 'medium', 'low', 'unknown'] as const;
 
 const strOrNull = (v: unknown) => v === null || typeof v === 'string';

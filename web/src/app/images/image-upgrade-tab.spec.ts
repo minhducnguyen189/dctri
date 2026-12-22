@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, Subject, of } from 'rxjs';
@@ -11,6 +12,9 @@ import {
   StartEvaluationResult,
 } from '../core/evaluations/evaluations.model';
 import { ImageDetail } from '../core/images/images.model';
+import { PullService } from '../core/pulls/pull.service';
+import { pullJob, pulled } from '../core/pulls/pulls.fixtures';
+import { ListPullsResult, PullJob } from '../core/pulls/pulls.model';
 import { NGINX_TAGS } from '../core/registry/registry.fixtures';
 import { RegistryError, TagList, TagListResult } from '../core/registry/registry.model';
 import { RegistryService } from '../core/registry/registry.service';
@@ -50,12 +54,18 @@ describe('ImageUpgradeTab', () => {
     answer: Subject<StartEvaluationResult>;
   }[];
   let lists: number;
+  let pullLists: { repository: string; answer: Subject<ListPullsResult> }[];
+  let dialogOpen: ReturnType<typeof vi.fn>;
+  let dialogClosed: Subject<PullJob | undefined>;
 
   beforeEach(() => {
     stored = [];
     gets = {};
     starts = [];
     lists = 0;
+    pullLists = [];
+    dialogClosed = new Subject();
+    dialogOpen = vi.fn(() => ({ afterClosed: () => dialogClosed }));
   });
 
   async function open(image: ImageDetail, url = '/upgrade') {
@@ -82,6 +92,17 @@ describe('ImageUpgradeTab', () => {
             },
           },
         },
+        {
+          provide: PullService,
+          useValue: {
+            list: (repository: string) => {
+              const answer = new Subject<ListPullsResult>();
+              pullLists.push({ repository, answer });
+              return answer;
+            },
+          },
+        },
+        { provide: MatDialog, useValue: { open: dialogOpen } },
         {
           provide: RegistryService,
           useValue: {
@@ -343,7 +364,7 @@ describe('ImageUpgradeTab', () => {
         r.textContent?.includes('1.27.3'),
       )!;
       expect(text('app-tag-group .done')).toBe('fixes 110 · adds 2');
-      expect(row.querySelector('button')?.textContent?.trim()).toBe('View');
+      expect(row.querySelector('button:not(.pull)')?.textContent?.trim()).toBe('View');
       expect(starts).toEqual([]);
     });
 
@@ -498,5 +519,67 @@ describe('ImageUpgradeTab', () => {
         expect(starts).toEqual([]);
       });
     }
+  });
+
+  describe('pulls (story 020)', () => {
+    async function pulls(list: PullJob[]) {
+      pullLists.at(-1)!.answer.next({ kind: 'ok', pulls: list });
+      await harness.fixture.whenStable();
+    }
+    const dialogData = () => dialogOpen.mock.calls.at(-1)?.[1]?.data;
+
+    it('loads the repository’s pulls and shows their chips on the rows', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      expect(pullLists.map((p) => p.repository)).toEqual(['nginx']);
+      await pulls([pulled({ tag: '1.25.5', ref: 'nginx:1.25.5' })]);
+      expect(text('app-tag-group td.pst')).toBe('Pulled');
+    });
+
+    it('opens the Pull dialog from a row and reloads the pulls when it closes (AC 1)', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      await pulls([]);
+      el.querySelector<HTMLButtonElement>(
+        'app-tag-group button[aria-label="Pull 1.27.3"]',
+      )!.click();
+      await vi.waitFor(() => expect(dialogOpen).toHaveBeenCalled());
+      expect(dialogData()).toEqual({ ref: 'nginx:1.27.3', registry: 'Docker Hub', job: undefined });
+      dialogClosed.next(pullJob());
+      expect(pullLists).toHaveLength(2);
+    });
+
+    it('pulls a typed tag', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      const input = el.querySelector<HTMLInputElement>('app-manual-tag-form input')!;
+      input.value = '1.28.0';
+      input.dispatchEvent(new Event('input'));
+      el.querySelector<HTMLButtonElement>('app-manual-tag-form button.pull')!.click();
+      await vi.waitFor(() => expect(dialogOpen).toHaveBeenCalled());
+      expect(dialogData()?.ref).toBe('nginx:1.28.0');
+    });
+
+    it('reopens a running pull from its chip, skipping confirm', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      const running = pullJob({ tag: '1.27.3' });
+      await pulls([running]);
+      el.querySelector<HTMLButtonElement>('app-tag-group td.pst button')!.click();
+      await vi.waitFor(() => expect(dialogOpen).toHaveBeenCalled());
+      expect(dialogData()).toEqual({ ref: running.ref, registry: 'Docker Hub', job: running });
+    });
+
+    it('announces a pull that ended while the dialog was closed', async () => {
+      await open(nginx);
+      await answer({ kind: 'ok', list: NGINX_TAGS });
+      await pulls([pullJob()]);
+      el.querySelector<HTMLButtonElement>('app-tag-group td.pst button')!.click();
+      await vi.waitFor(() => expect(dialogOpen).toHaveBeenCalled());
+      dialogClosed.next(pullJob());
+      await pulls([pulled()]);
+      expect(text('.sr-only[aria-live="polite"]')).toBe('Pulled nginx:1.27.3');
+      expect(text('app-tag-group td.pst app-status-chip')).toBe('Pulled');
+    });
   });
 });

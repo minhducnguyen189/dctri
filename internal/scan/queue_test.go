@@ -158,6 +158,7 @@ func TestEnqueue_Validation(t *testing.T) {
 		"user with empty user":   {ImageID: imageID("a"), Trigger: TriggerUser, UserID: &empty},
 		"upgrade without user":   {ImageID: imageID("a"), Trigger: TriggerUpgrade},
 		"candidate without user": {ImageID: imageID("a"), Trigger: TriggerCandidate},
+		"pull without user":      {ImageID: imageID("a"), Trigger: TriggerPull},
 		"schedule with a user":   {ImageID: imageID("a"), Trigger: TriggerSchedule, UserID: &bob},
 		"empty request":          {},
 		"sha256 with non-hex id": {ImageID: "sha256:" + strings.Repeat("g", 64), Trigger: TriggerSchedule},

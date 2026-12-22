@@ -37,4 +37,13 @@ describe('triggeredByLabel', () => {
       'candidate: bob',
     );
   });
+
+  it('shows pull: <user> for a scan after pull (story 020)', () => {
+    expect(triggeredByLabel({ trigger: 'pull', triggeredBy: 'bob', scheduleName: null })).toBe(
+      'pull: bob',
+    );
+    expect(triggeredByLabel({ trigger: 'pull', triggeredBy: null, scheduleName: null })).toBe(
+      `pull: ${DELETED_USER_LABEL}`,
+    );
+  });
 });

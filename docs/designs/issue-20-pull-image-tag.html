@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="20">
+<meta name="doc:story" content="020">
+<meta name="doc:status" content="implemented">
+<title>Design: Pull a newer image tag (issue #20)</title>
+<style>
+
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups — token names mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--orange:#B8562A;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --err-bg:#F3CCC6;--err-st:#C23B2F;--warn-bg:#F1DDA6;--warn-st:#9C7420;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --space-2:8px;--space-4:16px;--radius-md:14px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);--red-t:#F08A7E;--err-bg:#4D2226;--err-st:#F08A7E;--warn-bg:#4A3B17;--warn-st:#E2B348;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:420px}
+  #mockups .side{width:176px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 10px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center}
+  #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{padding:8px 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:600}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .content{padding:18px 22px;flex:1;max-width:760px}
+  #mockups h3{margin:0 0 12px;font-size:24px;font-weight:800;letter-spacing:-.01em;color:var(--ink);border:0;padding:0}
+  #mockups h4{margin:0;font-size:15px;font-weight:800}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px;font-family:var(--font-mono)}
+  #mockups .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #mockups .crumbs{display:flex;align-items:center;gap:6px;margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .crumbs a{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .untagged{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;color:var(--muted);outline:1px dashed var(--line);outline-offset:-3px;vertical-align:middle}
+  #mockups .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;min-height:28px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.sm{padding:4px 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.pri{background-color:var(--red);color:var(--on-dark);outline-color:rgba(255,255,255,.7)}
+  #mockups .btn.off{opacity:.45;box-shadow:none;cursor:not-allowed}
+  #mockups .card{background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:13.5px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:7px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--code);vertical-align:middle}
+  #mockups .banner{border-radius:12px;padding:12px 16px;margin:4px 0 14px;background:var(--err-bg);color:var(--ink);outline:1.5px dashed var(--err-st);outline-offset:-5px}
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)} #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .banner .btn{margin-top:8px}
+  /* Image tabs (new:ImageTabs) — same rules as settings-page.scss .tabs/.tab */
+  #mockups .tabs{display:flex;gap:6px;margin-bottom:16px;padding-bottom:10px;border-bottom:2px dashed var(--line)}
+  #mockups .tab{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  #mockups .placeholder{padding:26px 20px;color:var(--muted);font-weight:700;text-align:center;margin-bottom:14px} #mockups .placeholder.short{padding:18px}
+  /* Upgrade tab (new:ImageUpgradeTab) */
+  #mockups .meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+  #mockups .tg{margin-bottom:16px}
+  #mockups .tg-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+  #mockups .tg-head .count{margin-left:auto;min-width:22px;padding:0 7px;border-radius:999px;background:var(--code);font-size:12px;font-weight:800;text-align:center}
+  #mockups .tg-card{padding:4px 14px}
+  #mockups .tg-none{margin:0 0 0 2px;font-size:13px}
+  #mockups td.tagname{font-family:var(--font-mono);font-size:13px;font-weight:700;width:100%}
+  #mockups td.act{text-align:right}
+  #mockups .more{padding:8px 0 10px;border-top:1.5px dashed var(--line)}
+  #mockups .fade{margin:-4px 0 14px}
+  #mockups .picker{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  #mockups .picker label{font-size:12.5px;font-weight:700;color:var(--muted)}
+  #mockups .select{display:inline-flex;align-items:center;gap:10px;min-height:28px;border:1.5px solid var(--line);border-radius:10px;padding:6px 11px;background:var(--input);font-family:var(--font-mono);font-size:13px;font-weight:700}
+  #mockups .manual{padding:14px 18px;margin-top:6px}
+  #mockups .manual.prominent{outline:2px dashed var(--ink);outline-offset:-7px}
+  #mockups .mrow{display:flex;align-items:flex-start;gap:10px;margin-top:8px}
+  #mockups .mrow .btn{margin-top:22px}
+  #mockups .field{width:280px} #mockups .field label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  #mockups .input{border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;background:var(--input);min-height:18px;color:var(--ink);font-family:var(--font-mono);font-size:13px}
+  #mockups .input .ph{color:var(--muted);font-family:var(--font-body)}
+  #mockups .input.err{border:2px solid var(--red)}
+  #mockups .hint{color:var(--muted);font-size:12px;margin-top:4px} #mockups .errtext{color:var(--red-t);font-size:12.5px;font-weight:700;margin-top:4px}
+  #mockups .empty{padding:22px 24px;text-align:center} #mockups .empty h4{font-size:16px;margin-bottom:4px}
+
+  /* Story 017 — evaluation (new:EvaluationPanel, new:EvaluatedTags, CompareGroupCard variant="candidate") */
+  #mockups .evp{padding:16px 20px;margin-bottom:16px}
+  #mockups .evp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
+  #mockups .evp-head h4{font-size:17px}
+  #mockups .evp-head .acts{display:flex;gap:8px}
+  #mockups .jump{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:15px;font-weight:800}
+  #mockups .jump svg{color:var(--muted)}
+  #mockups .steps{list-style:none;margin:12px 0 4px;padding:0;display:flex;gap:18px;flex-wrap:wrap}
+  #mockups .steps li{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted)}
+  #mockups .steps .dot{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:800;outline:1.5px dashed var(--line);outline-offset:-2px;background:var(--input);color:var(--muted)}
+  #mockups .steps li.done{color:var(--ink)} #mockups .steps li.done .dot{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps li.now{color:var(--ink);font-weight:800} #mockups .steps li.now .dot{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps li.fail{color:var(--red-t);font-weight:800} #mockups .steps li.fail .dot{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .steps .note{font-weight:600;color:var(--muted)}
+  #mockups .bar{height:10px;background:var(--gray);border-radius:5px;overflow:hidden;margin:10px 0 4px}
+  #mockups .bar i{display:block;height:100%;background:var(--green)}
+  #mockups .bar.indet i{width:35%;margin-left:20%;background:var(--denim)}
+  #mockups .grps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 12px}
+  #mockups .grp{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:14px 18px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .grp.pressed{outline:2.5px solid var(--ink);outline-offset:-6px;box-shadow:0 1px 0 rgba(43,36,32,.12)}
+  #mockups .grp .hint{position:absolute;bottom:12px;right:14px;font-size:11.5px;font-weight:700}
+  #mockups .grp .name{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:800}
+  #mockups .grp.fixed svg{color:var(--ok-st)} #mockups .grp.new svg{color:var(--red-t)} #mockups .grp.still svg{color:var(--muted)}
+  #mockups .grp .sub{margin-top:-4px;color:var(--muted);font-size:12.5px;font-weight:600}
+  #mockups .grp b{font-size:28px;font-weight:800;line-height:1}
+  #mockups .grp .none{color:var(--muted);font-size:15px;font-weight:800}
+  #mockups .sevs{display:inline-flex;gap:4px;flex-wrap:wrap}
+  #mockups .sev{display:inline-block;min-width:38px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:800;text-align:center;outline:1px dashed rgba(255,255,255,.6);outline-offset:-3px;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+  #mockups .sev.critical{background:var(--red);color:#fff} #mockups .sev.high{background:var(--orange);color:#fff} #mockups .sev.medium{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)} #mockups .sev.low{background:var(--denim);color:#fff} #mockups .sev.unknown{background:var(--gray);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .sev.zero{opacity:.4;box-shadow:none}
+  #mockups .top5{padding:4px 14px}
+  #mockups .top5 td.cve{font-family:var(--font-mono);font-size:12.5px;font-weight:700}
+  #mockups .top5 td.ttl{white-space:normal;color:var(--muted);font-size:12.5px}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+  #mockups a.lnk{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+  #mockups .evt{margin-bottom:18px}
+  #mockups .evt .tg-card td.tagname{width:auto}
+  #mockups .evt td.when{color:var(--muted);font-size:12.5px}
+  #mockups .chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.run{background:var(--denim);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups td.evsum{color:var(--muted);font-size:12.5px;font-weight:700;text-align:right}
+  #mockups tr.cur td{background:var(--code)}
+  #mockups .evt .sevs{flex-wrap:nowrap;gap:3px} #mockups .evt .sev{min-width:30px;padding:2px 5px}
+  /* Additions for issue 20: dialog and scrim from design #19, the Pull checkbox, the tag-row pull chips. */
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)}
+  #mockups .chip svg{vertical-align:-1px;margin-right:3px}
+  #mockups .scrim{position:relative;min-height:520px;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:100%;max-width:480px;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog h3{margin-bottom:8px} #mockups .dialog .banner{margin:14px 0 0}
+  #mockups .dialog .field{margin:14px 0 0} #mockups .dialog .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .dialog .input{min-height:44px;box-sizing:border-box;display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--input);color:var(--ink);font-family:var(--font-mono);font-size:13.5px}
+  #mockups .dialog .input.ro{background:transparent;border-style:dashed}
+  #mockups .check{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-weight:700}
+  #mockups .cbx{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;border:2px solid var(--muted);background:var(--input);color:#fff;flex:none}
+  #mockups .cbx.on{background:var(--green-t);border-color:var(--green-t)}
+  #mockups .cbx.dis{opacity:.55}
+  #mockups .check.dis{color:var(--muted)}
+  #mockups .pline{margin:14px 0 0;font-size:13.5px}
+  #mockups .bar.indet i{width:35%;margin-left:20%;background:var(--denim)}
+  #mockups .leave{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+  #mockups .banner .msg{display:block;margin-top:4px;font-family:var(--font-mono);font-size:12.5px;word-break:break-word}
+  #mockups .banner .lnk{font-weight:800;color:var(--ink);text-decoration:underline}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px} #mockups .actions .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 18px}
+  #mockups .spin{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups td.act{white-space:nowrap} #mockups td.act .btn+.btn{margin-left:6px}
+  #mockups td.pst{text-align:right;white-space:nowrap}
+  #mockups .chipbtn{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:0;background:none;padding:0}
+  #mockups .chipbtn .chip{text-decoration:none}
+  #mockups .mrow .btn+.btn{margin-left:0}
+  #mockups .dialog .field{width:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Pull a newer image tag (issue #20)</h1>
+<p>Story: <a href="../stories/story-020-pull-image-tag.html">story-020-pull-image-tag</a> · Epic: <a href="../epics/epic-006-manage-containers-and-upgrade.html">epic-006-manage-containers-and-upgrade</a></p>
+
+<h2>Summary</h2>
+<p>From the Upgrade tab, the admin pulls one tag of the image's repository: from a tag row, or typed in the "Tag not listed?" form. A new <code>internal/pull</code> service runs each pull in the background on the existing <code>engine.PullImage</code> (story 017). It keeps the job in memory with live progress and, on success, queues a scan with the new trigger <code>pull</code>. It writes one <code>image.pull</code> activity row per pull. A new <code>PullDialog</code> polls the job: progress, succeeded, "Already up to date", or the registry's error. Closing it leaves the pull running, and the tag's row keeps showing it.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given an image and a tag (from story-016's list or typed), when I click Pull, then the image is pulled and appears in Images.</td><td>A new Pull button sits on each <code>TagGroup</code> row and in <code>ManualTagForm</code>. It opens <code>PullDialog</code> with <code>ref = &lt;repository&gt;:&lt;tag&gt;</code>, and the dialog's Pull button calls <code>POST /api/pulls</code>. <code>pull.Service</code> runs <code>engine.PullImage</code>, which leaves the image on the host, so <code>GET /api/images</code> (engine list) shows it on the next load. The succeeded state offers "Open image" (<code>/images/&lt;id&gt;</code>).</td></tr>
+    <tr><td>Given the pull is in progress, then I see progress (layers / bytes) and can navigate away without cancelling it.</td><td>The pull runs in a goroutine on a context detached from the request (<code>context.WithoutCancel</code>, bounded by <code>engine.PullTimeout</code>). The <code>engine.PullProgress</code> callback updates the job. The dialog polls <code>GET /api/pulls/{id}</code> every <code>SCAN_POLL_MS</code> and shows "Downloading N / M layers · X / Y MB", with a determinate bar once sizes are known and an indeterminate one before that. Closing the dialog or leaving the page only stops polling. The Upgrade tab's rows reload <code>GET /api/pulls?repository=</code> and show "Pulling 60%", which reopens the dialog.</td></tr>
+    <tr><td>Given the pull fails, then I see the registry error message.</td><td>An <code>*engine.PullError{Code, Message}</code> is stored on the job, and the API returns it as <code>error: {code, message}</code>. The dialog shows a plain lead line for the code (table in Edge cases) with the engine's message verbatim under it. A down runtime is stored as <code>runtime_unavailable</code>.</td></tr>
+    <tr><td>Given the tag is already present locally with the same digest, then the pull reports "Already up to date".</td><td>Before pulling, the service records the image ID the ref resolves to on the host (<code>engine.LocalImageID</code>; none if absent). If the pull succeeds with <code>Downloaded == false</code> and the same image ID, the job ends <code>up_to_date</code> and the dialog shows "Already up to date". A ref that moves to another image without downloading (all layers already present) is a normal success, because the tag now points at a new image.</td></tr>
+    <tr><td>Given "Scan after pull" is checked (default), when the pull succeeds, then a scan is enqueued for the new tag.</td><td>The dialog's checkbox defaults to checked and is sent as <code>scanAfter</code>. On <code>succeeded</code> (not <code>up_to_date</code>), the service calls <code>scan.Queue.Enqueue{ImageID: pulled id, ImageRef: ref, Trigger: pull, UserID}</code> and stores the job's <code>scanId</code>. Enqueue's dedupe returns an already active scan of that image instead of a second one. The scan queue and History label it <code>pull: &lt;user&gt;</code>.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>No new routes.</strong> Everything lives on <code>/images/:id/upgrade</code> (<code>ImageUpgradeTab</code>), plus one new dialog.</li>
+  <li><strong>Entry points</strong> (decided in brainstorm):
+    <ul>
+      <li>Each <code>TagGroup</code> row gets a <strong>Pull</strong> button (stitched, small) before Evaluate/View, with <code>aria-label="Pull &lt;tag&gt;"</code>.</li>
+      <li><code>ManualTagForm</code> gets a stitched <strong>Pull</strong> button before its filled Evaluate. It runs the same tag validation (<code>TAG_HINT</code>) and emits <code>pull</code>.</li>
+      <li>The dialog is not opened anywhere else: the Images list, Overview tab and Containers page are unchanged.</li>
+    </ul>
+  </li>
+  <li><strong>PullDialog</strong> (<code>new:PullDialog</code>, MatDialog, modelled on <code>ScanAllDialog</code>):
+    <ul>
+      <li>The title is "Pull &lt;repository&gt;" and the Tag is shown read-only, as the story sketch had it. The tag is chosen by the button that opened the dialog.</li>
+      <li><strong>confirm</strong>: a checked "Scan after pull" checkbox, the line "The image is downloaded from &lt;registry&gt;. The pull keeps running if you close this dialog.", and Cancel / <strong>Pull</strong>.</li>
+      <li><strong>starting</strong>: the Pull button shows a spinner and "Pulling…" with <code>aria-disabled</code>.</li>
+      <li><strong>progress</strong>: "Downloading N / M layers · X / Y MB" (bytes only when <code>total &gt; 0</code>), a bar (indeterminate until sizes are known), the checkbox locked, the story's copy "You can close this; the pull continues.", and <strong>Close</strong>.</li>
+      <li><strong>succeeded</strong>: an ok banner "Pulled &lt;ref&gt; · &lt;size&gt;." followed by "A scan is queued." or "No scan was queued.", with Close and <strong>Open image</strong>.</li>
+      <li><strong>up-to-date</strong>: an info banner "Already up to date" and "&lt;ref&gt; on this host matches the registry. No scan was queued.", with Close and Open image.</li>
+      <li><strong>error</strong>: an err banner with the lead line and the engine message in mono. Close, plus <strong>Try again</strong> for <code>rate_limited</code>, <code>unreachable</code>, <code>failed</code> and <code>runtime_unavailable</code>. Try again starts a new job.</li>
+      <li><strong>start-error</strong>: the POST failed (dctri itself). It uses the same copy as Evaluate's start problems and keeps the confirm controls, with Cancel / Try again.</li>
+      <li><strong>lost</strong>: GET answers 404 (restart or aged out). The copy is "dctri no longer has this pull's status (it may have restarted). Check Images to see whether &lt;ref&gt; arrived.", with Close / Pull again.</li>
+      <li>The dialog closes with the last <code>PullJob</code>, or <code>undefined</code>, so the tab can refresh its pull list at once.</li>
+      <li><strong>Before the first layer</strong> is reported, the progress line reads "Starting the pull…" with an indeterminate bar (added during implementation; the mockups start at the first layer).</li>
+    </ul>
+  </li>
+  <li><strong>Tag rows</strong>:
+    <ul>
+      <li>A new column holds a <code>StatusChip</code> button for the newest pull of that tag. It shows <code>run</code> "Pulling 60%" (or "Pulling" without sizes), <code>ok</code> "Pulled" (succeeded or up to date), or <code>bad</code> "Pull failed".</li>
+      <li>Clicking the chip reopens <code>PullDialog</code> on that job, already past confirm.</li>
+      <li>Pull is <code>aria-disabled</code> while that tag has a running pull. A second POST would only re-attach anyway.</li>
+      <li>The chips come from <code>GET /api/pulls?repository=</code>, loaded with the tab and polled with <code>pollWhile</code> while any pull is running.</li>
+    </ul>
+  </li>
+  <li><strong>Announcements</strong>: one polite atomic status per state change ("Pulling nginx:1.27.3", "Pulled nginx:1.27.3", "Pull of 1.27.3 failed"), never per byte (the story 017 rule). Banners for failures use <code>role="alert"</code>.</li>
+  <li><strong>Reused</strong>: <code>MatDialog</code>, <code>MatButton</code> (filled, and stitched for secondary), the app's native <code>input type="checkbox"</code> styled as <code>.cb</code> (as on the Images page; the mockup's <code>MatCheckbox</code> label was a stand-in, since the app has no MatCheckbox), <code>Banner</code> (tones ok, info and err), <code>StatusChip</code> (run, ok and bad), <code>FormField</code>, the <code>.bar</code> progress styles from <code>EvaluationPanel</code>, <code>formatSize</code> from <code>evaluate-messages.ts</code>, and <code>pollWhile</code>.</li>
+  <li><strong>New theme tokens</strong>: none. The mockups use only <code>_tokens.scss</code> names.</li>
+  <li><strong>ui-ux-pro-max</strong>:
+    <ul>
+      <li>Queries run: <code>"progress dialog background task" --domain ux</code>, <code>"modal focus trap" --domain ux</code>, <code>"screen reader announce status" --domain ux</code>, and <code>--stack angular</code>. The Angular stack query had no database match, so stack guidance falls back to the repo's own patterns.</li>
+      <li>They settled four things. Show text progress together with the bar. Keep a visible focus ring on every dialog control. Make the background-continues behaviour explicit in copy. Announce one meaningful atomic status per change without moving focus.</li>
+      <li>The pre-delivery checklist was run on the mockups in light and dark mode: text contrast on chips and banners, an icon next to each chip colour (✓ / ✕ / spinner), labelled row buttons, 44 px dialog targets, and no layout shift between progress lines (the line reserves one row).</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state. The story's three sketches (progress, up-to-date, error) are carried over with their copy. The story's error sketch showed only the engine message; the design adds a lead line above it, and adds the confirm, layers-only, succeeded, retry, start-error and lost states.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Pull image dialog</td><td>confirm</td><td><a href="#mockup-pull-dialog-confirm">mockup-pull-dialog-confirm</a></td><td>MatDialog, native checkbox (<code>.cb</code>), MatButton, new:PullDialog. Agreed deviation: native checkbox instead of MatCheckbox, matching the rest of the app.</td></tr>
+    <tr><td>Pull image dialog</td><td>progress</td><td><a href="#mockup-pull-dialog-progress">mockup-pull-dialog-progress</a></td><td>new:PullDialog, bar from EvaluationPanel</td></tr>
+    <tr><td>Pull image dialog</td><td>progress-layers</td><td><a href="#mockup-pull-dialog-progress-layers">mockup-pull-dialog-progress-layers</a></td><td>new:PullDialog</td></tr>
+    <tr><td>Pull image dialog</td><td>succeeded</td><td><a href="#mockup-pull-dialog-succeeded">mockup-pull-dialog-succeeded</a></td><td>Banner (ok), MatButton</td></tr>
+    <tr><td>Pull image dialog</td><td>succeeded-no-scan</td><td><a href="#mockup-pull-dialog-succeeded-no-scan">mockup-pull-dialog-succeeded-no-scan</a></td><td>Banner (ok)</td></tr>
+    <tr><td>Pull image dialog</td><td>up-to-date</td><td><a href="#mockup-pull-dialog-up-to-date">mockup-pull-dialog-up-to-date</a></td><td>Banner (info)</td></tr>
+    <tr><td>Pull image dialog</td><td>error</td><td><a href="#mockup-pull-dialog-error">mockup-pull-dialog-error</a></td><td>Banner (err)</td></tr>
+    <tr><td>Pull image dialog</td><td>error-retry</td><td><a href="#mockup-pull-dialog-error-retry">mockup-pull-dialog-error-retry</a></td><td>Banner (err), MatButton</td></tr>
+    <tr><td>Pull image dialog</td><td>start-error</td><td><a href="#mockup-pull-dialog-start-error">mockup-pull-dialog-start-error</a></td><td>Banner (err)</td></tr>
+    <tr><td>Pull image dialog</td><td>lost</td><td><a href="#mockup-pull-dialog-lost">mockup-pull-dialog-lost</a></td><td>Banner (default tone, as drawn)</td></tr>
+    <tr><td>Image → Upgrade</td><td>pull-rows</td><td><a href="#mockup-upgrade-tab-pull-rows">mockup-upgrade-tab-pull-rows</a></td><td>TagGroup (changed), StatusChip, ManualTagForm (changed). StatusChip's own pulsing dot stands in for the mockup's spinner on "Pulling".</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<h3>Backend</h3>
+<ul>
+  <li><strong>New package <code>internal/pull</code></strong>:
+    <ul>
+      <li><code>job.go</code> has the types; <code>service.go</code> has Start, Get, List, the runner and pruning.</li>
+      <li>It depends on narrow interfaces, as <code>internal/evaluate</code> does: <code>Engine{LocalImageID, PullImage}</code>, <code>Scans{Enqueue}</code> and <code>Activity{Record}</code>.</li>
+    </ul>
+<pre><code>type Status string // running | succeeded | up_to_date | failed
+
+type Job struct {
+	ID         string              // UUIDv7 (ids.New)
+	Ref        string              // "nginx:1.27.3"
+	Repository string              // "nginx"
+	Tag        string              // "1.27.3"
+	Status     Status
+	Progress   engine.PullProgress // last reported; zero before the first message
+	ScanAfter  bool
+	ImageID    string              // set on succeeded / up_to_date
+	Size       int64
+	ScanID     string              // set when a scan was queued
+	ScanError  string              // "" unless the scan couldn't be queued
+	ErrorCode  string              // engine.PullCode or "runtime_unavailable"
+	Error      string              // the engine's own words
+	UserID     string
+	Username   string
+	StartedAt  time.Time
+	FinishedAt *time.Time
+}
+
+type Request struct{ Ref string; ScanAfter bool; UserID, Username string }
+
+// Start validates r.Ref (repository:tag, no digest), returns the running job
+// of the same ref with created == false, else creates one and starts it.
+func (s *Service) Start(ctx context.Context, r Request) (Job, bool, error)
+func (s *Service) Get(id string) (Job, error)            // ErrNotFound
+func (s *Service) List(repository string) []Job         // newest per tag, newest first
+  </li>
+  <li><strong>Runner</strong>, one goroutine per job:
+    <ol>
+      <li><code>prev, had := engine.LocalImageID(ref)</code>.</li>
+      <li><code>engine.PullImage(ref, progress)</code>, where progress takes the mutex and sets <code>Job.Progress</code>.</li>
+      <li>On error: <code>failed</code>, with the code taken from <code>*PullError</code>, or <code>runtime_unavailable</code> for <code>ErrUnavailable</code>, or <code>failed</code> otherwise.</li>
+      <li>On success: <code>up_to_date</code> if <code>had &amp;&amp; prev == res.ImageID &amp;&amp; !res.Downloaded</code>, else <code>succeeded</code>, followed by the scan if <code>ScanAfter</code>.</li>
+      <li>Record activity.</li>
+      <li>Set <code>FinishedAt</code>.</li>
+    </ol>
+  </li>
+  <li><strong>Job lifetime</strong>:
+    <ul>
+      <li>The context comes from the service's root context (set in <code>New</code> from main's ctx) and does not depend on the HTTP request. <code>engine.PullTimeout</code> still bounds it.</li>
+      <li>Finished jobs are pruned 1 hour after <code>FinishedAt</code>, checked on each Start and List.</li>
+      <li>The map is capped at 200 jobs: beyond that, the oldest finished jobs are dropped first.</li>
+    </ul>
+  </li>
+  <li><strong>Concurrency</strong>: one running job per ref (dedupe in Start under the mutex). Different refs pull in parallel; the engine serialises shared layers itself.</li>
+  <li><strong><code>internal/engine</code></strong>: add <code>LocalImageID(ctx, ref) (id string, ok bool, err error)</code> to <code>Runtime</code> and <code>*Client</code>, using <code>ImageInspect</code> by ref. Not found returns <code>"", false, nil</code>. Update <code>runtime.go</code>'s PullImage comment.</li>
+  <li><strong><code>internal/scan</code></strong>: <code>TriggerPull Trigger = "pull"</code>, and <code>validate</code> requires a user for it, like <code>user</code>, <code>upgrade</code> and <code>candidate</code>.</li>
+  <li><strong><code>internal/activity</code></strong>: <code>ImagePull = "image.pull"</code>. Each finished job records one entry: <code>Action ImagePull</code>, <code>TargetID</code> the pulled image ID ("" on failure), <code>TargetName</code> the ref, <code>Result</code> ok (succeeded and up_to_date) or error, and <code>Message</code> "up to date", the error, or "".</li>
+  <li><strong><code>internal/httpapi/pulls.go</code></strong>:
+    <ul>
+      <li>New <code>Pulls</code> interface in <code>Deps</code> and <code>pullsHandler</code>, with three protected routes in <code>server.go</code>:
+<pre><code>POST /api/pulls             {"ref":"nginx:1.27.3","scanAfter":true}
+                            → 202 pullJSON (created) | 200 pullJSON (already running)
+                            → 400 {"error":"invalid_request","field":"ref"}
+GET  /api/pulls/{id}        → 200 pullJSON | 404 {"error":"not_found"}
+GET  /api/pulls?repository=nginx → 200 {"pulls":[pullJSON]}  (400 invalid_repository)</code></pre>
+      </li>
+      <li>The POST handler does not fail on a stopped runtime. The job fails with <code>runtime_unavailable</code> and the dialog shows it, so a runtime outage looks the same whether it happens before or during the pull.</li>
+    </ul>
+  </li>
+  <li><strong><code>cmd/dctri/main.go</code></strong>: <code>pulls := pull.New(ctx, rt, scans, actStore, nil)</code>, then <code>Deps.Pulls: pulls</code>.</li>
+</ul>
+<h3>Frontend</h3>
+<ul>
+  <li><strong>New <code>core/pulls/</code></strong>:
+    <ul>
+      <li><code>pulls.model.ts</code> holds <code>PullJob</code>, <code>PullStatus</code>, <code>isPullActive</code> and <code>PullStartResult</code>. <code>pull.service.ts</code> holds <code>start(ref, scanAfter)</code>, <code>get(id)</code> and <code>list(repository)</code>, mapping HTTP failures to <code>'invalid' | 'server' | 'unreachable' | 'gone'</code>. <code>pulls.fixtures.ts</code> holds the test fixtures.</li>
+    </ul>
+<pre><code>export type PullStatus = 'running' | 'succeeded' | 'up_to_date' | 'failed';
+export interface PullJob {
+  id: string; ref: string; repository: string; tag: string; status: PullStatus;
+  progress: { current: number; total: number; layers: number; layersDone: number };
+  scanAfter: boolean; imageId: string | null; size: number;
+  scanId: string | null; scanError: string;
+  error: { code: string; message: string } | null;
+  startedAt: string; finishedAt: string | null;
+}</code></pre>
+  </li>
+  <li><strong>New in <code>images/</code></strong>:
+    <ul>
+      <li><code>pull-dialog.ts/html/scss</code> (<code>PullDialog</code>). Its data is <code>{ref, registry, job?: PullJob}</code>. Its state is a signal: <code>confirm | starting | start-error | tracking(job) | lost</code>. It polls with <code>pollWhile(isPullActive)</code>.</li>
+      <li><code>pull-messages.ts</code> holds <code>progressLine(job)</code>, <code>pullPercent(job)</code>, <code>errorLead(code, registry)</code>, <code>canRetryPull(code)</code> and <code>chipFor(job)</code>, all pure and unit-tested.</li>
+    </ul>
+  </li>
+  <li><strong>Changed</strong>:
+    <ul>
+      <li><code>tag-group.ts</code> gets a <code>pulls</code> input (<code>Map&lt;tag, PullJob&gt;</code>), a <code>pull</code> output, a <code>showPull</code> output, the Pull button and the chip column.</li>
+      <li><code>manual-tag-form.ts</code> gets a <code>pull</code> output and the Pull button.</li>
+      <li><code>image-upgrade-tab.ts/html</code> gets a <code>pulls</code> signal from <code>list(repository)</code>, <code>pullsByTag</code> (computed for the selected repository), <code>openPull(tag)</code> and <code>showPull(job)</code>. Both open <code>PullDialog</code>, and the list is refreshed when the dialog closes and while any pull is active.</li>
+      <li><code>scans/triggered-by.ts</code> adds a <code>pull</code> case ("pull: &lt;user&gt;"). The <code>ScanJob['trigger']</code> union adds <code>'pull'</code>.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Migration <code>0009_image_pulls.sql</code></strong>: SQLite can't change a CHECK, so tables are rebuilt.
+    <ol>
+      <li><code>scan_jobs.trigger</code> gains <code>'pull'</code>.</li>
+      <li><code>activity.action</code> gains <code>'image.pull'</code>. The column comment changes: <code>target_id</code> is a container id or an image id.</li>
+    </ol>
+  </li>
+  <li><strong>Migration hazard (mandatory to get right)</strong>:
+    <ul>
+      <li><code>candidate_evaluations.current_scan_id</code> and <code>candidate_scan_id</code> reference <code>scan_jobs(id) ON DELETE SET NULL</code>, and <code>foreign_keys</code> is on inside the migration transaction.</li>
+      <li>Repeating 0007's "create new, copy, drop old <code>scan_jobs</code>" would run the implicit delete of <code>DROP TABLE</code> and null every evaluation's scan links.</li>
+      <li>0009 therefore rebuilds all three tables. It creates <code>scan_jobs_new</code>, <code>scan_vulnerabilities_new</code> (references <code>scan_jobs_new</code>) and <code>candidate_evaluations_new</code> (references <code>scan_jobs_new</code>), and copies every row.</li>
+      <li>It then drops the children first (<code>candidate_evaluations</code>, then <code>scan_vulnerabilities</code>), then <code>scan_jobs</code>, so no cascade or SET NULL fires.</li>
+      <li>Finally it renames the <code>_new</code> tables, which updates the references by name, and recreates every index from 0007, including the two partial unique indexes.</li>
+      <li><code>activity</code> has no referrers, so it is a plain rebuild.</li>
+    </ul>
+  </li>
+  <li><strong>No pulls table</strong> (decided: in-memory jobs). The activity row is the durable record. A pull interrupted by a restart leaves no activity row; the image may or may not have arrived.</li>
+  <li><strong><code>pullJSON</code></strong> is camelCase and mirrors <code>Job</code>, minus the user ids. <code>imageId</code> and <code>scanId</code> are <code>null</code> when unset, and <code>error</code> is <code>null</code> unless the job failed. <code>registry</code> ("Docker Hub", or the host) is sent too, so a dialog reopened from a row chip can name the registry without the TagList.</li>
+  <li><strong>Ref validation</strong> (server, mirrored in the client) uses the existing <code>evaluate</code> <code>splitRef</code> and <code>tagPattern</code>, moved to a shared spot if needed. Repositories are those <code>registry</code> can name (Docker Hub, ghcr.io, quay.io, or any host). The server rejects <code>@sha256:</code> digests and refs without a tag.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>Job / API</th><th>What the admin sees</th></tr></thead>
+  <tbody>
+    <tr><td>Tag doesn't exist</td><td><code>failed</code>, <code>not_found</code></td><td>"This tag doesn't exist on the registry." + message. No Try again.</td></tr>
+    <tr><td>Private or denied repository</td><td><code>failed</code>, <code>unauthorized</code></td><td>"The registry refused access. dctri only pulls public images." + message.</td></tr>
+    <tr><td>Rate limit</td><td><code>failed</code>, <code>rate_limited</code></td><td>"&lt;Registry&gt; is rate-limiting pulls. Try again later." + message + Try again.</td></tr>
+    <tr><td>Registry unreachable / DNS / TLS</td><td><code>failed</code>, <code>unreachable</code></td><td>"dctri couldn't reach the registry." + message + Try again.</td></tr>
+    <tr><td>Disk full</td><td><code>failed</code>, <code>no_space</code></td><td>"The host is out of disk space." + message.</td></tr>
+    <tr><td>Other engine failure</td><td><code>failed</code>, <code>failed</code></td><td>"The pull failed." + message + Try again.</td></tr>
+    <tr><td>Runtime down (before or during the pull)</td><td><code>failed</code>, <code>runtime_unavailable</code></td><td>"The container runtime isn't responding." + Try again. The app-wide runtime banner also appears.</td></tr>
+    <tr><td>Pull exceeds 30 min</td><td><code>failed</code>, <code>failed</code>, "the pull took longer than 30m0s"</td><td>Error state with Try again.</td></tr>
+    <tr><td>Same ref already pulling</td><td>POST → 200, the running job</td><td>The dialog skips confirm and shows that job's progress. The row's Pull is disabled anyway.</td></tr>
+    <tr><td>Tag already present, same digest</td><td><code>up_to_date</code>, no scan</td><td>"Already up to date".</td></tr>
+    <tr><td>Scan can't be queued (user deleted mid-pull, DB error)</td><td><code>succeeded</code>, <code>scanError</code> set, logged</td><td>"Pulled &lt;ref&gt; · &lt;size&gt;. The scan couldn't be queued — scan it from the image page."</td></tr>
+    <tr><td>An active scan of that image already exists</td><td><code>succeeded</code>, <code>scanId</code> = the existing job</td><td>"A scan is queued."</td></tr>
+    <tr><td>dctri restarts mid-pull</td><td>Job gone; GET → 404</td><td>Lost state (mockup); the row chip disappears.</td></tr>
+    <tr><td>Admin's session expires while the dialog polls</td><td>401 → the existing auth interceptor</td><td>Login page. The pull keeps running.</td></tr>
+    <tr><td>Typed tag invalid</td><td>The client validates before opening; the server returns 400 <code>field: ref</code></td><td>The <code>ManualTagForm</code> field error, as for Evaluate.</td></tr>
+    <tr><td>Evaluate pulls the same ref concurrently</td><td>Both call the engine; it shares layers</td><td>Both finish normally. The pull job may report <code>up_to_date</code> only if the evaluation finished first.</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong><code>internal/pull/service_test.go</code></strong> (fake Engine, Scans and Activity; channels to step the fake pull):
+    <ul>
+      <li><code>TestStart_InvalidRef</code>: no tag, digest ref, or bad tag characters each return <code>*BadRequestError{"ref"}</code>.</li>
+      <li><code>TestStart_DedupesRunningRef</code>: a second Start returns the same job with <code>created == false</code>, and the engine is called once.</li>
+      <li><code>TestRun_ProgressVisibleWhileRunning</code></li>
+      <li><code>TestRun_SucceededQueuesPullScan</code>: Trigger pull, the user's id, the pulled image ID and ref.</li>
+      <li><code>TestRun_SucceededNoScanWhenUnchecked</code></li>
+      <li><code>TestRun_UpToDate_SameIDNoDownload_NoScan</code></li>
+      <li><code>TestRun_TagMovedWithoutDownload_IsSucceeded</code></li>
+      <li><code>TestRun_PullErrorKeepsCodeAndMessage</code>, table-driven over every <code>PullCode</code>.</li>
+      <li><code>TestRun_RuntimeUnavailable</code></li>
+      <li><code>TestRun_ScanEnqueueFails_SucceededWithScanError</code></li>
+      <li><code>TestRun_RecordsActivityOncePerJob</code>: covers ok, up to date and error.</li>
+      <li><code>TestRun_NotCancelledByRequestContext</code></li>
+      <li><code>TestPrune_FinishedAfterAnHour</code>, and <code>TestPrune_CapKeepsRunning</code>.</li>
+      <li><code>TestList_NewestPerTagForRepository</code></li>
+    </ul>
+  </li>
+  <li><strong><code>internal/engine</code></strong>: <code>TestLocalImageID_Found</code> and <code>TestLocalImageID_NotFound</code>, using the existing fake-engine HTTP server.</li>
+  <li><strong><code>internal/scan</code></strong>: <code>validate</code> accepts <code>pull</code> with a user and rejects it without one.</li>
+  <li><strong><code>internal/db/migrate_0009_test.go</code></strong>:
+    <ul>
+      <li>Seed a 0008 database with scans, vulnerabilities, an evaluation linked to two scans, and activity rows.</li>
+      <li>Migrate, then assert:
+        <ul>
+          <li>Every row survived.</li>
+          <li>The evaluation's <code>current_scan_id</code> and <code>candidate_scan_id</code> are unchanged (not NULL).</li>
+          <li><code>trigger='pull'</code> and <code>action='image.pull'</code> insert, while other values are still rejected.</li>
+          <li>The partial unique indexes still reject a second active scan or evaluation.</li>
+          <li><code>PRAGMA foreign_key_check</code> is empty.</li>
+        </ul>
+      </li>
+    </ul>
+  </li>
+  <li><strong><code>internal/httpapi/pulls_test.go</code></strong>:
+    <ul>
+      <li>POST returns 202 and then 200 for a running ref; 400 for a bad ref or bad JSON; 401 without a session.</li>
+      <li>GET returns 200 or 404.</li>
+      <li>The list returns 400 on an empty repository.</li>
+      <li>The JSON shape, including the nulls.</li>
+    </ul>
+  </li>
+  <li><strong>Web</strong> (Vitest/Jasmine, as the repo runs them):
+    <ul>
+      <li><code>pull-messages.spec.ts</code>: progress lines with and without sizes, percent, every error lead, retry codes, and chip tone and label.</li>
+      <li><code>pull.service.spec.ts</code>: error mapping.</li>
+      <li><code>pull-dialog.spec.ts</code>:
+        <ul>
+          <li>Confirm → starting → progress → succeeded, and the scan line follows the checkbox.</li>
+          <li>Up to date; error with and without Try again; start-error retry; 404 → lost.</li>
+          <li>Close mid-pull returns the job.</li>
+          <li>Opening with a job skips confirm.</li>
+        </ul>
+      </li>
+      <li><code>tag-group.spec.ts</code>: the Pull button emits, the chip shows per status, and Pull is disabled while running.</li>
+      <li><code>manual-tag-form.spec.ts</code>: Pull validates and emits.</li>
+      <li><code>image-upgrade-tab.spec.ts</code>: it loads pulls, polls only while one is active, and refreshes on dialog close.</li>
+      <li><code>triggered-by.spec.ts</code>: <code>pull</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Manual</strong>, on Docker and on Podman (<code>compose.podman.yaml</code>):
+    <ul>
+      <li>Pull a new nginx tag, watch bytes and layers, close the dialog, and go to Containers and back. The row shows Pulling and then Pulled, and Images lists the tag.</li>
+      <li>The scan queue shows <code>pull: admin</code>.</li>
+      <li>Pull the same tag again: "Already up to date", with no new scan.</li>
+      <li>Pull <code>nginx:does-not-exist</code>: the manifest-unknown message.</li>
+      <li>Stop the runtime mid-pull: <code>runtime_unavailable</code>.</li>
+      <li>Restart dctri mid-pull: the lost state.</li>
+      <li>Check both light and dark mode.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Cancelling a running pull (no Cancel button; Close only stops watching).</li>
+  <li>Registry credentials or private registries (public only, as in story 016).</li>
+  <li>Persisting pull jobs across restarts, or a pull history page. The activity row is the record, and nothing reads it yet (story 024 backs it up).</li>
+  <li>Pulling from the Images list, the Overview tab or the Containers page, or pulling a repository other than the image's own.</li>
+  <li>A cap on parallel pulls, or a pull queue.</li>
+  <li>Upgrading a container to the pulled tag (story 021).</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each leaves the project compiling and tests green:</p>
+<ol>
+  <li>☑ Migration <code>0009_image_pulls.sql</code> (rebuild <code>scan_jobs</code>, <code>scan_vulnerabilities</code>, <code>candidate_evaluations</code> and <code>activity</code> in FK-safe order) + <code>migrate_0009_test.go</code>; <code>scan.TriggerPull</code> and its validate rule; <code>activity.ImagePull</code>.</li>
+  <li>☑ <code>engine.LocalImageID</code> on <code>Runtime</code>, <code>*Client</code> and the test fakes + tests.</li>
+  <li>☑ <code>internal/pull</code>: types, Start/Get/List, runner (up-to-date rule, scan, activity), pruning + <code>service_test.go</code>.</li>
+  <li>☑ <code>httpapi/pulls.go</code>: three routes, <code>Deps.Pulls</code>, JSON + <code>pulls_test.go</code>; wire <code>pull.New</code> in <code>cmd/dctri/main.go</code>.</li>
+  <li>☑ Web <code>core/pulls</code>: model, service, fixtures + specs; <code>'pull'</code> in the scan trigger union and <code>triggeredByLabel</code>.</li>
+  <li>☑ <code>pull-messages.ts</code> + <code>PullDialog</code> (all states in the mockups) + specs.</li>
+  <li>☑ <code>TagGroup</code> Pull button and pull chip, <code>ManualTagForm</code> Pull, <code>ImageUpgradeTab</code> wiring and polling + specs.</li>
+  <li>☑ Rebuild <code>internal/web/dist</code>, manual verification on Docker and Podman (light/dark), and update the story/epic status.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-pull-dialog-confirm" data-screen="pull-dialog" data-state="confirm" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — confirm: opened from a tag row’s Pull button or the manual tag form; “Scan after pull” is checked by default (AC 1, AC 5)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<label class="check" data-component="MatCheckbox"><span class="cbx on" role="checkbox" aria-checked="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Scan after pull</label><p class="leave">The image is downloaded from Docker Hub. The pull keeps running if you close this dialog.</p>
+<div class="actions"><span class="btn " data-component="MatButton">Cancel</span><span class="btn pri" data-component="MatButton">Pull</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-progress" data-screen="pull-dialog" data-state="progress" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — progress: sizes known; the checkbox is locked; Close leaves the pull running (AC 1, AC 2)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<p class="pline"><strong>Downloading 4 / 7 layers · 112 / 187 MB</strong></p><div class="bar" role="progressbar" aria-label="Pulling nginx:1.27.3" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"><i style="width:60%"></i></div><p class="sr-only" role="status" aria-atomic="true">Pulling nginx:1.27.3</p><label class="check dis" data-component="MatCheckbox"><span class="cbx on dis" role="checkbox" aria-checked="true" aria-disabled="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Scan after pull</label><p class="leave">You can close this; the pull continues.</p>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-progress-layers" data-screen="pull-dialog" data-state="progress-layers" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — progress-layers: the engine hasn’t reported sizes yet (or Podman never does), so the bar is indeterminate and only layers are counted (AC 2)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<p class="pline"><strong>Downloading 2 / 7 layers</strong></p><div class="bar indet" role="progressbar" aria-label="Pulling nginx:1.27.3"><i></i></div><label class="check dis" data-component="MatCheckbox"><span class="cbx on dis" role="checkbox" aria-checked="true" aria-disabled="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Scan after pull</label><p class="leave">You can close this; the pull continues.</p>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-succeeded" data-screen="pull-dialog" data-state="succeeded" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — succeeded: the new tag is in Images and its scan is queued (AC 1, AC 5)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<div class="banner ok" role="status"><strong>Pulled nginx:1.27.3 · 187 MB.</strong> A scan is queued.</div>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span><span class="btn pri" data-component="MatButton">Open image</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-succeeded-no-scan" data-screen="pull-dialog" data-state="succeeded-no-scan" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — succeeded-no-scan: “Scan after pull” was unchecked (AC 5)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<div class="banner ok" role="status"><strong>Pulled nginx:1.27.3 · 187 MB.</strong> No scan was queued.</div>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span><span class="btn pri" data-component="MatButton">Open image</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-up-to-date" data-screen="pull-dialog" data-state="up-to-date" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — up-to-date: the tag was already on the host with the same digest; no scan is queued (AC 4)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<div class="banner info" role="status"><strong>Already up to date</strong><br>nginx:1.27.3 on this host matches the registry. No scan was queued.</div>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span><span class="btn pri" data-component="MatButton">Open image</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-error" data-screen="pull-dialog" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — error: the registry’s own words under a plain lead line; Try again only for codes worth retrying (AC 3)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<div class="banner err" role="alert"><strong>This tag doesn’t exist on the registry.</strong><span class="msg">manifest for nginx:1.27.3 not found: manifest unknown: manifest unknown</span></div>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-error-retry" data-screen="pull-dialog" data-state="error-retry" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — error-retry: rate-limited / unreachable / failed pulls offer Try again, which starts a new pull of the same tag (AC 3)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<div class="banner err" role="alert"><strong>Docker Hub is rate-limiting pulls. Try again later.</strong><span class="msg">toomanyrequests: You have reached your unauthenticated pull rate limit. https://www.docker.com/increase-rate-limit</span></div>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span><span class="btn pri" data-component="MatButton">Try again</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-start-error" data-screen="pull-dialog" data-state="start-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — start-error: POST /api/pulls didn’t answer (dctri itself, not the registry); the confirm controls stay so the admin can retry</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<label class="check" data-component="MatCheckbox"><span class="cbx on" role="checkbox" aria-checked="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Scan after pull</label><div class="banner err" role="alert"><strong>Couldn’t start the pull.</strong> The server didn’t respond. Check that the dctri container is running, then try again.</div>
+<div class="actions"><span class="btn " data-component="MatButton">Cancel</span><span class="btn pri" data-component="MatButton">Try again</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-pull-dialog-lost" data-screen="pull-dialog" data-state="lost" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Pull image dialog — lost: the job is no longer known (dctri restarted, or the job aged out after 1 hour); GET /api/pulls/{id} answered 404</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim" data-component="MatDialog"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pull-title" data-component="new:PullDialog"><h3 id="pull-title">Pull nginx</h3>
+<div class="field" data-component="FormField"><label>Tag</label><div class="input ro" aria-readonly="true">1.27.3</div></div>
+<div class="banner" role="status"><strong>dctri no longer has this pull’s status</strong> (it may have restarted). Check Images to see whether nginx:1.27.3 arrived.</div>
+<div class="actions"><span class="btn " data-component="MatButton">Close</span><span class="btn pri" data-component="MatButton">Pull again</span></div></div></div>
+  </div>
+</figure>
+
+<figure class="mockup" id="mockup-upgrade-tab-pull-rows" data-screen="upgrade-tab" data-state="pull-rows" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Image → Upgrade — pull-rows: every tag row gets Pull beside Evaluate/View; a running or recent pull shows a chip that reopens its dialog; Pull is disabled while that tag is pulling; the manual form gets Pull too (AC 1, AC 2)</figcaption>
+  <div class="frame frame-desktop">
+<div class="app"><div class="side" data-component="AppShell"><div class="brand"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav on">Images</div><div class="nav">Containers</div><div class="nav">Scans</div><div class="nav">Schedules</div><div class="nav">Users</div><div class="nav">Settings</div></div><div class="main"><div class="top"><span>Host: docker 27.3 · Trivy DB 2026-12-19</span><span>admin · Log out</span></div><div class="content" data-component="ImageDetailPage">
+<nav class="crumbs"><a>Images</a><span>›</span><span>nginx:1.25.3</span></nav>
+<h3>nginx:1.25.3</h3>
+<nav class="tabs" aria-label="Image" data-component="ImageTabs"><a class="tab">Overview</a><a class="tab on" aria-current="page">Upgrade</a></nav>
+<div data-component="ImageUpgradeTab">
+<div class="meta"><span class="muted small">Current: <code>1.25.3</code> · Docker Hub · <span title="2026-12-20 10:03:12">fetched 4 min ago</span></span><span class="btn sm" data-component="MatButton"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg> Refresh</span></div>
+<p class="sr-only" role="status" aria-live="polite">Pull of 1.27.3 failed</p><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same minor</h4><span class="muted small">1.25.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same minor</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Pull</span></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody><tr><td class="tagname">1.25.5</td><td class="evsum">fixes 19 · adds 0</td><td class="pst"><button class="chipbtn" type="button" aria-label="Pulled 1.25.5: show pull"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Pulled</span></button></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Pull 1.25.5">Pull</span><span class="btn sm" data-component="MatButton" aria-label="View evaluation of 1.25.5">View</span></td></tr><tr><td class="tagname">1.25.4</td><td class="evsum"></td><td class="pst"><button class="chipbtn" type="button" aria-label="Pulling 1.25.4, 60%: show pull"><span class="chip run" data-component="StatusChip"><span class="spin" aria-hidden="true"></span> Pulling 60%</span></button></td><td class="act"><span class="btn sm off" data-component="MatButton" aria-label="Pull 1.25.4">Pull</span><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.25.4">Evaluate</span></td></tr></tbody></table></div></section><section class="tg" data-component="TagGroup"><div class="tg-head"><h4>Same major</h4><span class="muted small">1.x</span><span class="count">2</span></div><div class="card tg-card"><table><caption class="sr-only">Same major</caption><thead><tr><th scope="col">Tag</th><th scope="col"><span class="sr-only">Evaluation</span></th><th scope="col"><span class="sr-only">Pull</span></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody><tr><td class="tagname">1.27.3</td><td class="evsum"></td><td class="pst"><button class="chipbtn" type="button" aria-label="Pull of 1.27.3 failed: show pull"><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>Pull failed</span></button></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Pull 1.27.3">Pull</span><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.27.3">Evaluate</span></td></tr><tr><td class="tagname">1.26.2</td><td class="evsum"></td><td class="pst"></td><td class="act"><span class="btn sm" data-component="MatButton" aria-label="Pull 1.26.2">Pull</span><span class="btn sm" data-component="MatButton" aria-label="Evaluate 1.26.2">Evaluate</span></td></tr></tbody></table></div></section><section class="card manual" data-component="ManualTagForm"><h4>Tag not listed?</h4><div class="mrow"><div class="field" data-component="FormField"><label>Tag</label><div class="input">1.27.4-alpine</div><div class="hint">Letters, digits, “.”, “_” and “-”; up to 128 characters.</div></div><span class="btn " data-component="MatButton">Pull</span><span class="btn pri" data-component="MatButton">Evaluate</span></div></section>
+</div></div></div></div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

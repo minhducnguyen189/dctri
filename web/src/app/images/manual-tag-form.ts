@@ -33,6 +33,7 @@ export const TAG_HINT = 'Letters, digits, “.”, “_” and “-”; up to 12
           (blur)="onBlur()"
         />
       </app-form-field>
+      <button matButton type="button" class="stitched go pull" (click)="submitPull()">Pull</button>
       <button matButton="filled" type="submit" class="go">Evaluate</button>
     </form>
   `,
@@ -93,6 +94,8 @@ export const TAG_HINT = 'Letters, digits, “.”, “_” and “-”; up to 12
 export class ManualTagForm {
   readonly prominent = input(false);
   readonly evaluate = output<string>();
+  /** Pull the typed tag (story 020). */
+  readonly pull = output<string>();
 
   readonly tag = new FormControl('', {
     nonNullable: true,
@@ -109,12 +112,23 @@ export class ManualTagForm {
   }
 
   submit(): void {
+    const tag = this.checked();
+    if (tag !== null) this.evaluate.emit(tag);
+  }
+
+  submitPull(): void {
+    const tag = this.checked();
+    if (tag !== null) this.pull.emit(tag);
+  }
+
+  /** The trimmed tag, or null after showing why it isn't valid. */
+  private checked(): string | null {
     this.tag.setValue(this.tag.value.trim());
     if (this.tag.invalid) {
       this.error.set(TAG_ERROR);
-      return;
+      return null;
     }
     this.error.set(null);
-    this.evaluate.emit(this.tag.value);
+    return this.tag.value;
   }
 }

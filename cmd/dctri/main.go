@@ -26,6 +26,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/evaluate"
 	"github.com/minhducnguyen189/dctri/internal/httpapi"
+	"github.com/minhducnguyen189/dctri/internal/pull"
 	"github.com/minhducnguyen189/dctri/internal/registry"
 	"github.com/minhducnguyen189/dctri/internal/scan"
 	"github.com/minhducnguyen189/dctri/internal/selfid"
@@ -133,6 +134,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	evalsDone := make(chan struct{})
 	go func() { defer close(evalsDone); evals.Run(ctx) }()
 
+	// Pulls from the Upgrade tab (story 020): in memory, cancelled with ctx.
+	actStore := &activity.Store{DB: conn}
+	pulls := pull.New(ctx, rt, scans, actStore, nil)
+	pulls.Logger = logger
+
 	sessions := &auth.SessionStore{DB: conn}
 	limiter := &auth.LoginLimiter{DB: conn}
 	go cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter)
@@ -144,7 +150,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter, Scans: scans,
 			Registry:        registry.New("dctri/" + version.Version),
 			Evaluations:     evals,
-			Activity:        &activity.Store{DB: conn},
+			Activity:        actStore,
+			Pulls:           pulls,
 			SelfContainerID: self,
 			CookieSecure:    cfg.CookieSecure,
 			SPA:             web.Handler(web.Dist), Logger: logger,
@@ -177,6 +184,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	case <-evalsDone:
 	case <-shutdownCtx.Done():
 		logger.Warn("evaluator did not stop in time")
+	}
+	pullsDone := make(chan struct{})
+	go func() { defer close(pullsDone); pulls.Wait() }()
+	select {
+	case <-pullsDone:
+	case <-shutdownCtx.Done():
+		logger.Warn("pulls did not stop in time")
 	}
 	return nil
 }

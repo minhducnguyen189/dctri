@@ -25,6 +25,7 @@ const (
 	TriggerSchedule  Trigger = "schedule"  // a scan schedule (story 023)
 	TriggerUpgrade   Trigger = "upgrade"   // a container was recreated on a new image (story 021)
 	TriggerCandidate Trigger = "candidate" // a candidate-tag evaluation (story 017)
+	TriggerPull      Trigger = "pull"      // "Scan after pull" in the Pull dialog (story 020)
 )
 
 // Severity is a vulnerability's severity as Trivy reports it.
@@ -63,8 +64,8 @@ var ErrBadRequest = errors.New("invalid scan request")
 type Request struct {
 	ImageID  string  // "sha256:<64 hex>", as engine.Image.ID
 	ImageRef string  // "nginx:1.27"; "" when the image is untagged
-	Trigger  Trigger // user, schedule, upgrade or candidate
-	UserID   *string // required for user, upgrade and candidate; nil for schedule
+	Trigger  Trigger // user, schedule, upgrade, candidate or pull
+	UserID   *string // required for user, upgrade, candidate and pull; nil for schedule
 }
 
 func (r Request) validate() error {
@@ -73,7 +74,7 @@ func (r Request) validate() error {
 		return fmt.Errorf("%w: image id %q is not sha256:<64 hex>", ErrBadRequest, r.ImageID)
 	}
 	switch r.Trigger {
-	case TriggerUser, TriggerUpgrade, TriggerCandidate:
+	case TriggerUser, TriggerUpgrade, TriggerCandidate, TriggerPull:
 		if r.UserID == nil || *r.UserID == "" {
 			return fmt.Errorf("%w: trigger %q needs a user", ErrBadRequest, r.Trigger)
 		}

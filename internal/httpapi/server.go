@@ -24,6 +24,7 @@ type Deps struct {
 	Registry    RegistryTags     // registry.Service in production
 	Evaluations Evaluations      // evaluate.Service in production
 	Activity    ActivityRecorder // activity.Store in production
+	Pulls       Pulls            // pull.Service in production
 	// SelfContainerID is dctri's own container (selfid.Detect), "" when
 	// unknown. It is marked in the list and refused by the action routes.
 	SelfContainerID string
@@ -91,6 +92,11 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("POST /api/evaluations", ev.create)
 	protected.HandleFunc("GET /api/evaluations", ev.list)
 	protected.HandleFunc("GET /api/evaluations/{id}", ev.get)
+	// Any signed-in user can pull a tag (story 020).
+	pl := &pullsHandler{deps: d}
+	protected.HandleFunc("POST /api/pulls", pl.create)
+	protected.HandleFunc("GET /api/pulls", pl.list)
+	protected.HandleFunc("GET /api/pulls/{id}", pl.get)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

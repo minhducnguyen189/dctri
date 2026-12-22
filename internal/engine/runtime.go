@@ -48,8 +48,11 @@ type Runtime interface {
 	// ErrImageNotFound when the engine has no such image.
 	ImageDetail(ctx context.Context, id string) (ImageDetail, error)
 	// PullImage pulls ref ("nginx:1.27.3"); failures the engine reports are
-	// *PullError (story 017; story 020 builds its Pull dialog on it).
+	// *PullError (story 017; story 020's Pull dialog runs it too).
 	PullImage(ctx context.Context, ref string, progress func(PullProgress)) (PullResult, error)
+	// LocalImageID returns the ID ("sha256:…") of the image ref names on the
+	// host, or ok == false when the host has no such tag (story 020).
+	LocalImageID(ctx context.Context, ref string) (id string, ok bool, err error)
 
 	// Container actions (story 019; story 021 reuses them). id is the full
 	// container ID. Each returns the container as inspected before the

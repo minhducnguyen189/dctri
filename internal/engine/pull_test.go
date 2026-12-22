@@ -177,3 +177,37 @@ func TestPullImageUnavailable(t *testing.T) {
 		t.Fatalf("err = %v, want ErrUnavailable", err)
 	}
 }
+
+func TestLocalImageID_Found(t *testing.T) {
+	path := filepath.Join(shortTempDir(t), "docker.sock")
+	routes := map[string]http.HandlerFunc{
+		"/images/nginx:1.27.3/json": jsonRoute(`{"Id":"` + nginxID + `","RepoTags":["nginx:1.27.3"]}`),
+	}
+	startFakeEngineRoutes(t, path, dockerVersionJSON, "1.47", 0, routes)
+	c := newTestClient(path)
+	defer c.Close()
+
+	id, ok, err := c.LocalImageID(context.Background(), "nginx:1.27.3")
+	if err != nil || !ok || id != nginxID {
+		t.Fatalf("LocalImageID = %q, %v, %v; want %s", id, ok, err, nginxID)
+	}
+}
+
+func TestLocalImageID_NotFound(t *testing.T) {
+	path := filepath.Join(shortTempDir(t), "docker.sock")
+	routes := map[string]http.HandlerFunc{
+		"/json": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"No such image: nginx:9"}`))
+		},
+	}
+	startFakeEngineRoutes(t, path, dockerVersionJSON, "1.47", 0, routes)
+	c := newTestClient(path)
+	defer c.Close()
+
+	id, ok, err := c.LocalImageID(context.Background(), "nginx:9")
+	if err != nil || ok || id != "" {
+		t.Fatalf("LocalImageID = %q, %v, %v; want not found", id, ok, err)
+	}
+}

@@ -1,6 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 
+import { PullJob, isPullActive } from '../core/pulls/pulls.model';
+import { StatusChip } from '../shared/status-chip/status-chip';
+import { pullChip } from './pull-messages';
+
 /** Rows a group shows before "Show N more". */
 export const GROUP_ROWS = 10;
 /** Rows each "Show N more" adds; ghcr.io repositories can list 10,000+ tags. */
@@ -15,13 +19,15 @@ export interface EvaluatedTag {
 /**
  * One group of candidate tags on the Upgrade tab (story 016): heading,
  * subtitle and count, then a table of tags with an Evaluate button each, or
- * for an evaluated tag its summary and a View button (story 017).
+ * for an evaluated tag its summary and a View button (story 017). Each row
+ * also has Pull, and a chip for the tag's newest pull that reopens it
+ * (story 020).
  * Shows GROUP_ROWS rows; each "Show N more" adds up to MORE_ROWS.
  */
 @Component({
   selector: 'app-tag-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton],
+  imports: [MatButton, StatusChip],
   template: `
     <div class="head">
       <h2 [id]="headingId()">{{ heading() }}</h2>
@@ -36,7 +42,8 @@ export interface EvaluatedTag {
           <thead>
             <tr>
               <th scope="col">Tag</th>
-              <th scope="col"><span class="sr-only">Action</span></th>
+              <th scope="col"><span class="sr-only">Pull</span></th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -49,7 +56,32 @@ export interface EvaluatedTag {
                     <span class="done">{{ ev.summary }}</span>
                   }
                 </td>
+                @let pj = pulls().get(t);
+                <td class="pst">
+                  @if (pj) {
+                    @let chip = chipFor(pj);
+                    <button
+                      type="button"
+                      class="chipbtn"
+                      [attr.aria-label]="chip.label + ' ' + t + ': show pull'"
+                      (click)="showPull.emit(pj)"
+                    >
+                      <app-status-chip [tone]="chip.tone" [label]="chip.label" />
+                    </button>
+                  }
+                </td>
                 <td class="act">
+                  <button
+                    matButton
+                    type="button"
+                    class="stitched sm pull"
+                    [attr.aria-label]="'Pull ' + t"
+                    [aria-disabled]="isActive(pj) ? true : null"
+                    [title]="isActive(pj) ? 'Already pulling' : ''"
+                    (click)="isActive(pj) ? null : pull.emit(t)"
+                  >
+                    Pull
+                  </button>
                   @if (ev) {
                     <button
                       matButton
@@ -176,6 +208,31 @@ export interface EvaluatedTag {
     .act {
       text-align: right;
     }
+    .act .pull {
+      margin-right: 6px;
+    }
+    .act .pull[aria-disabled='true'] {
+      opacity: 0.45;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    .pst {
+      text-align: right;
+    }
+    .chipbtn {
+      display: inline-flex;
+      align-items: center;
+      min-height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: none;
+      cursor: pointer;
+    }
+    .chipbtn:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
 
     .more {
       padding: 8px 0 10px;
@@ -200,8 +257,17 @@ export class TagGroup {
   readonly emptyText = input('None');
   /** Evaluated tags (story 017), by tag. */
   readonly evaluated = input<ReadonlyMap<string, EvaluatedTag>>(new Map());
+  /** The newest pull of each tag (story 020), by tag. */
+  readonly pulls = input<ReadonlyMap<string, PullJob>>(new Map());
   readonly evaluate = output<string>();
   readonly view = output<string>();
+  /** Pull clicked on a tag. */
+  readonly pull = output<string>();
+  /** A tag's pull chip clicked: reopen that pull. */
+  readonly showPull = output<PullJob>();
+
+  protected readonly chipFor = pullChip;
+  protected readonly isActive = isPullActive;
 
   readonly limit = signal(GROUP_ROWS);
   readonly shown = computed(() => this.tags().slice(0, this.limit()));
