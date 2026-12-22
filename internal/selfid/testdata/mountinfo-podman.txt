@@ -1,0 +1,3 @@
+1012 960 0:80 / / rw,relatime - overlay overlay rw,lowerdir=/var/lib/containers/storage/overlay/l/XYZ,upperdir=/var/lib/containers/storage/overlay/aa11bb22cc33dd44ee55ff6600112233445566778899aabbccddeeff00112233/diff
+1020 1012 0:24 /containers/storage/overlay-containers/0f9e8d7c6b5a49382716051f2e3d4c5b6a7980f1e2d3c4b5a69788f0e1d2c3b4/userdata/hostname /etc/hostname rw,nosuid,nodev - tmpfs tmpfs rw
+1021 1012 0:24 /containers/storage/overlay-containers/0f9e8d7c6b5a49382716051f2e3d4c5b6a7980f1e2d3c4b5a69788f0e1d2c3b4/userdata/resolv.conf /etc/resolv.conf rw,nosuid,nodev - tmpfs tmpfs rw

@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/http"
 	"time"
+
+	"github.com/minhducnguyen189/dctri/internal/selfid"
 )
 
 type containerJSON struct {
@@ -16,6 +18,7 @@ type containerJSON struct {
 	Ports          []string   `json:"ports"`          // published ports, e.g. "0.0.0.0:80→80"; always an array
 	ComposeProject string     `json:"composeProject"` // "" when not part of a compose project
 	Created        *time.Time `json:"created"`        // RFC 3339; null when unknown
+	Self           bool       `json:"self"`           // dctri's own container: no actions (story 019)
 }
 
 // ContainersBody is the GET /api/containers 200 body.
@@ -40,7 +43,7 @@ func (h *containersHandler) list(w http.ResponseWriter, r *http.Request) {
 		j := containerJSON{
 			ID: c.ID, Name: c.Name, Image: c.Image, ImageID: c.ImageID, ImageExists: c.ImageExists,
 			State: c.State, Status: c.Status, Ports: c.Ports, ComposeProject: c.ComposeProject,
-			Created: timePtr(c.Created),
+			Created: timePtr(c.Created), Self: selfid.Matches(h.deps.SelfContainerID, c.ID),
 		}
 		if j.Ports == nil {
 			j.Ports = []string{}

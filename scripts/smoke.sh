@@ -10,6 +10,8 @@
 #   first-run setup (201 + cookie, then 409) → /api/runtime (200, engine + version) →
 #   /api/images (lists the dctri image itself) → /api/containers (the dctri container, running,
 #   compose project dctri-smoke) → /api/images/{id} (its image, used by it; unknown id 404) →
+#   container actions on a throwaway alpine container (start, stop, remove while running 409,
+#   remove 204, gone 404) and on dctri itself (marked self, stop 409 self_container) →
 #   session, logout, login (401 then 200) →
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
@@ -73,7 +75,7 @@ JAR=$(mktemp)
 cleanup() {
   step "cleanup"
   rm -f "$JAR"
-  "$ENGINE" rm -f "${PROJECT}-nosock" >/dev/null 2>&1 || true
+  "$ENGINE" rm -f "${PROJECT}-nosock" "${PROJECT}-victim" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -157,6 +159,25 @@ DETAIL=$(curl -fsS -b "$JAR" "$BASE/api/images/$IMG_HEX") || fail "GET /api/imag
 MISSING=$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" "$BASE/api/images/$(printf '0%.0s' {1..64})")
 [[ $MISSING == 404 ]] || fail "unknown image should be 404, got $MISSING"
 echo "containers: dctri listed; image detail ok; unknown image 404"
+
+step "container actions"
+action() { # <method> <path> → status code
+  curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X "$1" "$BASE$2"
+}
+[[ $CTRS == *"\"id\":\"$("$ENGINE" inspect --format '{{.Id}}' "$CID")\""*'"self":true'* ]] ||
+  fail "/api/containers should mark the dctri container as self: ${CTRS:0:600}"
+SELF_ID=$("$ENGINE" inspect --format '{{.Id}}' "$CID")
+[[ $(action POST "/api/containers/$SELF_ID/stop") == 409 ]] || fail "stopping dctri itself should be 409"
+"$ENGINE" create -q --name "${PROJECT}-victim" docker.io/library/alpine:3 sleep 600 >/dev/null
+VID=$("$ENGINE" inspect --format '{{.Id}}' "${PROJECT}-victim")
+victim_state() { "$ENGINE" inspect --format '{{.State.Status}}' "${PROJECT}-victim"; }
+[[ $(action POST "/api/containers/$VID/start") == 204 && $(victim_state) == running ]] || fail "start failed"
+[[ $(action DELETE "/api/containers/$VID") == 409 ]] || fail "removing a running container should be 409"
+[[ $(action POST "/api/containers/$VID/stop") == 204 && $(victim_state) != running ]] || fail "stop failed"
+[[ $(action DELETE "/api/containers/$VID") == 204 ]] || fail "remove failed"
+"$ENGINE" inspect "${PROJECT}-victim" >/dev/null 2>&1 && fail "container still exists after remove"
+[[ $(action POST "/api/containers/$VID/start") == 404 ]] || fail "acting on a removed container should be 404"
+echo "actions: dctri self 409; start 204 → running; remove running 409; stop 204; remove 204 → gone; 404"
 
 step "login and logout"
 api_code() { # <method> <path> [json body]; uses and updates the cookie jar

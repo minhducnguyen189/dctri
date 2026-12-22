@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/minhducnguyen189/dctri/internal/activity"
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/config"
 	"github.com/minhducnguyen189/dctri/internal/db"
@@ -27,6 +28,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/httpapi"
 	"github.com/minhducnguyen189/dctri/internal/registry"
 	"github.com/minhducnguyen189/dctri/internal/scan"
+	"github.com/minhducnguyen189/dctri/internal/selfid"
 	"github.com/minhducnguyen189/dctri/internal/version"
 	"github.com/minhducnguyen189/dctri/internal/web"
 )
@@ -95,6 +97,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		logger.Info("container runtime connected", "runtime", info.Kind, "version", info.Version, "api_version", info.APIVersion, "socket", info.Socket)
 	}
 
+	self := detectSelf(cfg.ContainerID)
+	if self == "" {
+		logger.Info("dctri container not detected; every container can be stopped from the UI (set DCTRI_CONTAINER_ID if dctri runs in one)")
+	} else {
+		logger.Info("dctri container detected", "id", self[:12])
+	}
+
 	// Scans: jobs a stop or crash left running are failed before the worker
 	// starts, so it only ever sees queued jobs.
 	scans := scan.NewQueue(&scan.Store{DB: conn}, nil)
@@ -133,10 +142,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Handler: httpapi.NewServer(httpapi.Deps{
 			DB: conn, Engine: rt, Version: version.Version,
 			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter, Scans: scans,
-			Registry:     registry.New("dctri/" + version.Version),
-			Evaluations:  evals,
-			CookieSecure: cfg.CookieSecure,
-			SPA:          web.Handler(web.Dist), Logger: logger,
+			Registry:        registry.New("dctri/" + version.Version),
+			Evaluations:     evals,
+			Activity:        &activity.Store{DB: conn},
+			SelfContainerID: self,
+			CookieSecure:    cfg.CookieSecure,
+			SPA:             web.Handler(web.Dist), Logger: logger,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -228,4 +239,16 @@ func healthcheck(url string, timeout time.Duration, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// detectSelf finds the container dctri runs in (story 019): the configured
+// ID, else /proc/self/mountinfo, else the hostname. "" when not in one.
+func detectSelf(override string) string {
+	var mountinfo io.Reader
+	if f, err := os.Open("/proc/self/mountinfo"); err == nil {
+		defer f.Close()
+		mountinfo = f
+	}
+	host, _ := os.Hostname()
+	return selfid.Detect(override, mountinfo, host)
 }

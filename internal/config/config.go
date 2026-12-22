@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
+	"github.com/minhducnguyen189/dctri/internal/selfid"
 )
 
 // Config holds every setting the server needs at startup.
@@ -22,6 +23,7 @@ type Config struct {
 	LogLevel      slog.Level            // DCTRI_LOG_LEVEL: debug | info | warn | error
 	CookieSecure  auth.CookieSecureMode // DCTRI_COOKIE_SECURE: auto | true | false
 	ScanTimeout   time.Duration         // DCTRI_SCAN_TIMEOUT, limit for one scan job, DB update included
+	ContainerID   string                // DCTRI_CONTAINER_ID, dctri's own container; "" = auto-detect (internal/selfid)
 }
 
 // Defaults used when an environment variable is unset or empty.
@@ -67,6 +69,10 @@ func load(getenv func(string) string) (Config, error) {
 		cfg.ScanTimeout = DefaultScanTimeout
 	} else if cfg.ScanTimeout, err = time.ParseDuration(v); err != nil || cfg.ScanTimeout <= 0 {
 		return Config{}, fmt.Errorf("DCTRI_SCAN_TIMEOUT %q: want a positive duration such as 15m or 1h", v)
+	}
+	cfg.ContainerID = strings.ToLower(get("DCTRI_CONTAINER_ID", ""))
+	if cfg.ContainerID != "" && !selfid.IsID(cfg.ContainerID) {
+		return Config{}, fmt.Errorf("DCTRI_CONTAINER_ID %q: want the container ID (12 to 64 hex characters)", cfg.ContainerID)
 	}
 	return cfg, nil
 }

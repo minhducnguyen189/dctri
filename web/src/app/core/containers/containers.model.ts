@@ -1,4 +1,8 @@
-/** GET /api/containers (internal/httpapi/containers.go). */
+/**
+ * GET /api/containers (internal/httpapi/containers.go); the actions are
+ * POST {url}/{id}/start|stop|restart and DELETE {url}/{id}
+ * (internal/httpapi/container_actions.go).
+ */
 export const CONTAINERS_URL = '/api/containers';
 
 /** Every state the engine reports. */
@@ -27,6 +31,7 @@ export interface ContainerRow {
   ports: string[]; // published ports, e.g. "0.0.0.0:80→80"
   composeProject: string; // '' when not part of a compose project
   created: string | null; // RFC 3339; null when the engine didn't say
+  self: boolean; // dctri's own container: no actions
 }
 
 export type ListContainersResult =
@@ -38,3 +43,20 @@ export type ListContainersResult =
 export function isContainerState(v: unknown): v is ContainerState {
   return typeof v === 'string' && (CONTAINER_STATES as readonly string[]).includes(v);
 }
+
+/** What a user can do to a container (story 019). */
+export type ContainerAction = 'start' | 'stop' | 'restart' | 'remove';
+
+export type ContainerActionResult =
+  | { kind: 'ok' }
+  /** 404 container_not_found: gone since the list loaded. */
+  | { kind: 'not-found' }
+  /** 409 self_container: dctri's own container. */
+  | { kind: 'self' }
+  /** 409 container_running: remove of a live container. */
+  | { kind: 'running' }
+  /** 422 runtime_error: the engine refused or failed; message is its own text. */
+  | { kind: 'runtime-error'; message: string }
+  /** 503 runtime_unavailable; runtimeInterceptor has already marked the runtime down. */
+  | { kind: 'runtime-down' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };

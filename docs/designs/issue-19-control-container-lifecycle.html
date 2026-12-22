@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="19">
+<meta name="doc:story" content="019">
+<meta name="doc:status" content="implemented">
+<title>Design: Start, stop, restart, and remove containers (issue #19)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names and values mirror web/src/styles/_tokens.scss 1:1. */
+  #mockups{--red:#c23b2f;--red-t:#a8322a;--green:#4e8a4a;--green-t:#417a3d;--yellow:#e2b348;--denim:#3d5a80;--gray:#cfc5b5;--orange:#b8562a;--on-dark:#ffffff;--ink-fixed:#2b2420;
+    --bg:#e8dfcf;--ink:#2b2420;--muted:#6b5a48;--card:#f7f1e4;--input:#fbf7ee;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);
+    --warn-bg:#f1dda6;--warn-st:#9c7420;--err-bg:#f3ccc6;--err-st:#c23b2f;--ok-bg:#d3e5cc;--ok-st:#417a3d;--info-bg:#d2ddeb;--info-st:#3d5a80;
+    --nav:#3d5a80;--nav-ink:#f7f1e4;--nav-muted:#d9e1ec;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1f2c42;--ink:#f2ebdd;--muted:#b9c3d3;--card:#2b3b57;--input:#22314b;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--red-t:#f08a7e;
+    --warn-bg:#4a3b17;--warn-st:#e2b348;--err-bg:#4d2226;--err-st:#f08a7e;--ok-bg:#22402a;--ok-st:#8bc683;--info-bg:#233a5c;--info-st:#8fb0da;
+    --nav:#18233a;--nav-ink:#f2ebdd;--nav-muted:#b9c3d3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem} #mockups figcaption .url{font:12px var(--font-mono);font-weight:400;opacity:.7;margin-left:8px}
+  #mockups .frame{border:6px solid #2b2420;border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .app{display:flex;min-height:520px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .brand{font-weight:800;font-size:18px;margin:0 6px 18px;display:flex;gap:6px;align-items:center} #mockups .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 24px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:600}
+  #mockups .top strong{color:var(--ink)} #mockups .host,#mockups .row{display:flex;gap:8px;align-items:center}
+  #mockups .content{padding:20px 24px;flex:1;max-width:1040px}
+  #mockups h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups h4{margin:22px 0 4px;font-size:16px;font-weight:800}
+  #mockups p{margin:6px 0} #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px;font-weight:600}
+  #mockups .sp{justify-content:space-between;flex-wrap:wrap}
+  #mockups a,#mockups .link{color:inherit;font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .tablewrap{overflow-x:auto;margin-top:14px;padding:10px 18px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:14px;margin:0}
+  #mockups th,#mockups td{height:48px;border:0;border-bottom:1.5px dashed var(--line);padding:6px 8px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups th{height:38px;color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px}
+  #mockups tbody tr:last-child td{border-bottom:0}
+  #mockups td.img{white-space:normal;overflow-wrap:anywhere;max-width:280px} #mockups .date{color:var(--muted);font-variant-numeric:tabular-nums}
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px}
+  #mockups .chip.ok{background:var(--green-t);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.bad{background:var(--red);color:#fff;outline-color:rgba(255,255,255,.6)} #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  #mockups .btn{display:inline-block;margin-top:10px;padding:8px 15px;border-radius:12px;background:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);font-size:13.5px;font-weight:800;white-space:nowrap;outline:1.5px dashed var(--stitch);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.sm{margin-top:0;padding:4px 10px;font-size:12px;border-radius:9px;outline-offset:-3px} #mockups .banner .btn.sm{margin-top:10px}
+  #mockups .toggle{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700;color:var(--ink)}
+  #mockups .tog{position:relative;display:inline-block;width:36px;height:20px;border-radius:10px;background:var(--gray);outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .tog i{position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  #mockups .tog.on{background:var(--green-t);outline-color:rgba(255,255,255,.6)} #mockups .tog.on i{left:19px}
+  #mockups .card{margin-top:14px;padding:18px 20px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .card.empty{padding:32px 24px;text-align:center} #mockups .card.unavailable{max-width:640px;color:var(--muted)}
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .content>.banner:first-child{margin:0 0 14px}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.45;vertical-align:middle} #mockups .skel.big{height:22px}
+  #mockups .crumbs{margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:600}
+  #mockups .facts{display:grid;grid-template-columns:120px 1fr;gap:10px 16px;margin:0;align-items:center}
+  #mockups .facts dt{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em} #mockups .facts dd{margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  /* Additions for issue 19, copied from designs #4/#5 (dialog, buttons) plus the row-actions cell. */
+  #mockups .btn.sm{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px}
+  #mockups .btn.danger{background:var(--card);color:var(--red-t);outline:2px dashed var(--red);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.off{opacity:.45;box-shadow:none;outline-color:var(--line);color:var(--muted)}
+  #mockups .btn.busy{opacity:.8}
+  #mockups .spin{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ink)}
+  #mockups .btn.danger .spin{border-color:rgba(194,59,47,.35);border-top-color:var(--red-t)}
+  #mockups td.acts{white-space:nowrap;min-width:250px} #mockups th{white-space:normal} #mockups td.acts .btn+.btn{margin-left:6px}
+  #mockups .self{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px;font-weight:700}
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)}
+  #mockups .banner .msg{font-family:var(--font-mono);font-size:12.5px}
+  #mockups .scrim{position:relative;min-height:560px;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:100%;max-width:460px;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog h3{margin-bottom:8px} #mockups .dialog .banner{margin:12px 0 0}
+  #mockups .field{margin:16px 0 0} #mockups .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .input{min-height:44px;box-sizing:border-box;display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--input);color:var(--ink);font-family:var(--font-mono);font-size:13.5px}
+  #mockups .input.focus{outline:3px solid var(--ink);outline-offset:2px} #mockups .input .ph{color:var(--muted);font-family:var(--font-body)}
+  #mockups .hint{margin-top:5px;font-size:12.5px;color:var(--muted)}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px} #mockups .actions .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 18px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+  #mockups .content{max-width:none} #mockups td.img{min-width:150px;max-width:200px} #mockups .self{white-space:normal;max-width:150px} #mockups td.st{white-space:normal;min-width:90px}
+  #mockups .ring{outline:3px solid var(--ink)!important;outline-offset:2px!important}
+
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Start, stop, restart, and remove containers (issue #19)</h1>
+<p>Story: <a href="../stories/story-019-control-container-lifecycle.html">story-019-control-container-lifecycle</a> · Epic: <a href="../epics/epic-006-manage-containers-and-upgrade.html">epic-006-manage-containers-and-upgrade</a></p>
+
+<h2>Summary</h2>
+<p>The Containers page gets an Actions column with Start, Stop, Restart and Remove. Each action is a synchronous call (<code>POST /api/containers/{id}/start|stop|restart</code>, <code>DELETE /api/containers/{id}</code>) to four new <code>engine.Runtime</code> methods. Any signed-in user can run them, except on dctri's own container, which the server detects at startup and refuses to touch. Every attempt is written to a new <code>activity</code> table. The page reloads the list from the runtime after each action and shows a success or error banner with the engine's own message.</p>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given a stopped container, when I click Start, then it starts and the row state updates to running.</td><td>Start shows for <code>exited</code>/<code>created</code> rows and calls <code>POST /api/containers/{id}/start</code>, which runs <code>engine.StartContainer</code> (Docker SDK <code>ContainerStart</code>). On 204 the page reloads <code>GET /api/containers</code>, so the row shows the runtime's state, and shows the “Started “name”.” banner.</td></tr>
+    <tr><td>Given a running container, when I click Stop or Restart, then the action completes and the state updates; Stop uses the runtime's default timeout.</td><td><code>StopContainer</code>/<code>RestartContainer</code> call <code>ContainerStop</code>/<code>ContainerRestart</code> with <code>Timeout: nil</code>, so the engine uses the container's <code>StopTimeout</code> or its own default (10 s). The request waits for completion (bounded by <code>ActionTimeout</code> = 2 min) and then the list reloads.</td></tr>
+    <tr><td>Given a container, when I click Remove and confirm (typing the container name), then it is removed; running containers must be stopped first (Remove disabled otherwise).</td><td>Remove is enabled only for <code>exited</code>/<code>created</code>/<code>dead</code> rows. It opens <code>RemoveContainerDialog</code>, whose Remove container button is enabled only when the typed text equals the name exactly. <code>DELETE /api/containers/{id}</code> calls <code>engine.RemoveContainer</code>. That method inspects the container first and returns <code>ErrContainerRunning</code> (409 <code>container_running</code>) for running/paused/restarting, then removes with <code>Force: false, RemoveVolumes: false</code>.</td></tr>
+    <tr><td>Given an action fails, then I see the runtime's error message and the state is refreshed from the runtime.</td><td>Engine-reported failures come back as <code>*engine.ActionError{Message}</code>, which the API turns into 422 <code>{"error":"runtime_error","message":…}</code>. The page shows “&lt;Action&gt; “name” failed: &lt;message&gt;” and reloads the list on every outcome, success or failure. The Remove dialog shows the same text in place.</td></tr>
+    <tr><td>Given the app's own container is listed, when I view it, then Stop/Restart/Remove are disabled with "This is the dctri container".</td><td>At startup <code>internal/selfid</code> resolves dctri's container ID: <code>DCTRI_CONTAINER_ID</code>, else <code>/proc/self/mountinfo</code>, else <code>HOSTNAME</code>. <code>GET /api/containers</code> adds <code>"self": true</code> on that row, and the UI renders “This is the dctri container” in place of the buttons. The action handlers also refuse it with 409 <code>self_container</code>, so the API can't be used around the UI.</td></tr>
+    <tr><td>Given any action, when it completes, then an activity entry (user, action, container, result, time) is recorded.</td><td>Every action request with a well-formed id writes one <code>activity</code> row (migration 0008) through <code>activity.Store.Record</code> after the engine call returns: user id and username, <code>container.start|stop|restart|remove</code>, container id and name, <code>ok</code>/<code>error</code>, the error message, and the UTC time. Refusals (self, running, not found) are recorded as <code>error</code> too.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>No new routes.</strong> All changes are on <code>/containers</code> (<code>ContainersPage</code>), plus one new dialog.</li>
+  <li><strong>Actions column</strong>: a new last column, “Actions”. Its buttons depend on the row's state:
+    <table>
+      <thead><tr><th>State</th><th>Buttons</th></tr></thead>
+      <tbody>
+        <tr><td><code>running</code>, <code>restarting</code></td><td>Stop, Restart, Remove (disabled, “Stop the container first”)</td></tr>
+        <tr><td><code>paused</code></td><td>Stop, Remove (disabled, “Stop the container first”)</td></tr>
+        <tr><td><code>exited</code>, <code>created</code></td><td>Start, Remove</td></tr>
+        <tr><td><code>dead</code></td><td>Remove</td></tr>
+        <tr><td><code>removing</code></td><td>none</td></tr>
+        <tr><td>dctri's own container (<code>self</code>)</td><td>“This is the dctri container” with a lock icon, no buttons</td></tr>
+      </tbody>
+    </table>
+  </li>
+  <li><strong>Disabled Remove</strong>: rendered with MatButton's <code>[disabled]</code> plus <code>disabledInteractive</code>, which sets <code>aria-disabled="true"</code> and keeps it focusable. (Binding <code>aria-disabled</code> by hand doesn't work: MatButton overwrites it.) It carries <code>title</code> and <code>aria-describedby</code> pointing at a visually hidden “Stop the container first”.</li>
+  <li><strong>Per-row busy state</strong>: while an action runs, only that row is locked. The clicked button shows a spinner and “Starting…”, “Stopping…” or “Restarting…”, and the row's other buttons get <code>aria-disabled</code>. One action at a time per row; other rows stay usable. The Actions cell has a fixed minimum width (about 250px), so the busy label doesn't shift the table. The engine status text stays under the state chip, as on the current page.</li>
+  <li><strong>After an action</strong>: the page reloads the list without the full-table skeleton. The table stays on screen and swaps when the new list arrives. It then shows one banner above the heading, replacing any previous one:
+    <ul>
+      <li>success (<code>tone="ok"</code>, <code>role="status"</code>): “Started “x”.”, “Stopped “x”.”, “Restarted “x”.” or “Removed “x”.”;</li>
+      <li>failure (<code>tone="err"</code>, <code>role="alert"</code>): copy from the table in Edge cases.</li>
+    </ul>
+    Focus returns to the row's first enabled action button, or to the heading if the row is gone.</li>
+  <li><strong>Remove dialog</strong> (<code>new:RemoveContainerDialog</code>, modelled on <code>DeleteUserDialog</code>):
+    <ul>
+      <li>Copy: title “Remove “name”?”, body “The container is deleted. Named volumes are kept.”, field label “Type the container name to confirm”, the name as hint text underneath, buttons Cancel and “Remove container”.</li>
+      <li>The confirm button is <code>aria-disabled</code> until the text matches exactly.</li>
+      <li>While the request runs it shows “Removing…” with a spinner and the dialog sets <code>disableClose</code>.</li>
+      <li>It closes with <code>'removed'</code> or <code>'gone'</code>; errors stay inside the dialog.</li>
+    </ul>
+  </li>
+  <li><strong>Built deviation, sticky Actions column</strong>: real container names, image refs and compose projects are longer than the mockup's, so at 1280px the table no longer fits once Actions is added. The Actions cell is <code>position: sticky</code> on the right, with the card's felt background and a soft left shadow. When the table has to scroll sideways, the buttons stay visible and the other columns slide under them. The column headers, compose project and state text may wrap; names and image refs never do. After an action, focus moves to the row with <code>preventScroll</code>, and the row is scrolled in from its start, so the names stay visible.</li>
+  <li><strong>Upgrade button dropped.</strong> The story's sketch shows Upgrade; that belongs to story-021.</li>
+  <li><strong>Reused components</strong>: <code>Banner</code>, <code>StatusChip</code>, <code>MatButton.stitched</code>/<code>.danger</code>, <code>MatDialog</code>, <code>FormField</code>. <strong>New</strong>: <code>RemoveContainerDialog</code>, plus a small <code>container-actions.ts</code> helper that maps state to buttons. The self note is plain markup in the page template (<code>SelfContainerNote</code> in the mockups is only a label).</li>
+  <li><strong>New theme tokens</strong>: none. The mockups use the token names from <code>web/src/styles/_tokens.scss</code>, copied from designs #4, #5 and #9.</li>
+  <li><strong>ui-ux-pro-max</strong> (<code>--domain ux</code>: “destructive confirm dialog”, “loading button feedback”, “disabled button explanation”) settled three things: type-to-confirm for Remove, a visible success message rather than a silent reload, spinner and busy text on the acting button only, and a disabled state that is visibly different and explains why.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body (open this file in a browser). Each mockup is the build target for its screen and state. They supersede the story's sketches.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Containers</td><td>actions (idle)</td><td><a href="#mockup-containers-actions">mockup-containers-actions</a></td><td>StatusChip, MatButton.stitched(.danger), new:ContainerActions. Built deviation: the Actions column is sticky on the right when the table scrolls sideways, and headers, compose project and state text wrap (see UI / UX).</td></tr>
+    <tr><td>Containers</td><td>action-busy</td><td><a href="#mockup-containers-action-busy">mockup-containers-action-busy</a></td><td>MatButton.stitched with spinner</td></tr>
+    <tr><td>Containers</td><td>action-done</td><td><a href="#mockup-containers-action-done">mockup-containers-action-done</a></td><td>Banner (ok)</td></tr>
+    <tr><td>Containers</td><td>action-error</td><td><a href="#mockup-containers-action-error">mockup-containers-action-error</a></td><td>Banner (err). Changed from the sketch: the refreshed table is shown under the banner instead of a “List refreshed…” card</td></tr>
+    <tr><td>Remove container dialog</td><td>confirm (empty)</td><td><a href="#mockup-remove-confirm">mockup-remove-confirm</a></td><td>MatDialog, FormField, new:RemoveContainerDialog</td></tr>
+    <tr><td>Remove container dialog</td><td>confirm-typed</td><td><a href="#mockup-remove-confirm-typed">mockup-remove-confirm-typed</a></td><td>same</td></tr>
+    <tr><td>Remove container dialog</td><td>removing</td><td><a href="#mockup-remove-removing">mockup-remove-removing</a></td><td>same</td></tr>
+    <tr><td>Remove container dialog</td><td>error</td><td><a href="#mockup-remove-error">mockup-remove-error</a></td><td>Banner (err)</td></tr>
+  </tbody>
+</table>
+<p>The loading, empty, error and runtime-down states of the page are unchanged from design #9.</p>
+
+<h2>Architecture</h2>
+<h3>Backend (Go)</h3>
+<ul>
+  <li><strong><code>internal/engine/actions.go</code></strong> (new). These are added to <code>Runtime</code>:
+<pre><code>// Each inspects the container first and returns its ref (name, state as
+// inspected) even when the action fails, so callers can log the name.
+StartContainer(ctx context.Context, id string) (ContainerRef, error)
+StopContainer(ctx context.Context, id string) (ContainerRef, error)    // engine default timeout
+RestartContainer(ctx context.Context, id string) (ContainerRef, error) // engine default timeout
+RemoveContainer(ctx context.Context, id string) (ContainerRef, error)  // Force:false, RemoveVolumes:false
+
+var ErrContainerNotFound = errors.New("container not found")
+var ErrContainerRunning  = errors.New("container is running")
+
+// ActionError is a failure the engine reported (not a transport failure).
+type ActionError struct{ Message string }
+func (e *ActionError) Error() string { return e.Message }
+
+const ActionTimeout = 2 * time.Minute</code></pre>
+  How the methods work:
+  <ul>
+    <li>They run through a <code>doWithin(ctx, ActionTimeout, fn)</code> variant of <code>do</code>. <code>do</code> keeps <code>ListTimeout</code>; the new variant just takes the timeout as a parameter.</li>
+    <li>Error mapping:
+      <ul>
+        <li><code>cerrdefs.IsNotFound</code> becomes <code>ErrContainerNotFound</code>.</li>
+        <li>Unavailable or transport errors stay as they are, so <code>runtimeErr</code> still answers 503.</li>
+        <li>Any other SDK error becomes <code>*ActionError</code>. Its message is the engine's text with the SDK's “Error response from daemon: ” prefix stripped.</li>
+      </ul>
+    </li>
+    <li><code>ContainerStart</code> on an already running container answers 304, which the SDK treats as success, so a double click is harmless.</li>
+  </ul></li>
+  <li><strong><code>internal/selfid</code></strong> (new): <code>Detect(override string, mountinfo io.Reader, hostname string) string</code> returns a container ID or a short-ID prefix, and <code>""</code> when dctri isn't in a container. It tries these in order:
+    <ol>
+      <li><code>DCTRI_CONTAINER_ID</code>, when set.</li>
+      <li>The first 64-hex ID in <code>/proc/self/mountinfo</code> on a <code>/containers/&lt;id&gt;/</code> path (Docker) or <code>/overlay-containers/&lt;id&gt;/</code> path (Podman).</li>
+      <li><code>HOSTNAME</code>, if it is 12+ hex characters.</li>
+    </ol>
+    Only the sources of the <code>/etc/hostname</code>, <code>/etc/hosts</code> and <code>/etc/resolv.conf</code> mounts are read, so overlay2 layer IDs are never mistaken for the container. <code>Matches(self, id string) bool</code> is a prefix match, and <code>IsID</code> validates <code>DCTRI_CONTAINER_ID</code> (12 to 64 lowercase hex characters). It is called once in <code>main.go</code>, logged at info (“dctri container: &lt;short id&gt;” or “not running in a container”), and passed in as <code>Deps.SelfContainerID</code>. <code>internal/config</code> gains <code>ContainerID</code> (<code>DCTRI_CONTAINER_ID</code>).</li>
+  <li><strong><code>internal/activity</code></strong> (new): <code>Store{DB, Now}</code> with <code>Record(ctx, Entry) error</code>. <code>Entry{UserID, Username, Action, TargetID, TargetName, Result, Message string}</code>. Action constants <code>ContainerStart</code>, <code>ContainerStop</code>, <code>ContainerRestart</code>, <code>ContainerRemove</code>. In <code>httpapi.Deps</code> it is the interface <code>ActivityRecorder</code>.</li>
+  <li><strong><code>internal/httpapi/container_actions.go</code></strong> (new):
+    <ul>
+      <li>Routes, inside <code>protected</code> (any signed-in user, same-origin enforced):
+        <ul>
+          <li><code>POST /api/containers/{id}/start</code></li>
+          <li><code>POST /api/containers/{id}/stop</code></li>
+          <li><code>POST /api/containers/{id}/restart</code></li>
+          <li><code>DELETE /api/containers/{id}</code></li>
+        </ul>
+      </li>
+      <li>Each handler takes these steps:
+        <ol>
+          <li>Validate that <code>id</code> matches <code>^[0-9a-f]{64}$</code>; if not, 404 <code>container_not_found</code> with no activity row.</li>
+          <li>If <code>selfid.Matches</code>, answer 409 <code>self_container</code>.</li>
+          <li>Otherwise call the engine and map the result to the response.</li>
+          <li>Record activity, and only log an error if the write fails (the action already happened).</li>
+          <li>Write the response.</li>
+        </ol>
+      </li>
+      <li><code>containers.go</code> adds <code>Self bool `json:"self"`</code> to <code>containerJSON</code>.</li>
+    </ul></li>
+  <li><strong>Responses</strong>:
+    <table>
+      <thead><tr><th>Outcome</th><th>Status and body</th><th>Activity result</th></tr></thead>
+      <tbody>
+        <tr><td>done</td><td>204</td><td><code>ok</code></td></tr>
+        <tr><td>not found</td><td>404 <code>{"error":"container_not_found"}</code></td><td><code>error</code>, “not found”</td></tr>
+        <tr><td>self</td><td>409 <code>{"error":"self_container"}</code></td><td><code>error</code>, “refused: dctri container”</td></tr>
+        <tr><td>remove while running</td><td>409 <code>{"error":"container_running"}</code></td><td><code>error</code>, “refused: container is running”</td></tr>
+        <tr><td>engine error</td><td>422 <code>{"error":"runtime_error","message":"…"}</code></td><td><code>error</code>, the message</td></tr>
+        <tr><td>runtime down</td><td>503 <code>runtime_unavailable</code> (existing <code>runtimeErr</code>)</td><td><code>error</code>, “runtime unavailable”</td></tr>
+        <tr><td>other</td><td>500 <code>internal</code></td><td><code>error</code>, “internal error”</td></tr>
+      </tbody>
+    </table>
+    When the engine never returned a name (not found, runtime down), <code>target_name</code> is <code>''</code>.</li>
+</ul>
+<h3>Frontend (Angular)</h3>
+<ul>
+  <li><code>core/containers/containers.model.ts</code>:
+    <ul>
+      <li><code>ContainerRow</code> gains <code>self: boolean</code>.</li>
+      <li>New types:
+<pre><code>export type ContainerAction = 'start' | 'stop' | 'restart' | 'remove';
+export type ContainerActionResult =
+  | { kind: 'ok' }
+  | { kind: 'not-found' }
+  | { kind: 'self' }
+  | { kind: 'running' }
+  | { kind: 'runtime-error'; message: string }
+  | { kind: 'runtime-down' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };</code></pre></li>
+    </ul></li>
+  <li><code>ContainersService.act(id, action): Observable&lt;ContainerActionResult&gt;</code>. It sends POST for start/stop/restart and DELETE for remove.</li>
+  <li><code>containers/container-actions.ts</code> (new, pure): <code>actionsFor(row): { action: ContainerAction; enabled: boolean; reason?: string }[]</code> holds the state table above, with <code>[]</code> for <code>self</code>. <code>busyLabel(action)</code> returns the “…ing” label, and <code>doneMessage</code>/<code>failMessage</code> return the banner copy.</li>
+  <li><code>ContainersPage</code> gains these signals:
+    <ul>
+      <li><code>busy = signal&lt;Record&lt;string, ContainerAction&gt;&gt;({})</code>, keyed by container id.</li>
+      <li><code>notice = signal&lt;{ tone: 'ok' | 'err'; text: string } | null&gt;(null)</code>.</li>
+    </ul>
+    Methods:
+    <ul>
+      <li><code>run(row, action)</code> handles start, stop and restart directly. For remove it opens the dialog first.</li>
+      <li><code>refresh()</code> reloads in place: unlike <code>load()</code>, it keeps <code>state</code> at <code>ok</code> until the response arrives, then replaces it.</li>
+    </ul>
+    A <code>runtime-down</code> result needs no special code: <code>runtimeInterceptor</code> already marks the runtime down, and the page's existing effect reloads when it's back.</li>
+  <li><code>containers/remove-container-dialog.{ts,html,scss}</code> (new): data <code>{ container: ContainerRow }</code>, result <code>'removed' | 'gone' | 'failed' | 'runtime-down' | undefined</code>. <code>'failed'</code> means it was closed after showing an error, and the page then re-reads the list (AC 4). state <code>confirm | removing | error(text)</code>. The typed text is a signal (<code>typed</code>) with a <code>matches</code> computed value, and Enter submits through the form.</li>
+</ul>
+
+<h2>Data</h2>
+<ul>
+  <li><strong>Migration <code>internal/db/migrations/0008_activity.sql</code></strong>:
+<pre><code>-- Activity log (story 019). One row per user action; story 024 backs it up.
+-- user_id follows the deleted-user rule (design #5): the username is kept.
+CREATE TABLE activity (
+  id          TEXT PRIMARY KEY CHECK (length(id) = 36),   -- UUIDv7: sorts by time
+  user_id     TEXT REFERENCES users (id) ON DELETE SET NULL,
+  username    TEXT NOT NULL,
+  action      TEXT NOT NULL CHECK (action IN
+                ('container.start', 'container.stop', 'container.restart', 'container.remove')),
+  target_id   TEXT NOT NULL,                               -- full container id
+  target_name TEXT NOT NULL DEFAULT '',
+  result      TEXT NOT NULL CHECK (result IN ('ok', 'error')),
+  message     TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL                                -- "2006-01-02T15:04:05.000Z", UTC
+);</code></pre>
+  Later stories that log new actions (upgrade, schedules, backup) widen the <code>action</code> CHECK in their own migration. There is no index yet: nothing reads the table.</li>
+  <li><strong>API</strong>: the four routes above. <code>GET /api/containers</code> rows gain <code>"self": boolean</code>.</li>
+  <li><strong>Mapping</strong>: SDK types stay inside <code>engine</code>. <code>httpapi</code> sees only <code>ContainerRef</code> and the error values, and the UI sees only JSON.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>What the user sees</th></tr></thead>
+  <tbody>
+    <tr><td>Engine reports an error (port in use, image missing, removal already in progress)</td><td>Err banner “Start “homeassistant” failed: &lt;engine message&gt;”. In the Remove dialog it shows in place and Retry is possible. The list reloads.</td></tr>
+    <tr><td>Container vanished (404), e.g. removed from the CLI</td><td>Err banner ““web” no longer exists.” The list reloads. The Remove dialog closes with <code>'gone'</code>, which leads to the same banner.</td></tr>
+    <tr><td>Remove while running (409 <code>container_running</code>; state changed since the list loaded)</td><td>In the dialog: “Stop “web” before removing it.” The list reloads.</td></tr>
+    <tr><td>Self container via the API (409 <code>self_container</code>)</td><td>Err banner “This is the dctri container.” Not reachable from the UI.</td></tr>
+    <tr><td>Runtime down (503)</td><td>The page switches to its existing runtime-down state (design #9) via the interceptor. No action banner.</td></tr>
+    <tr><td>Server error (500)</td><td>Err banner “Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.”</td></tr>
+    <tr><td>Server unreachable</td><td>Err banner “Couldn’t reach the server. Check that the dctri container is running with <code>docker compose ps</code>, then try again.” The page still tries to reload.</td></tr>
+    <tr><td>Podman Restart</td><td>Podman's Docker-compatible restart doesn't wait for the stop timeout when none is passed, while Stop does. dctri passes no timeout in either case, so each runtime's own default applies (AC 2).</td></tr>
+    <tr><td>Stop takes long (container ignores SIGTERM)</td><td>The button shows “Stopping…” until the engine's timeout, then the engine kills the container and the request returns 204. <code>ActionTimeout</code> (2 min) is only a backstop and ends as 422 with “timed out after 2m0s”.</td></tr>
+    <tr><td>User navigates away mid-action</td><td>The request is cancelled client-side. The server finishes or aborts with the request context; activity is still recorded.</td></tr>
+    <tr><td>Two tabs act on the same container</td><td>Docker serialises. Start on a running container is a no-op (304); Stop on a stopped one is a no-op too. Both reload to the real state.</td></tr>
+    <tr><td>Self not detected (custom setup)</td><td>No row is marked self. The server can't refuse what it can't see, and the README says to set <code>DCTRI_CONTAINER_ID</code> in that case.</td></tr>
+    <tr><td>Activity write fails</td><td>Nothing in the UI; the action's result stands. An error is logged with the entry's fields.</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong><code>engine/actions_test.go</code></strong> (fake Docker API over <code>httptest</code>, as in <code>containers_test.go</code>):
+    <ul>
+      <li><code>TestStopContainer_UsesEngineDefaultTimeout</code>: no <code>t</code> query parameter is sent.</li>
+      <li><code>TestRemoveContainer_RefusesRunning</code>: covers running, paused and restarting; no DELETE is sent.</li>
+      <li><code>TestRemoveContainer_KeepsVolumes</code>: <code>v=0</code>, <code>force=0</code>.</li>
+      <li><code>TestAction_NotFound</code>: returns <code>ErrContainerNotFound</code>.</li>
+      <li><code>TestAction_EngineError</code>: returns <code>*ActionError</code> with the daemon prefix stripped.</li>
+      <li><code>TestAction_Unavailable</code>: wraps <code>ErrUnavailable</code>.</li>
+      <li><code>TestStartContainer_AlreadyRunning304</code>: treated as ok.</li>
+    </ul></li>
+  <li><strong><code>selfid/selfid_test.go</code></strong>: env override wins; Docker mountinfo fixture; Podman mountinfo fixture; hostname fallback; non-hex hostname gives <code>""</code>; <code>Matches</code> on prefix and full id.</li>
+  <li><strong><code>activity/store_test.go</code></strong>: Record writes every field with a UUIDv7 id and UTC time; the CHECK rejects an unknown action.</li>
+  <li><strong><code>db/migrate_0008_test.go</code></strong>: the table exists after migrate, and a user delete sets <code>user_id</code> to NULL but keeps <code>username</code>.</li>
+  <li><strong><code>httpapi/container_actions_test.go</code></strong>:
+    <ul>
+      <li><code>TestContainerAction_StatusMapping</code>: each outcome in the Responses table, asserting the status, the body and the recorded activity.</li>
+      <li><code>TestContainerAction_BadID404NoActivity</code></li>
+      <li><code>TestContainerAction_SelfRefused</code></li>
+      <li><code>TestContainerAction_RequiresSession</code></li>
+      <li><code>TestContainerAction_CrossOriginRejected</code></li>
+      <li><code>TestContainerAction_ActivityWriteFailureStillReturns204</code></li>
+      <li>In <code>containers_test.go</code>: <code>TestListContainers_MarksSelf</code>.</li>
+    </ul></li>
+  <li><strong>Web</strong>:
+    <ul>
+      <li><code>container-actions.spec.ts</code>: the state table, row by row, including self.</li>
+      <li><code>containers.service.spec.ts</code>: each method and URL, and each status mapped to a <code>ContainerActionResult</code>.</li>
+      <li><code>containers-page.spec.ts</code>:
+        <ul>
+          <li>the Actions column renders per state;</li>
+          <li>the clicked button shows busy text and its siblings are disabled;</li>
+          <li>success shows the ok banner and refreshes in place (no skeleton);</li>
+          <li>a runtime error shows the message and refreshes;</li>
+          <li>the self row shows the note;</li>
+          <li>focus returns to the row after an action.</li>
+        </ul></li>
+      <li><code>remove-container-dialog.spec.ts</code>:
+        <ul>
+          <li>the button is disabled until the name matches exactly (case and whitespace);</li>
+          <li>removing shows busy and disableClose;</li>
+          <li>an error stays open and can be retried;</li>
+          <li>404 closes with <code>'gone'</code>;</li>
+          <li>409 running shows the stop-first copy.</li>
+        </ul></li>
+    </ul></li>
+  <li><strong>Manual / smoke</strong>: on Docker and on Podman (<code>compose.podman.yaml</code>):
+    <ol>
+      <li>Start, stop and restart a throwaway <code>nginx</code>.</li>
+      <li>Start a container on a port that is already taken, to see the error banner.</li>
+      <li>Remove a stopped container and check its named volume is still listed by <code>docker volume ls</code>.</li>
+      <li>Confirm the dctri row shows the note, and that <code>curl -X POST …/stop</code> against dctri's own id returns 409.</li>
+      <li>Check the rows with <code>sqlite3 /data/dctri.db 'select * from activity'</code>.</li>
+    </ol></li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>An Activity page or API to read the log (a later story; story-024 only backs it up).</li>
+  <li>Upgrade and pull (stories 020 and 021), and the Upgrade button from the sketch.</li>
+  <li>Pause/unpause, kill, force-remove, removing volumes, and custom stop timeouts.</li>
+  <li>Bulk actions on several containers.</li>
+  <li>Restricting actions to admins (decided: any signed-in user).</li>
+  <li>Live state updates via events or polling: the list refreshes only after an action or a reload.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps; each leaves the project compiling and its tests green:</p>
+<ol>
+  <li>☑ Migration <code>0008_activity.sql</code>, <code>internal/activity</code> Store with tests, and <code>migrate_0008_test.go</code>.</li>
+  <li>☑ <code>internal/selfid</code> (Detect, Matches, mountinfo fixtures), <code>config.ContainerID</code>, and wiring in <code>main.go</code> with a startup log line.</li>
+  <li>☑ Engine: <code>doWithin</code>, the four action methods, the error types and the <code>Runtime</code> interface additions, with <code>actions_test.go</code>. Update the test fakes that implement <code>Runtime</code>.</li>
+  <li>☑ HTTP: the <code>self</code> field on the list, <code>container_actions.go</code> routes, status mapping, activity recording and <code>Deps</code> wiring, with tests.</li>
+  <li>☑ Web core: the model types, <code>ContainersService.act</code> and the <code>self</code> field, with specs.</li>
+  <li>☑ Web page: <code>container-actions.ts</code>, the Actions column, per-row busy state, in-place refresh, banners and focus handling, with specs. Match the mockups <code>containers-actions</code>, <code>-action-busy</code>, <code>-action-done</code> and <code>-action-error</code>.</li>
+  <li>☑ Web dialog: <code>RemoveContainerDialog</code>, wired from the page, with specs. Match the four <code>remove-*</code> mockups.</li>
+  <li>☑ Docs and smoke: a README note on <code>DCTRI_CONTAINER_ID</code>, a <code>scripts/smoke.sh</code> step for start/stop on a throwaway container, and the manual Docker and Podman checks.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-containers-actions" data-screen="containers" data-state="actions" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — actions (idle) <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Scans</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> alice <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3><span class="toggle" data-component="MatSlideToggle"><span class="tog on"><i></i></span><span>Show stopped</span></span></div><p class="muted">6 containers, 3 running.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th><th scope="col">Ports</th><th scope="col">Compose project</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead><tbody><tr><td><strong>db</strong></td><td class="img"><a class="link" data-component="routerLink">postgres:16.1</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 3 days</div></td><td><span class="muted">—</span></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm" data-component="MatButton.stitched">Restart</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>web</strong></td><td class="img"><a class="link" data-component="routerLink">nginx:1.25.3</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 3 days</div></td><td><code>0.0.0.0:80→80</code></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm" data-component="MatButton.stitched">Restart</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>backup</strong></td><td class="img"><a class="link" data-component="routerLink">restic/restic:0.16.4</a></td><td class="st"><span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>paused</span><div class="small muted">Up 5 days (Paused)</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-01</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>dctri</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/minhducnguyen189/dctri:1.0.0</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 2 days</div></td><td><code>0.0.0.0:8080→8080</code></td><td>dctri</td><td class="date">2026-12-18</td><td class="acts" data-component="new:ContainerActions"><span class="self" data-component="new:SelfContainerNote"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> This is the dctri container</span></td></tr><tr><td><strong>homeassistant</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/home-assistant/home-assistant:2024.1</a></td><td class="st"><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span><div class="small muted">Exited (1) 2 hours ago</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-11-20</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr><tr><td><strong>migrate-once</strong></td><td class="img"><a class="link" data-component="routerLink">busybox:1.36</a></td><td class="st"><span class="chip " data-component="StatusChip">created</span><div class="small muted">Created</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-19</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">Actions by state: running/restarting → Stop, Restart, Remove (disabled); paused → Stop, Remove (disabled); exited/created → Start, Remove; dead → Remove; removing → none. The dctri row shows the note instead of buttons. Disabled Remove has title and aria-describedby “Stop the container first”.</p>
+</figure>
+<figure class="mockup" id="mockup-containers-action-busy" data-screen="containers" data-state="action-busy" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — action running (Stop on “web”) <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Scans</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> alice <span class="btn sm">Log out</span></span></div><div class="content"><div class="row sp"><h3>Containers</h3><span class="toggle" data-component="MatSlideToggle"><span class="tog on"><i></i></span><span>Show stopped</span></span></div><p class="muted">6 containers, 3 running.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th><th scope="col">Ports</th><th scope="col">Compose project</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead><tbody><tr><td><strong>db</strong></td><td class="img"><a class="link" data-component="routerLink">postgres:16.1</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 3 days</div></td><td><span class="muted">—</span></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm" data-component="MatButton.stitched">Restart</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>web</strong></td><td class="img"><a class="link" data-component="routerLink">nginx:1.25.3</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 3 days</div></td><td><code>0.0.0.0:80→80</code></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm busy" data-component="MatButton.stitched" aria-disabled="true"><span class="spin" aria-hidden="true"></span>Stopping…</span><span class="btn sm off" data-component="MatButton.stitched">Restart</span><span class="btn sm danger off" data-component="MatButton.stitched.danger">Remove</span></td></tr><tr><td><strong>backup</strong></td><td class="img"><a class="link" data-component="routerLink">restic/restic:0.16.4</a></td><td class="st"><span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>paused</span><div class="small muted">Up 5 days (Paused)</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-01</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>dctri</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/minhducnguyen189/dctri:1.0.0</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 2 days</div></td><td><code>0.0.0.0:8080→8080</code></td><td>dctri</td><td class="date">2026-12-18</td><td class="acts" data-component="new:ContainerActions"><span class="self" data-component="new:SelfContainerNote"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> This is the dctri container</span></td></tr><tr><td><strong>homeassistant</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/home-assistant/home-assistant:2024.1</a></td><td class="st"><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span><div class="small muted">Exited (1) 2 hours ago</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-11-20</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr><tr><td><strong>migrate-once</strong></td><td class="img"><a class="link" data-component="routerLink">busybox:1.36</a></td><td class="st"><span class="chip " data-component="StatusChip">created</span><div class="small muted">Created</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-19</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">Only the acting row is locked: the clicked button shows a spinner and “Stopping…” (Starting…, Restarting…), its siblings are disabled. Other rows stay usable. The table gets aria-busy on the row.</p>
+</figure>
+<figure class="mockup" id="mockup-containers-action-done" data-screen="containers" data-state="action-done" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — action succeeded, list reloaded <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Scans</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> alice <span class="btn sm">Log out</span></span></div><div class="content"><div class="banner ok" role="status" data-component="Banner"><strong>Stopped “web”.</strong></div><div class="row sp"><h3>Containers</h3><span class="toggle" data-component="MatSlideToggle"><span class="tog on"><i></i></span><span>Show stopped</span></span></div><p class="muted">6 containers, 2 running.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th><th scope="col">Ports</th><th scope="col">Compose project</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead><tbody><tr><td><strong>db</strong></td><td class="img"><a class="link" data-component="routerLink">postgres:16.1</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 3 days</div></td><td><span class="muted">—</span></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm" data-component="MatButton.stitched">Restart</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>web</strong></td><td class="img"><a class="link" data-component="routerLink">nginx:1.25.3</a></td><td class="st"><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span><div class="small muted">Exited (0) 2 seconds ago</div></td><td><span class="muted">—</span></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr><tr><td><strong>backup</strong></td><td class="img"><a class="link" data-component="routerLink">restic/restic:0.16.4</a></td><td class="st"><span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>paused</span><div class="small muted">Up 5 days (Paused)</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-01</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>dctri</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/minhducnguyen189/dctri:1.0.0</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 2 days</div></td><td><code>0.0.0.0:8080→8080</code></td><td>dctri</td><td class="date">2026-12-18</td><td class="acts" data-component="new:ContainerActions"><span class="self" data-component="new:SelfContainerNote"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> This is the dctri container</span></td></tr><tr><td><strong>homeassistant</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/home-assistant/home-assistant:2024.1</a></td><td class="st"><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span><div class="small muted">Exited (1) 2 hours ago</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-11-20</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr><tr><td><strong>migrate-once</strong></td><td class="img"><a class="link" data-component="routerLink">busybox:1.36</a></td><td class="st"><span class="chip " data-component="StatusChip">created</span><div class="small muted">Created</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-19</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">Success banner (role=status) above the heading: Started “x”. / Stopped “x”. / Restarted “x”. / Removed “x”. It stays until the next action or navigation. Row state comes from the reload, not from an optimistic update.</p>
+</figure>
+<figure class="mockup" id="mockup-containers-action-error" data-screen="containers" data-state="action-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Containers — action failed, list reloaded <span class="url">/containers</span></figcaption>
+  <div class="frame frame-desktop">
+<div class="app" data-component="AppShell"><div class="side"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg> Images</div><div class="nav on"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg> Containers</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Scans</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/></svg> Users</div><div class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg> Settings</div></div><div class="main"><div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/></svg> Host: <strong>Docker 27.3.1</strong></span><span class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg> alice <span class="btn sm">Log out</span></span></div><div class="content"><div class="banner err" role="alert" data-component="Banner"><strong>Start “homeassistant” failed:</strong> <span class="msg">driver failed programming external connectivity on endpoint homeassistant: Bind for 0.0.0.0:8123 failed: port is already allocated</span></div><div class="row sp"><h3>Containers</h3><span class="toggle" data-component="MatSlideToggle"><span class="tog on"><i></i></span><span>Show stopped</span></span></div><p class="muted">6 containers, 3 running.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Image</th><th scope="col">State</th><th scope="col">Ports</th><th scope="col">Compose project</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead><tbody><tr><td><strong>db</strong></td><td class="img"><a class="link" data-component="routerLink">postgres:16.1</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 3 days</div></td><td><span class="muted">—</span></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm" data-component="MatButton.stitched">Restart</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>web</strong></td><td class="img"><a class="link" data-component="routerLink">nginx:1.25.3</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 3 days</div></td><td><code>0.0.0.0:80→80</code></td><td>blog</td><td class="date">2026-12-03</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm" data-component="MatButton.stitched">Restart</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>backup</strong></td><td class="img"><a class="link" data-component="routerLink">restic/restic:0.16.4</a></td><td class="st"><span class="chip warn" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 7v6M12 17h.01"/></svg>paused</span><div class="small muted">Up 5 days (Paused)</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-01</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Stop</span><span class="btn sm danger off" data-component="MatButton.stitched.danger" title="Stop the container first" aria-disabled="true">Remove</span></td></tr><tr><td><strong>dctri</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/minhducnguyen189/dctri:1.0.0</a></td><td class="st"><span class="chip ok" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>running</span><div class="small muted">Up 2 days</div></td><td><code>0.0.0.0:8080→8080</code></td><td>dctri</td><td class="date">2026-12-18</td><td class="acts" data-component="new:ContainerActions"><span class="self" data-component="new:SelfContainerNote"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> This is the dctri container</span></td></tr><tr><td><strong>homeassistant</strong></td><td class="img"><a class="link" data-component="routerLink">ghcr.io/home-assistant/home-assistant:2024.1</a></td><td class="st"><span class="chip bad" data-component="StatusChip"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>exited</span><div class="small muted">Exited (1) 2 hours ago</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-11-20</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr><tr><td><strong>migrate-once</strong></td><td class="img"><a class="link" data-component="routerLink">busybox:1.36</a></td><td class="st"><span class="chip " data-component="StatusChip">created</span><div class="small muted">Created</div></td><td><span class="muted">—</span></td><td><span class="muted">—</span></td><td class="date">2026-12-19</td><td class="acts" data-component="new:ContainerActions"><span class="btn sm" data-component="MatButton.stitched">Start</span><span class="btn sm danger" data-component="MatButton.stitched.danger">Remove</span></td></tr></tbody></table></div></div></div></div>
+  </div>
+  <p class="note">AC 4: “&lt;Action&gt; “name” failed:” then the engine’s message verbatim (monospace). Other failures use the copy table in Edge cases. The list reloads either way, so the row shows the runtime’s real state.</p>
+</figure>
+<figure class="mockup" id="mockup-remove-confirm" data-screen="remove" data-state="confirm" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Remove container dialog — confirm (empty)</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="remove-title" data-component="MatDialog new:RemoveContainerDialog"><h3 id="remove-title">Remove “homeassistant”?</h3><p>The container is deleted. Named volumes are kept.</p><div class="field"><label>Type the container name to confirm</label><div class="input focus" data-component="FormField"><span class="ph"></span></div><div class="hint">homeassistant</div></div><div class="actions"><span class="btn text" data-component="MatButton.stitched">Cancel</span><span class="btn danger off" data-component="MatButton.stitched.danger" aria-disabled="true">Remove container</span></div></div></div>
+  </div>
+  <p class="note">Opened from a row’s Remove. Focus starts in the field. Remove container stays disabled until the field equals the name exactly (case-sensitive, no trimming).</p>
+</figure>
+<figure class="mockup" id="mockup-remove-confirm-typed" data-screen="remove" data-state="confirm-typed" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Remove container dialog — name typed</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="remove-title" data-component="MatDialog new:RemoveContainerDialog"><h3 id="remove-title">Remove “homeassistant”?</h3><p>The container is deleted. Named volumes are kept.</p><div class="field"><label>Type the container name to confirm</label><div class="input focus" data-component="FormField">homeassistant</div><div class="hint">homeassistant</div></div><div class="actions"><span class="btn text" data-component="MatButton.stitched">Cancel</span><span class="btn danger" data-component="MatButton.stitched.danger">Remove container</span></div></div></div>
+  </div>
+  <p class="note">Enter in the field submits once the names match.</p>
+</figure>
+<figure class="mockup" id="mockup-remove-removing" data-screen="remove" data-state="removing" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Remove container dialog — removing</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="remove-title" data-component="MatDialog new:RemoveContainerDialog"><h3 id="remove-title">Remove “homeassistant”?</h3><p>The container is deleted. Named volumes are kept.</p><div class="field"><label>Type the container name to confirm</label><div class="input" data-component="FormField">homeassistant</div><div class="hint">homeassistant</div></div><div class="actions"><span class="btn text off" data-component="MatButton.stitched" aria-disabled="true">Cancel</span><span class="btn danger busy" data-component="MatButton.stitched.danger" aria-disabled="true"><span class="spin" aria-hidden="true"></span>Removing…</span></div></div></div>
+  </div>
+  <p class="note">Esc and backdrop click are ignored while removing (disableClose), as in DeleteUserDialog.</p>
+</figure>
+<figure class="mockup" id="mockup-remove-error" data-screen="remove" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Remove container dialog — error</figcaption>
+  <div class="frame frame-desktop">
+<div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="remove-title" data-component="MatDialog new:RemoveContainerDialog"><h3 id="remove-title">Remove “homeassistant”?</h3><p>The container is deleted. Named volumes are kept.</p><div class="field"><label>Type the container name to confirm</label><div class="input" data-component="FormField">homeassistant</div><div class="hint">homeassistant</div></div><div class="banner err" role="alert" data-component="Banner"><strong>Remove “homeassistant” failed:</strong> <span class="msg">removal of container homeassistant is already in progress</span></div><div class="actions"><span class="btn text" data-component="MatButton.stitched">Cancel</span><span class="btn danger" data-component="MatButton.stitched.danger">Remove container</span></div></div></div>
+  </div>
+  <p class="note">The dialog stays open with the error; Remove container can be retried. 404 closes the dialog with “gone” and the page shows “homeassistant” no longer exists.</p>
+</figure>
+</section>
+</body>
+</html>

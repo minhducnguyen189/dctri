@@ -15,19 +15,23 @@ import (
 
 // Deps are the collaborators the handlers need.
 type Deps struct {
-	DB           *sql.DB
-	Engine       engine.Runtime
-	Users        UserStore
-	Sessions     SessionStore
-	Limiter      LoginLimiter
-	Scans        ScanQueue    // scan.Queue in production
-	Registry     RegistryTags // registry.Service in production
-	Evaluations  Evaluations  // evaluate.Service in production
-	CookieSecure auth.CookieSecureMode
-	Version      string
-	SPA          http.Handler
-	Logger       *slog.Logger
-	Now          func() time.Time // defaults to time.Now; tests pin it
+	DB          *sql.DB
+	Engine      engine.Runtime
+	Users       UserStore
+	Sessions    SessionStore
+	Limiter     LoginLimiter
+	Scans       ScanQueue        // scan.Queue in production
+	Registry    RegistryTags     // registry.Service in production
+	Evaluations Evaluations      // evaluate.Service in production
+	Activity    ActivityRecorder // activity.Store in production
+	// SelfContainerID is dctri's own container (selfid.Detect), "" when
+	// unknown. It is marked in the list and refused by the action routes.
+	SelfContainerID string
+	CookieSecure    auth.CookieSecureMode
+	Version         string
+	SPA             http.Handler
+	Logger          *slog.Logger
+	Now             func() time.Time // defaults to time.Now; tests pin it
 }
 
 // NewServer returns the root handler. Only health, setup and login are
@@ -66,6 +70,12 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("GET /api/images/{id}", img.detail)
 	ctr := &containersHandler{deps: d}
 	protected.HandleFunc("GET /api/containers", ctr.list)
+	// Any signed-in user can start, stop, restart and remove (story 019).
+	ca := &containerActionsHandler{deps: d}
+	protected.HandleFunc("POST /api/containers/{id}/start", ca.handle(startAction))
+	protected.HandleFunc("POST /api/containers/{id}/stop", ca.handle(stopAction))
+	protected.HandleFunc("POST /api/containers/{id}/restart", ca.handle(restartAction))
+	protected.HandleFunc("DELETE /api/containers/{id}", ca.handle(removeAction))
 	// Any signed-in user can scan and see the queue (story 011).
 	sc := &scansHandler{deps: d}
 	protected.HandleFunc("POST /api/scans", sc.create)

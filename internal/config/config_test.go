@@ -19,7 +19,7 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 	if cfg.Addr != ":8080" || cfg.DataDir != "/data" || cfg.TrivyCacheDir != "/cache/trivy" ||
 		cfg.RuntimeSocket != "" || cfg.LogLevel != slog.LevelInfo || cfg.CookieSecure != auth.SecureAuto ||
-		cfg.ScanTimeout != 15*time.Minute {
+		cfg.ScanTimeout != 15*time.Minute || cfg.ContainerID != "" {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 	if got := cfg.DBPath(); got != "/data/dctri.db" {
@@ -39,13 +39,14 @@ func TestLoad_Overrides(t *testing.T) {
 		"DCTRI_LOG_LEVEL":      "debug",
 		"DCTRI_COOKIE_SECURE":  "true",
 		"DCTRI_SCAN_TIMEOUT":   "1h30m",
+		"DCTRI_CONTAINER_ID":   "A1B2C3D4E5F6",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Addr != "127.0.0.1:9090" || cfg.DataDir != "/tmp/d" || cfg.TrivyCacheDir != "/tmp/c" ||
 		cfg.RuntimeSocket != "/run/podman/podman.sock" || cfg.LogLevel != slog.LevelDebug || cfg.CookieSecure != auth.SecureAlways ||
-		cfg.ScanTimeout != 90*time.Minute {
+		cfg.ScanTimeout != 90*time.Minute || cfg.ContainerID != "a1b2c3d4e5f6" {
 		t.Fatalf("overrides not applied: %+v", cfg)
 	}
 	if got := cfg.HealthURL(); got != "http://127.0.0.1:9090/api/health" {
@@ -61,6 +62,7 @@ func TestLoad_InvalidValues(t *testing.T) {
 		"bad scan timeout":  {"DCTRI_SCAN_TIMEOUT": "15"},
 		"zero scan timeout": {"DCTRI_SCAN_TIMEOUT": "0s"},
 		"negative timeout":  {"DCTRI_SCAN_TIMEOUT": "-5m"},
+		"bad container id":  {"DCTRI_CONTAINER_ID": "dctri"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := load(env(m)); err == nil {

@@ -1,4 +1,17 @@
 @let s = state();
+@if (notice(); as n) {
+  <app-banner [tone]="n.tone" [attr.role]="n.tone === 'ok' ? 'status' : 'alert'" class="notice">
+    <strong>{{ n.title }}</strong>
+    @if (n.message) {
+      {{ ' ' }}<span class="msg">{{ n.message }}</span>
+    }
+    @if (n.hint === 'server') {
+      Check the logs with <code>docker compose logs dctri</code>, then try again.
+    } @else if (n.hint === 'unreachable') {
+      Check that the dctri container is running with <code>docker compose ps</code>, then try again.
+    }
+  </app-banner>
+}
 <div class="head">
   <h1 #heading tabindex="-1">Containers</h1>
   @if (s.kind === 'ok' && view() !== 'empty') {
@@ -55,6 +68,7 @@
             <th>Ports</th>
             <th>Compose project</th>
             <th>Created</th>
+            <th class="acts">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -73,6 +87,7 @@
               <td><span class="skel" style="width: 70px"></span></td>
               <td><span class="skel" style="width: 50px"></span></td>
               <td><span class="skel" style="width: 80px"></span></td>
+              <td class="acts"><span class="skel" style="width: 120px"></span></td>
             </tr>
           }
         </tbody>
@@ -113,11 +128,13 @@
                 <th scope="col">Ports</th>
                 <th scope="col">Compose project</th>
                 <th scope="col">Created</th>
+                <th scope="col" class="acts">Actions</th>
               </tr>
             </thead>
             <tbody>
               @for (c of visible(); track c.id) {
-                <tr>
+                @let rowBusy = busy()[c.id];
+                <tr [attr.data-id]="c.id" [attr.aria-busy]="rowBusy ? 'true' : null">
                   <td class="name">{{ c.name }}</td>
                   <td class="img">
                     @let ref = splitImageRef(c.image);
@@ -152,7 +169,7 @@
                       <span class="none" aria-label="None">—</span>
                     }
                   </td>
-                  <td>
+                  <td class="proj">
                     @if (c.composeProject) {
                       {{ c.composeProject }}
                     } @else {
@@ -166,6 +183,52 @@
                       }}</time>
                     } @else {
                       <span class="none" aria-label="Unknown">—</span>
+                    }
+                  </td>
+                  <td class="acts">
+                    @if (c.self) {
+                      <span class="selfnote">
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          aria-hidden="true"
+                        >
+                          <rect x="5" y="11" width="14" height="10" rx="2" />
+                          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                        </svg>
+                        This is the dctri container
+                      </span>
+                    } @else {
+                      @for (a of actionsFor(c); track a.action) {
+                        <button
+                          matButton
+                          type="button"
+                          class="stitched sm"
+                          [class.danger]="a.action === 'remove'"
+                          [class.busy]="rowBusy === a.action"
+                          [attr.data-action]="a.action"
+                          [disabled]="!a.enabled || !!rowBusy"
+                          disabledInteractive
+                          [attr.aria-describedby]="a.reason ? 'why-' + c.id : null"
+                          [attr.title]="a.reason ?? null"
+                          [attr.aria-label]="ariaLabel(a.action, c.name, rowBusy === a.action)"
+                          (click)="run(c, a, $any($event.currentTarget))"
+                        >
+                          @if (rowBusy === a.action && a.action !== 'remove') {
+                            <span class="spin" aria-hidden="true"></span>
+                            {{ busyLabel(a.action) }}
+                          } @else {
+                            {{ a.label }}
+                          }
+                        </button>
+                      }
+                      @if (actionsFor(c).some((a) => a.reason)) {
+                        <span class="sr-only" [id]="'why-' + c.id">Stop the container first</span>
+                      }
                     }
                   </td>
                 </tr>
