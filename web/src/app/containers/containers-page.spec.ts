@@ -4,7 +4,13 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Subject } from 'rxjs';
 
-import { ContainerRow, ListContainersResult } from '../core/containers/containers.model';
+import { MatDialog } from '@angular/material/dialog';
+
+import {
+  ContainerActionResult,
+  ContainerRow,
+  ListContainersResult,
+} from '../core/containers/containers.model';
 import { ContainersService } from '../core/containers/containers.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { RuntimeState } from '../core/runtime/runtime.model';
@@ -24,6 +30,7 @@ function ctr(over: Partial<ContainerRow>): ContainerRow {
     ports: [],
     composeProject: '',
     created: '2026-12-03T09:00:00Z',
+    self: false,
     ...over,
   };
 }
@@ -66,6 +73,10 @@ describe('ContainersPage', () => {
   let el: HTMLElement;
   let responses: Subject<ListContainersResult>[];
   let list: ReturnType<typeof vi.fn>;
+  let act: ReturnType<typeof vi.fn>;
+  let acts: Subject<ContainerActionResult>[];
+  let dialogOpen: ReturnType<typeof vi.fn>;
+  let dialogClosed: Subject<string | undefined>;
   let runtime: ReturnType<typeof signal<RuntimeState>>;
 
   async function open(url = '/containers') {
@@ -75,6 +86,14 @@ describe('ContainersPage', () => {
       responses.push(s);
       return s;
     });
+    acts = [];
+    act = vi.fn(() => {
+      const s = new Subject<ContainerActionResult>();
+      acts.push(s);
+      return s;
+    });
+    dialogClosed = new Subject<string | undefined>();
+    dialogOpen = vi.fn(() => ({ afterClosed: () => dialogClosed }));
     runtime = signal<RuntimeState>({ kind: 'up', info: { runtime: 'docker', version: '27.3.1' } });
     TestBed.configureTestingModule({
       providers: [
@@ -82,7 +101,8 @@ describe('ContainersPage', () => {
           { path: 'containers', component: ContainersPage },
           { path: 'images/:id', children: [] },
         ]),
-        { provide: ContainersService, useValue: { list } },
+        { provide: ContainersService, useValue: { list, act } },
+        { provide: MatDialog, useValue: { open: dialogOpen } },
         { provide: RuntimeStatusService, useValue: { state: runtime.asReadonly() } },
       ],
     });
@@ -144,7 +164,7 @@ describe('ContainersPage', () => {
     expect(row(2, '.ref-prefix')).toBe('ghcr.io/home-assistant/');
     expect(row(2, '.status')).toBe('Exited (1) 2 hours ago');
     expect(Array.from(el.querySelectorAll('thead th')).map((th) => th.textContent?.trim())).toEqual(
-      ['Name', 'Image', 'State', 'Ports', 'Compose project', 'Created'],
+      ['Name', 'Image', 'State', 'Ports', 'Compose project', 'Created', 'Actions'],
     );
     expect(text('.summary')).toBe('2 containers, 1 running.');
   });
@@ -249,5 +269,168 @@ describe('ContainersPage', () => {
     expect(list).toHaveBeenCalledTimes(2);
     await ok(web);
     expect(names()).toEqual(['web']);
+  });
+  describe('actions (story 019)', () => {
+    const rowOf = (name: string) =>
+      Array.from(el.querySelectorAll<HTMLTableRowElement>('tbody tr')).find(
+        (tr) => tr.querySelector('td.name')?.textContent?.trim() === name,
+      )!;
+    const buttons = (name: string) =>
+      Array.from(rowOf(name).querySelectorAll<HTMLButtonElement>('td.acts button'));
+    const labels = (name: string) =>
+      buttons(name).map(
+        (b) => b.textContent!.trim() + (b.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''),
+      );
+    const button = (name: string, action: string) =>
+      rowOf(name).querySelector<HTMLButtonElement>(`button[data-action=${action}]`)!;
+    async function settle(r: ContainerActionResult) {
+      const s = acts.at(-1)!;
+      s.next(r);
+      s.complete();
+      await harness.fixture.whenStable();
+    }
+    const dctri = ctr({ name: 'dctri', image: 'dctri:1.0.0', self: true });
+    const dead = ctr({ name: 'zombie', state: 'dead', status: 'Dead' });
+
+    it('shows the buttons each state allows, and a note on dctri’s own row (AC 1, 2, 3, 5)', async () => {
+      await open();
+      await ok(web, backup, ha, fresh, dctri, dead);
+      expect(labels('web')).toEqual(['Stop', 'Restart', 'Remove (off)']);
+      expect(labels('backup')).toEqual(['Stop', 'Remove (off)']);
+      expect(labels('homeassistant')).toEqual(['Start', 'Remove']);
+      expect(labels('fresh')).toEqual(['Start', 'Remove']);
+      expect(labels('zombie')).toEqual(['Remove']);
+      expect(buttons('dctri')).toEqual([]);
+      expect(rowOf('dctri').querySelector('td.acts')?.textContent?.trim()).toBe(
+        'This is the dctri container',
+      );
+      const off = button('web', 'remove');
+      expect(off.title).toBe('Stop the container first');
+      expect(el.querySelector(`#${off.getAttribute('aria-describedby')}`)?.textContent).toBe(
+        'Stop the container first',
+      );
+      expect(button('web', 'stop').getAttribute('aria-label')).toBe('Stop web');
+    });
+
+    it('ignores a click on a disabled Remove', async () => {
+      await open();
+      await ok(web);
+      await click(button('web', 'remove'));
+      expect(act).not.toHaveBeenCalled();
+      expect(dialogOpen).not.toHaveBeenCalled();
+    });
+
+    it('stops: busy row, then banner, in-place refresh and focus on the row (AC 2)', async () => {
+      await open();
+      await ok(web, db);
+      await click(button('web', 'stop'));
+      expect(act).toHaveBeenCalledWith(web.id, 'stop');
+      expect(labels('web')).toEqual(['Stopping… (off)', 'Restart (off)', 'Remove (off)']);
+      expect(button('web', 'stop').getAttribute('aria-label')).toBe('Stopping web…');
+      expect(rowOf('web').getAttribute('aria-busy')).toBe('true');
+      expect(labels('db')).toEqual(['Stop', 'Restart', 'Remove (off)']); // other rows stay usable
+
+      await settle({ kind: 'ok' });
+      expect(text('app-banner.notice')).toBe('Stopped “web”.');
+      expect(el.querySelector('app-banner.notice')?.getAttribute('role')).toBe('status');
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(names()).toEqual(['db', 'web']); // the table stays while reloading: no skeleton
+      expect(el.querySelector('table[aria-hidden]')).toBeNull();
+
+      const stopped = { ...web, state: 'exited' as const, status: 'Exited (0) 1 second ago' };
+      await ok(db, stopped);
+      expect(labels('web')).toEqual(['Start', 'Remove']);
+      expect(document.activeElement).toBe(button('web', 'start'));
+    });
+
+    it('starts and restarts with their own copy (AC 1)', async () => {
+      await open();
+      await ok(ha, db);
+      await click(button('homeassistant', 'start'));
+      expect(text('button[data-action=start]')).toBe('Starting…');
+      await settle({ kind: 'ok' });
+      expect(text('app-banner.notice')).toBe('Started “homeassistant”.');
+      await ok(ha, db);
+      await click(button('db', 'restart'));
+      expect(act).toHaveBeenLastCalledWith(db.id, 'restart');
+      await settle({ kind: 'ok' });
+      expect(text('app-banner.notice')).toBe('Restarted “db”.');
+    });
+
+    it('shows the engine’s message and still refreshes when an action fails (AC 4)', async () => {
+      await open();
+      await ok(ha);
+      await click(button('homeassistant', 'start'));
+      await settle({ kind: 'runtime-error', message: 'port is already allocated' });
+      expect(text('app-banner.notice')).toBe(
+        'Start “homeassistant” failed: port is already allocated',
+      );
+      expect(el.querySelector('app-banner.notice')?.getAttribute('role')).toBe('alert');
+      expect(el.querySelector('app-banner.notice .msg')?.textContent).toBe(
+        'port is already allocated',
+      );
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it('says a vanished container no longer exists and focuses the heading', async () => {
+      await open();
+      await ok(web, db);
+      await click(button('web', 'stop'));
+      await settle({ kind: 'not-found' });
+      expect(text('app-banner.notice')).toBe('“web” no longer exists.');
+      await ok(db);
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
+
+    it('switches to the runtime-down state without a banner', async () => {
+      await open();
+      await ok(web);
+      await click(button('web', 'stop'));
+      await settle({ kind: 'runtime-down' });
+      expect(el.querySelector('app-banner.notice')).toBeNull();
+      expect(text('.unavailable')).toBe(
+        'Container list unavailable until the runtime is reachable.',
+      );
+    });
+
+    it('opens the Remove dialog, then reports the removal (AC 3)', async () => {
+      await open();
+      await ok(ha);
+      await click(button('homeassistant', 'remove'));
+      expect(dialogOpen).toHaveBeenCalledTimes(1);
+      expect(dialogOpen.mock.calls[0][1].data).toEqual({ container: ha });
+      expect(labels('homeassistant')).toEqual(['Start (off)', 'Remove (off)']);
+      dialogClosed.next('removed');
+      dialogClosed.complete();
+      await harness.fixture.whenStable();
+      expect(text('app-banner.notice')).toBe('Removed “homeassistant”.');
+      expect(list).toHaveBeenCalledTimes(2);
+      await ok();
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
+
+    it('returns focus to Remove when the dialog is cancelled', async () => {
+      await open();
+      await ok(ha);
+      const remove = button('homeassistant', 'remove');
+      await click(remove);
+      dialogClosed.next(undefined);
+      dialogClosed.complete();
+      await harness.fixture.whenStable();
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(el.querySelector('app-banner.notice')).toBeNull();
+      expect(document.activeElement).toBe(button('homeassistant', 'remove'));
+    });
+
+    it('refreshes after the dialog closes on an error it showed', async () => {
+      await open();
+      await ok(ha);
+      await click(button('homeassistant', 'remove'));
+      dialogClosed.next('failed');
+      dialogClosed.complete();
+      await harness.fixture.whenStable();
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(el.querySelector('app-banner.notice')).toBeNull();
+    });
   });
 });

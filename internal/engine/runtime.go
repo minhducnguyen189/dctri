@@ -50,6 +50,20 @@ type Runtime interface {
 	// PullImage pulls ref ("nginx:1.27.3"); failures the engine reports are
 	// *PullError (story 017; story 020 builds its Pull dialog on it).
 	PullImage(ctx context.Context, ref string, progress func(PullProgress)) (PullResult, error)
+
+	// Container actions (story 019; story 021 reuses them). id is the full
+	// container ID. Each returns the container as inspected before the
+	// action, also when the action fails, so callers can name it. Errors:
+	// ErrContainerNotFound, ErrContainerRunning (remove only), *ActionError
+	// for anything else the engine reports, ErrUnavailable when unreachable.
+	StartContainer(ctx context.Context, id string) (ContainerRef, error)
+	// StopContainer and RestartContainer use the container's own stop
+	// timeout, or the engine's default (10 s).
+	StopContainer(ctx context.Context, id string) (ContainerRef, error)
+	RestartContainer(ctx context.Context, id string) (ContainerRef, error)
+	// RemoveContainer refuses running, paused and restarting containers and
+	// never removes volumes.
+	RemoveContainer(ctx context.Context, id string) (ContainerRef, error)
 }
 
 // DefaultCandidates are tried in order when no socket is configured.
@@ -65,6 +79,8 @@ type Client struct {
 	timeout  time.Duration
 	// listTimeout overrides ListTimeout (tests); 0 means ListTimeout.
 	listTimeout time.Duration
+	// actionTimeout overrides ActionTimeout (tests); 0 means ActionTimeout.
+	actionTimeout time.Duration
 
 	mu     sync.Mutex
 	api    *client.Client // nil until connected, and reset to nil after a failure

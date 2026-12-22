@@ -23,6 +23,7 @@ function row(name: string, state: ContainerState, id = name): ContainerRow {
     ports: [],
     composeProject: '',
     created: null,
+    self: false,
   };
 }
 

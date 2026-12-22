@@ -28,6 +28,33 @@ type fakeRuntime struct {
 	detail     engine.ImageDetail
 	detailErr  error   // ImageDetail error; falls back to err
 	detailID   *string // when set, records the id ImageDetail was called with
+
+	actRef   engine.ContainerRef // what the container actions return
+	actErr   error               // container action error
+	actCalls *[]string           // when set, records "start <id>", "remove <id>", …
+}
+
+func (f fakeRuntime) act(name, id string) (engine.ContainerRef, error) {
+	if f.actCalls != nil {
+		*f.actCalls = append(*f.actCalls, name+" "+id)
+	}
+	return f.actRef, f.actErr
+}
+
+func (f fakeRuntime) StartContainer(_ context.Context, id string) (engine.ContainerRef, error) {
+	return f.act("start", id)
+}
+
+func (f fakeRuntime) StopContainer(_ context.Context, id string) (engine.ContainerRef, error) {
+	return f.act("stop", id)
+}
+
+func (f fakeRuntime) RestartContainer(_ context.Context, id string) (engine.ContainerRef, error) {
+	return f.act("restart", id)
+}
+
+func (f fakeRuntime) RemoveContainer(_ context.Context, id string) (engine.ContainerRef, error) {
+	return f.act("remove", id)
 }
 
 func (f fakeRuntime) Info(context.Context) (engine.Info, error) { return f.info, f.err }

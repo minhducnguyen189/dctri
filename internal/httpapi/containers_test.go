@@ -34,9 +34,9 @@ func TestContainers_List(t *testing.T) {
 	}
 	want := `{"containers":[` +
 		`{"id":"c1","name":"web","image":"nginx:1.25.3","imageId":"sha256:` + nginxHexID + `","imageExists":true,` +
-		`"state":"running","status":"Up 3 days","ports":["0.0.0.0:80→80"],"composeProject":"blog","created":"2026-12-03T09:00:00Z"},` +
+		`"state":"running","status":"Up 3 days","ports":["0.0.0.0:80→80"],"composeProject":"blog","created":"2026-12-03T09:00:00Z","self":false},` +
 		`{"id":"c3","name":"old-redis","image":"redis:latest","imageId":"sha256:gone","imageExists":false,` +
-		`"state":"exited","status":"Exited (0) 3 weeks ago","ports":[],"composeProject":"","created":null}]}`
+		`"state":"exited","status":"Exited (0) 3 weeks ago","ports":[],"composeProject":"","created":null,"self":false}]}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("body =\n%s\nwant\n%s", got, want)
 	}

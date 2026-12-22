@@ -1,0 +1,73 @@
+@let s = state();
+@let name = container.name;
+<h2 id="remove-container-title">Remove “{{ name }}”?</h2>
+<p>The container is deleted. Named volumes are kept.</p>
+
+<form (submit)="$event.preventDefault(); confirm()" novalidate>
+  <app-form-field label="Type the container name to confirm" fieldId="rc-name" [hint]="name">
+    <input
+      appFieldControl
+      type="text"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      [value]="typed()"
+      [readOnly]="s.kind === 'removing'"
+      (input)="typed.set($any($event.target).value)"
+    />
+  </app-form-field>
+
+  @if (s.kind === 'error') {
+    <app-banner tone="err" role="alert">
+      @switch (s.reason) {
+        @case ('runtime-error') {
+          <strong>Remove “{{ name }}” failed:</strong>
+          {{ ' ' }}<span class="msg">{{ $any(s).message }}</span>
+        }
+        @case ('running') {
+          <strong>Stop “{{ name }}” before removing it.</strong>
+        }
+        @case ('self') {
+          <strong>This is the dctri container.</strong>
+        }
+        @case ('unreachable') {
+          <strong>Couldn’t reach the server.</strong>
+          Check that the dctri container is running with <code>docker compose ps</code>, then try
+          again.
+        }
+        @default {
+          <strong>Something went wrong on the server.</strong>
+          Check the logs with <code>docker compose logs dctri</code>, then try again.
+        }
+      }
+    </app-banner>
+  }
+
+  <div class="actions" [attr.aria-busy]="s.kind === 'removing' ? 'true' : null">
+    <button
+      matButton
+      type="button"
+      class="stitched cancel"
+      [disabled]="s.kind === 'removing'"
+      disabledInteractive
+      (click)="cancel()"
+    >
+      Cancel
+    </button>
+    <button
+      matButton
+      type="submit"
+      class="stitched danger confirm"
+      [class.busy]="s.kind === 'removing'"
+      [disabled]="s.kind === 'removing' || !matches()"
+      disabledInteractive
+    >
+      @if (s.kind === 'removing') {
+        <span class="spin" aria-hidden="true"></span>
+        Removing…
+      } @else {
+        Remove container
+      }
+    </button>
+  </div>
+</form>

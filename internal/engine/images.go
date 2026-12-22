@@ -54,6 +54,11 @@ func (c *Client) do(ctx context.Context, fn func(context.Context, *client.Client
 	if timeout == 0 {
 		timeout = ListTimeout
 	}
+	return c.doWithin(ctx, timeout, fn)
+}
+
+// doWithin is do with its own timeout (the container actions use ActionTimeout).
+func (c *Client) doWithin(ctx context.Context, timeout time.Duration, fn func(context.Context, *client.Client) error) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 

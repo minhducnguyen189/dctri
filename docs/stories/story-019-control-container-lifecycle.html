@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="019">
 <meta name="doc:epic" content="006">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="19">
 <title>Story 019: Start, stop, restart, and remove containers</title>
 <style>
@@ -92,12 +92,12 @@
 <p>As an administrator, I want to start, stop, restart, and remove containers from the UI, so that I don't need the CLI for routine operations.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given a stopped container, when I click Start, then it starts and the row state updates to running.</li>
-  <li>☐ Given a running container, when I click Stop or Restart, then the action completes and the state updates; Stop uses the runtime's default timeout.</li>
-  <li>☐ Given a container, when I click Remove and confirm (typing the container name), then it is removed; running containers must be stopped first (Remove disabled otherwise).</li>
-  <li>☐ Given an action fails, then I see the runtime's error message and the state is refreshed from the runtime.</li>
-  <li>☐ Given the app's own container is listed, when I view it, then Stop/Restart/Remove are disabled with "This is the dctri container".</li>
-  <li>☐ Given any action, when it completes, then an activity entry (user, action, container, result, time) is recorded.</li>
+  <li>☑ Given a stopped container, when I click Start, then it starts and the row state updates to running.</li>
+  <li>☑ Given a running container, when I click Stop or Restart, then the action completes and the state updates; Stop uses the runtime's default timeout.</li>
+  <li>☑ Given a container, when I click Remove and confirm (typing the container name), then it is removed; running containers must be stopped first (Remove disabled otherwise).</li>
+  <li>☑ Given an action fails, then I see the runtime's error message and the state is refreshed from the runtime.</li>
+  <li>☑ Given the app's own container is listed, when I view it, then Stop/Restart/Remove are disabled with "This is the dctri container".</li>
+  <li>☑ Given any action, when it completes, then an activity entry (user, action, container, result, time) is recorded.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-007, story-009</p>

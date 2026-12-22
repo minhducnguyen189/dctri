@@ -65,6 +65,7 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | `DCTRI_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stdout. |
 | `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
 | `DCTRI_SCAN_TIMEOUT` | `15m` | Time limit for one scan, DB download included (a Go duration: `30m`, `1h`). A scan that runs over is stopped and marked failed. |
+| `DCTRI_CONTAINER_ID` | auto-detect | dctri's own container ID (12 to 64 hex characters), protected from Stop, Restart and Remove. Set it only if the log says `dctri container not detected` while dctri runs in a container. |
 
 Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
 
@@ -149,11 +150,16 @@ The API (signed in) is `POST /api/evaluations` with `{"imageId":"sha256:…","re
 - **Show stopped** is on by default. Turning it off keeps what `docker ps` (without `-a`) lists: running, paused and restarting. The setting is kept in the URL (`/containers?stopped=0`).
 - The image is shown as `repository:tag`, with `docker.io/library/` left out. A container created from a digest shows its image's tag, or a shortened digest when the image has none.
 - Click an image that's still on the host to open its page (`/images/<id>`): its tags, ID, size, created date and the containers using it.
+- **Start**, **Stop**, **Restart** and **Remove** act on a container, for any signed-in user. Stop and Restart use the container's own stop timeout, or the engine's default. Remove asks you to type the container's name, keeps its named volumes, and is only offered once the container is stopped. If the engine refuses, its message is shown as-is and the list is read again.
+- dctri's own container shows **This is the dctri container** instead of buttons, and the API refuses to act on it. dctri finds itself from `/proc/self/mountinfo` or its hostname; if that fails (custom setups), set `DCTRI_CONTAINER_ID`.
+- Every action is recorded in the activity log (who, what, which container, result, time) in the database. There is no page to read it yet.
+
+The actions are `POST /api/containers/{id}/start`, `…/stop`, `…/restart` and `DELETE /api/containers/{id}` (`{id}` = the 64-character container ID). They answer `204` when done, `404 container_not_found`, `409 self_container` or `container_running`, `422 {"error":"runtime_error","message":"…"}` with the engine's message, and `503 runtime_unavailable`.
 
 The pages call `GET /api/containers` and `GET /api/images/{id}` (signed in, `{id}` = the 64 hex characters of the image ID). Both answer `503 {"error":"runtime_unavailable"}` when the runtime can't be reached, and `GET /api/images/{id}` answers `404 {"error":"not_found"}` for an unknown image:
 
 ```json
-{"containers":[{"id":"3f1c…","name":"web","image":"nginx:1.25.3","imageId":"sha256:a8758716bb6a…","imageExists":true,"state":"running","status":"Up 3 days","ports":["0.0.0.0:80→80"],"composeProject":"blog","created":"2026-12-03T09:00:00Z"}]}
+{"containers":[{"id":"3f1c…","name":"web","image":"nginx:1.25.3","imageId":"sha256:a8758716bb6a…","imageExists":true,"state":"running","status":"Up 3 days","ports":["0.0.0.0:80→80"],"composeProject":"blog","created":"2026-12-03T09:00:00Z","self":false}]}
 ```
 
 ## Users
