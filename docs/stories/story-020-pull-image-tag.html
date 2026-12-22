@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="020">
 <meta name="doc:epic" content="006">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="20">
 <title>Story 020: Pull a newer image tag</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want to pull a specific newer tag of an image, so that it is available locally for scanning and upgrading (upgrade mode a).</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given an image and a tag (from story-016's list or typed), when I click Pull, then the image is pulled and appears in Images.</li>
-  <li>☐ Given the pull is in progress, then I see progress (layers / bytes) and can navigate away without cancelling it.</li>
-  <li>☐ Given the pull fails, then I see the registry error message.</li>
-  <li>☐ Given the tag is already present locally with the same digest, then the pull reports "Already up to date".</li>
-  <li>☐ Given "Scan after pull" is checked (default), when the pull succeeds, then a scan is enqueued for the new tag.</li>
+  <li>☑ Given an image and a tag (from story-016's list or typed), when I click Pull, then the image is pulled and appears in Images.</li>
+  <li>☑ Given the pull is in progress, then I see progress (layers / bytes) and can navigate away without cancelling it.</li>
+  <li>☑ Given the pull fails, then I see the registry error message.</li>
+  <li>☑ Given the tag is already present locally with the same digest, then the pull reports "Already up to date".</li>
+  <li>☑ Given "Scan after pull" is checked (default), when the pull succeeds, then a scan is enqueued for the new tag.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-007</p>

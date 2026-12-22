@@ -85,6 +85,10 @@ func (f fakeRuntime) PullImage(context.Context, string, func(engine.PullProgress
 	return engine.PullResult{}, errors.New("fakeRuntime: no pulls")
 }
 
+func (f fakeRuntime) LocalImageID(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
 func (f fakeRuntime) ImageDetail(_ context.Context, id string) (engine.ImageDetail, error) {
 	if f.detailID != nil {
 		*f.detailID = id

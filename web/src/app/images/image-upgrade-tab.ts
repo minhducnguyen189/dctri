@@ -18,6 +18,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, map } from 'rxjs';
 
 import { EvaluationService } from '../core/evaluations/evaluation.service';
+import { PullService } from '../core/pulls/pull.service';
+import { PullJob, isPullActive } from '../core/pulls/pulls.model';
 import { Evaluation, isEvaluationActive } from '../core/evaluations/evaluations.model';
 import { RegistryError, TagList } from '../core/registry/registry.model';
 import { RegistryService } from '../core/registry/registry.service';
@@ -30,6 +32,8 @@ import { EvaluatedTags } from './evaluated-tags';
 import { EvaluationPanel } from './evaluation-panel';
 import { ImageContext } from './image-context';
 import { ManualTagForm } from './manual-tag-form';
+import type { PullDialogData, PullDialogResult } from './pull-dialog';
+import { pullAnnouncement } from './pull-messages';
 import {
   SuggestionRow,
   pickCandidates,
@@ -73,7 +77,8 @@ const MINUTE = 60_000;
  * tag. Evaluate pulls and scans a tag and shows what it would fix (story
  * 017); the open evaluation lives in ?eval=. Suggest evaluates the newest
  * same-minor and same-major tags and recommends one (story 018); its card
- * lives in ?suggest=1.
+ * lives in ?suggest=1. Pull pulls one tag in the background (story 020);
+ * each tag row shows its newest pull.
  */
 @Component({
   selector: 'app-image-upgrade-tab',
@@ -97,6 +102,7 @@ const MINUTE = 60_000;
 export class ImageUpgradeTab {
   private readonly registry = inject(RegistryService);
   private readonly evaluations = inject(EvaluationService);
+  private readonly pullService = inject(PullService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly image = inject(ImageContext).image;
@@ -153,6 +159,21 @@ export class ImageUpgradeTab {
     }
     return m;
   });
+  /** The selected tag's repository ("nginx", "ghcr.io/owner/name"); '' when untagged. */
+  readonly repository = computed(() => {
+    const r = this.ref();
+    return r ? r.slice(0, r.lastIndexOf(':')) : '';
+  });
+  /** The newest pull per tag of that repository (story 020). */
+  readonly pulls = signal<PullJob[]>([]);
+  readonly pullsByTag = computed(() => {
+    const m = new Map<string, PullJob>();
+    for (const j of this.pulls()) if (j.repository === this.repository()) m.set(j.tag, j);
+    return m;
+  });
+  readonly pulling = computed(() => this.pulls().some(isPullActive));
+  private pullsRequest?: Subscription;
+
   readonly currentTag = computed(() => {
     const r = this.ref();
     return r.slice(r.lastIndexOf(':') + 1);
@@ -282,6 +303,11 @@ export class ImageUpgradeTab {
         card.focus();
       }
     });
+    effect(() => {
+      const repo = this.repository();
+      untracked(() => (repo ? this.loadPulls(repo) : this.pulls.set([])));
+    });
+    pollWhile(this.pulling, () => this.loadPulls(this.repository()));
     pollWhile(this.suggesting, () => {
       const id = this.image()?.id;
       if (id) this.loadEvaluations(id);
@@ -292,6 +318,60 @@ export class ImageUpgradeTab {
       this.request?.unsubscribe();
       this.evalRequest?.unsubscribe();
       this.listRequest?.unsubscribe();
+      this.pullsRequest?.unsubscribe();
+    });
+  }
+
+  /** Pull (story 020): open the dialog for a tag of the selected repository. */
+  openPull(tag: string): void {
+    const repo = this.repository();
+    if (!repo) return;
+    const running = this.pullsByTag().get(tag);
+    void this.openPullDialog({
+      ref: `${repo}:${tag}`,
+      registry: this.list()?.registry ?? running?.registry ?? '',
+      job: isPullActive(running) ? running : undefined,
+    });
+  }
+
+  /** A tag row's pull chip: reopen that pull. */
+  showPull(job: PullJob): void {
+    void this.openPullDialog({ ref: job.ref, registry: job.registry, job });
+  }
+
+  /** MatDialog and the dialog load on first use, as Scan all does. */
+  private async openPullDialog(data: PullDialogData): Promise<void> {
+    const [{ MatDialog }, { PullDialog }] = await Promise.all([
+      import('@angular/material/dialog'),
+      import('./pull-dialog'),
+    ]);
+    this.injector
+      .get(MatDialog)
+      .open<InstanceType<typeof PullDialog>, PullDialogData, PullDialogResult>(PullDialog, {
+        data,
+        autoFocus: 'first-tabbable',
+        restoreFocus: true,
+        ariaLabelledBy: 'pull-title',
+        width: '480px',
+        maxWidth: 'calc(100vw - 32px)',
+      })
+      .afterClosed()
+      .subscribe(() => {
+        const repo = this.repository();
+        if (repo) this.loadPulls(repo);
+      });
+  }
+
+  /** Loads the repository's pulls; announces a pull that ended since the last load. */
+  private loadPulls(repository: string): void {
+    if (!repository) return;
+    this.pullsRequest?.unsubscribe();
+    const before = new Map(this.pulls().map((j) => [j.id, j]));
+    this.pullsRequest = this.pullService.list(repository).subscribe((r) => {
+      if (r.kind !== 'ok' || repository !== this.repository()) return;
+      const ended = r.pulls.find((j) => isPullActive(before.get(j.id)) && !isPullActive(j));
+      if (ended) this.announcement.set(pullAnnouncement(ended));
+      this.pulls.set(r.pulls);
     });
   }
 

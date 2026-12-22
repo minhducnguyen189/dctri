@@ -73,4 +73,22 @@ describe('ManualTagForm', () => {
     expect(emitted).toEqual([]);
     expect(errorText()).toBe(TAG_ERROR);
   });
+
+  it('Pull checks the tag and emits it (story 020)', () => {
+    render();
+    const pulled: string[] = [];
+    f.componentInstance.pull.subscribe((t) => pulled.push(t));
+    const pull = el.querySelector<HTMLButtonElement>('button.pull')!;
+    expect(pull.textContent?.trim()).toBe('Pull');
+    type('bad tag!');
+    pull.click();
+    f.detectChanges();
+    expect(pulled).toEqual([]);
+    expect(errorText()).toBe(TAG_ERROR);
+    type(' 1.27.4-alpine ');
+    pull.click();
+    f.detectChanges();
+    expect(pulled).toEqual(['1.27.4-alpine']);
+    expect(emitted).toEqual([]);
+  });
 });

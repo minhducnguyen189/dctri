@@ -17,6 +17,7 @@ const (
 	ContainerStop    = "container.stop"
 	ContainerRestart = "container.restart"
 	ContainerRemove  = "container.remove"
+	ImagePull        = "image.pull" // story 020: TargetID is the pulled image id, TargetName the ref
 )
 
 // Results.

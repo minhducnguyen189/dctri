@@ -1,0 +1,149 @@
+@let s = state();
+<h2 id="pull-title">Pull {{ repository }}</h2>
+<div class="field">
+  <span class="label" id="pull-tag-label">Tag</span>
+  <div class="ro" aria-labelledby="pull-tag-label">{{ tag }}</div>
+</div>
+
+<p class="sr-only" role="status" aria-atomic="true">{{ announcement() }}</p>
+
+@switch (s.kind) {
+  @case ('tracking') {
+    @let j = s.job;
+    @switch (j.status) {
+      @case ('running') {
+        <p class="pline">
+          <strong>{{ line() }}</strong>
+        </p>
+        @if (percent() !== null) {
+          <div
+            class="bar"
+            role="progressbar"
+            [attr.aria-label]="'Pulling ' + j.ref"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="percent()"
+          >
+            <i [style.width.%]="percent()"></i>
+          </div>
+        } @else {
+          <div class="bar indet" role="progressbar" [attr.aria-label]="'Pulling ' + j.ref">
+            <i></i>
+          </div>
+        }
+        <label class="check locked">
+          <input type="checkbox" class="cb" [checked]="j.scanAfter" disabled />
+          Scan after pull
+        </label>
+        <p class="leave">You can close this; the pull continues.</p>
+      }
+      @case ('succeeded') {
+        <app-banner tone="ok">
+          <strong>{{ pulledHeadline(j) }}</strong> {{ scanLine(j) }}
+        </app-banner>
+      }
+      @case ('up_to_date') {
+        <app-banner tone="info">
+          <strong>Already up to date</strong><br />
+          {{ j.ref }} on this host matches the registry. No scan was queued.
+        </app-banner>
+      }
+      @case ('failed') {
+        <app-banner tone="err" role="alert">
+          <strong>{{ errorLead(j.error?.code ?? 'failed', j.registry) }}</strong>
+          @if (j.error?.message) {
+            <span class="msg">{{ j.error?.message }}</span>
+          }
+        </app-banner>
+      }
+    }
+  }
+  @case ('lost') {
+    <app-banner role="status">
+      <strong>dctri no longer has this pull’s status</strong> (it may have restarted). Check Images
+      to see whether {{ data.ref }} arrived.
+    </app-banner>
+  }
+  @default {
+    <label class="check">
+      <input
+        type="checkbox"
+        class="cb"
+        [checked]="scanAfter()"
+        [disabled]="s.kind === 'starting'"
+        (change)="toggleScan($any($event.target).checked)"
+      />
+      Scan after pull
+    </label>
+    @if (s.kind === 'confirm' && s.problem) {
+      <app-banner tone="err" role="alert">
+        <strong>Couldn’t start the pull.</strong>
+        @switch (s.problem) {
+          @case ('invalid') {
+            The tag isn’t valid.
+          }
+          @case ('unreachable') {
+            The server didn’t respond. Check that the dctri container is running, then try again.
+          }
+          @default {
+            Something went wrong on the server. Check the logs with
+            <code>docker compose logs dctri</code>, then try again.
+          }
+        }
+      </app-banner>
+    } @else {
+      <p class="leave">
+        The image is downloaded from {{ data.registry || 'its registry' }}. The pull keeps running
+        if you close this dialog.
+      </p>
+    }
+  }
+}
+
+<div class="actions" [attr.aria-busy]="s.kind === 'starting' ? 'true' : null">
+  @switch (s.kind) {
+    @case ('tracking') {
+      @let j = s.job;
+      <button matButton type="button" class="stitched close" (click)="close()">Close</button>
+      @if (j.status === 'succeeded' || j.status === 'up_to_date') {
+        <button matButton="filled" type="button" class="open" (click)="openImage()">
+          Open image
+        </button>
+      } @else if (j.status === 'failed' && canRetry(j.error?.code ?? 'failed')) {
+        <button matButton="filled" type="button" class="retry" (click)="again()">Try again</button>
+      }
+    }
+    @case ('lost') {
+      <button matButton type="button" class="stitched close" (click)="close()">Close</button>
+      <button matButton="filled" type="button" class="retry" (click)="again()">Pull again</button>
+    }
+    @default {
+      <button
+        matButton
+        type="button"
+        class="stitched cancel"
+        [attr.aria-disabled]="s.kind === 'starting' ? 'true' : null"
+        (click)="s.kind === 'starting' ? null : close()"
+      >
+        Cancel
+      </button>
+      <button
+        matButton="filled"
+        type="button"
+        class="go"
+        [class.busy]="s.kind === 'starting'"
+        [attr.aria-disabled]="s.kind === 'starting' ? 'true' : null"
+        (click)="pull()"
+      >
+        @if (s.kind === 'starting') {
+          <span class="spin" aria-hidden="true"></span>
+          Pulling…
+        } @else if (s.kind === 'confirm' && s.problem) {
+          Try again
+        } @else {
+          Pull
+        }
+      </button>
+    }
+  }
+</div>

@@ -130,3 +130,12 @@ func TestEnqueueCandidateTrigger(t *testing.T) {
 		t.Fatalf("trigger = %q", j.Trigger)
 	}
 }
+
+func TestEnqueuePullTrigger(t *testing.T) {
+	q, _, conn := newTestQueue(t)
+	bob := createUser(t, conn, "bob")
+	j := mustEnqueue(t, q, Request{ImageID: imageID("a"), ImageRef: "nginx:1.27.3", Trigger: TriggerPull, UserID: &bob})
+	if j.Trigger != TriggerPull || j.TriggeredByUserID == nil || *j.TriggeredByUserID != bob {
+		t.Fatalf("job = %+v, want trigger pull by bob", j)
+	}
+}
