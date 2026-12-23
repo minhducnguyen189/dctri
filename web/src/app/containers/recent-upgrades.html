@@ -1,0 +1,69 @@
+@if (failed() || upgrades().length) {
+  <h2 id="recent-upgrades-title">Recent upgrades</h2>
+}
+@if (upgrades().length) {
+  <div class="card tablewrap">
+    <table aria-labelledby="recent-upgrades-title">
+      <thead>
+        <tr>
+          <th scope="col">Container</th>
+          <th scope="col">Change</th>
+          <th scope="col">Result</th>
+          <th scope="col">Started by</th>
+          <th scope="col">When</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (u of upgrades(); track u.id) {
+          @let c = chip(u);
+          <tr [class.more]="hasFailed(u)">
+            <td class="name">{{ u.containerName }}</td>
+            <td class="chg">{{ u.oldImage }} → {{ u.newImage }}</td>
+            <td><app-status-chip [tone]="c.tone" [label]="c.label" /></td>
+            <td class="by">{{ displayUsername(u.triggeredBy) }}</td>
+            <td class="date">
+              <time [attr.datetime]="u.startedAt">{{
+                u.startedAt | date: 'yyyy-MM-dd HH:mm'
+              }}</time>
+            </td>
+          </tr>
+          @if (hasFailed(u)) {
+            <tr class="why">
+              <td colspan="5">
+                <details #d (toggle)="opened(u, d.open)">
+                  <summary [attr.aria-label]="'Why it failed: ' + u.containerName">
+                    Why it failed
+                  </summary>
+                  <p>{{ failureText(u) }}</p>
+                  @let log = logs()[u.id];
+                  @switch (log?.kind) {
+                    @case ('loading') {
+                      <p class="muted" role="status">Loading the log…</p>
+                    }
+                    @case ('failed') {
+                      <p class="muted" role="status">
+                        Couldn’t load the log. Close and open this to try again.
+                      </p>
+                    }
+                    @case ('ok') {
+                      <pre class="log" tabindex="0" role="region" aria-label="Last log lines">{{
+                        $any(log).text
+                      }}</pre>
+                    }
+                  }
+                </details>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (failed()) {
+  <div class="card error" role="alert">
+    <span class="muted">Couldn’t load recent upgrades.</span>
+    <button matButton type="button" class="stitched sm retry" (click)="retry.emit()">
+      Try again
+    </button>
+  </div>
+}

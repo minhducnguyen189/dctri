@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { MatDialog } from '@angular/material/dialog';
 
@@ -14,7 +14,23 @@ import {
 import { ContainersService } from '../core/containers/containers.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { RuntimeState } from '../core/runtime/runtime.model';
+import {
+  NEW_CTR,
+  NGINX_LOG,
+  OLD_CTR,
+  UPGRADE_ID,
+  UPGRADE_SCAN,
+  rollbackFailed,
+  rolledBack,
+  upgrade,
+  upgraded,
+  withLog,
+} from '../core/upgrades/upgrades.fixtures';
+import { GetUpgradeResult, ListUpgradesResult, Upgrade } from '../core/upgrades/upgrades.model';
+import { UpgradesService } from '../core/upgrades/upgrades.service';
+import { SCAN_POLL_MS } from '../core/scans/scans.model';
 import { ContainersPage } from './containers-page';
+import { UpgradeDialog, UpgradeDialogResult } from './upgrade-dialog';
 
 const NGINX_HEX = 'a8758716bb6aa4d90071160d27028fe4eaee7ce8166221a97d30440c8eac2be6';
 
@@ -76,7 +92,10 @@ describe('ContainersPage', () => {
   let act: ReturnType<typeof vi.fn>;
   let acts: Subject<ContainerActionResult>[];
   let dialogOpen: ReturnType<typeof vi.fn>;
-  let dialogClosed: Subject<string | undefined>;
+  let dialogClosed: Subject<string | UpgradeDialogResult>;
+  let upgradesNow: ListUpgradesResult;
+  let listUpgrades: ReturnType<typeof vi.fn>;
+  let getUpgrade: ReturnType<typeof vi.fn>;
   let runtime: ReturnType<typeof signal<RuntimeState>>;
 
   async function open(url = '/containers') {
@@ -92,7 +111,9 @@ describe('ContainersPage', () => {
       acts.push(s);
       return s;
     });
-    dialogClosed = new Subject<string | undefined>();
+    dialogClosed = new Subject<string | UpgradeDialogResult>();
+    listUpgrades = vi.fn(() => of(upgradesNow));
+    getUpgrade = vi.fn(() => of<GetUpgradeResult>({ kind: 'ok', upgrade: withLog(rolledBack()) }));
     dialogOpen = vi.fn(() => ({ afterClosed: () => dialogClosed }));
     runtime = signal<RuntimeState>({ kind: 'up', info: { runtime: 'docker', version: '27.3.1' } });
     TestBed.configureTestingModule({
@@ -100,8 +121,10 @@ describe('ContainersPage', () => {
         provideRouter([
           { path: 'containers', component: ContainersPage },
           { path: 'images/:id', children: [] },
+          { path: 'scans/:id', children: [] },
         ]),
         { provide: ContainersService, useValue: { list, act } },
+        { provide: UpgradesService, useValue: { list: listUpgrades, get: getUpgrade } },
         { provide: MatDialog, useValue: { open: dialogOpen } },
         { provide: RuntimeStatusService, useValue: { state: runtime.asReadonly() } },
       ],
@@ -112,6 +135,7 @@ describe('ContainersPage', () => {
     el = harness.routeNativeElement!;
   }
 
+  beforeEach(() => (upgradesNow = { kind: 'ok', upgrades: [] }));
   afterEach(() => (harness?.fixture.nativeElement as HTMLElement | undefined)?.remove());
 
   async function answer(r: ListContainersResult) {
@@ -295,10 +319,10 @@ describe('ContainersPage', () => {
     it('shows the buttons each state allows, and a note on dctri’s own row (AC 1, 2, 3, 5)', async () => {
       await open();
       await ok(web, backup, ha, fresh, dctri, dead);
-      expect(labels('web')).toEqual(['Stop', 'Restart', 'Remove (off)']);
-      expect(labels('backup')).toEqual(['Stop', 'Remove (off)']);
-      expect(labels('homeassistant')).toEqual(['Start', 'Remove']);
-      expect(labels('fresh')).toEqual(['Start', 'Remove']);
+      expect(labels('web')).toEqual(['Stop', 'Restart', 'Upgrade', 'Remove (off)']);
+      expect(labels('backup')).toEqual(['Stop', 'Upgrade (off)', 'Remove (off)']);
+      expect(labels('homeassistant')).toEqual(['Start', 'Upgrade (off)', 'Remove']);
+      expect(labels('fresh')).toEqual(['Start', 'Upgrade (off)', 'Remove']);
       expect(labels('zombie')).toEqual(['Remove']);
       expect(buttons('dctri')).toEqual([]);
       expect(rowOf('dctri').querySelector('td.acts')?.textContent?.trim()).toBe(
@@ -310,6 +334,12 @@ describe('ContainersPage', () => {
         'Stop the container first',
       );
       expect(button('web', 'stop').getAttribute('aria-label')).toBe('Stop web');
+      // Two disabled buttons in one row each say their own reason.
+      const why = (action: string) =>
+        el.querySelector(`#${button('backup', action).getAttribute('aria-describedby')}`)
+          ?.textContent;
+      expect(why('upgrade')).toBe('Only running containers can be upgraded');
+      expect(why('remove')).toBe('Stop the container first');
     });
 
     it('ignores a click on a disabled Remove', async () => {
@@ -325,10 +355,15 @@ describe('ContainersPage', () => {
       await ok(web, db);
       await click(button('web', 'stop'));
       expect(act).toHaveBeenCalledWith(web.id, 'stop');
-      expect(labels('web')).toEqual(['Stopping… (off)', 'Restart (off)', 'Remove (off)']);
+      expect(labels('web')).toEqual([
+        'Stopping… (off)',
+        'Restart (off)',
+        'Upgrade (off)',
+        'Remove (off)',
+      ]);
       expect(button('web', 'stop').getAttribute('aria-label')).toBe('Stopping web…');
       expect(rowOf('web').getAttribute('aria-busy')).toBe('true');
-      expect(labels('db')).toEqual(['Stop', 'Restart', 'Remove (off)']); // other rows stay usable
+      expect(labels('db')).toEqual(['Stop', 'Restart', 'Upgrade', 'Remove (off)']); // other rows stay usable
 
       await settle({ kind: 'ok' });
       expect(text('app-banner.notice')).toBe('Stopped “web”.');
@@ -339,7 +374,7 @@ describe('ContainersPage', () => {
 
       const stopped = { ...web, state: 'exited' as const, status: 'Exited (0) 1 second ago' };
       await ok(db, stopped);
-      expect(labels('web')).toEqual(['Start', 'Remove']);
+      expect(labels('web')).toEqual(['Start', 'Upgrade (off)', 'Remove']);
       expect(document.activeElement).toBe(button('web', 'start'));
     });
 
@@ -399,7 +434,7 @@ describe('ContainersPage', () => {
       await click(button('homeassistant', 'remove'));
       expect(dialogOpen).toHaveBeenCalledTimes(1);
       expect(dialogOpen.mock.calls[0][1].data).toEqual({ container: ha });
-      expect(labels('homeassistant')).toEqual(['Start (off)', 'Remove (off)']);
+      expect(labels('homeassistant')).toEqual(['Start (off)', 'Upgrade (off)', 'Remove (off)']);
       dialogClosed.next('removed');
       dialogClosed.complete();
       await harness.fixture.whenStable();
@@ -431,6 +466,224 @@ describe('ContainersPage', () => {
       await harness.fixture.whenStable();
       expect(list).toHaveBeenCalledTimes(2);
       expect(el.querySelector('app-banner.notice')).toBeNull();
+    });
+  });
+
+  describe('upgrades (story 021)', () => {
+    const before = { ...web, id: OLD_CTR };
+    const oldOne = ctr({
+      name: 'web-dctri-old',
+      id: OLD_CTR,
+      state: 'exited',
+      status: 'Exited (0) 12 seconds ago',
+      composeProject: 'blog',
+    });
+    const newOne = { ...web, id: NEW_CTR, image: 'nginx:1.27.3', status: 'Up 8 seconds' };
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
+    afterEach(() => vi.useRealTimers());
+
+    const rowOf = (name: string) =>
+      Array.from(el.querySelectorAll<HTMLTableRowElement>('tr[data-id]')).find(
+        (tr) => tr.querySelector('td.name')?.textContent?.trim() === name,
+      )!;
+    const actions = (name: string) =>
+      rowOf(name).querySelector('td.acts')!.textContent!.replace(/\s+/g, ' ').trim();
+    const upgradeButton = (name: string) =>
+      rowOf(name).querySelector<HTMLButtonElement>('button[data-action=upgrade]')!;
+    const notice = () => el.querySelector('app-banner.notice');
+    const noticeText = () => notice()?.textContent?.replace(/\s+/g, ' ').trim();
+    const live = () => Array.from(el.querySelectorAll('p[role=status]')).at(-1)!.textContent;
+    async function poll(...upgrades: Upgrade[]) {
+      upgradesNow = { kind: 'ok', upgrades };
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      await harness.fixture.whenStable();
+    }
+    async function closeDialog(r: UpgradeDialogResult) {
+      dialogClosed.next(r);
+      dialogClosed.complete();
+      await harness.fixture.whenStable();
+    }
+    /** The page with an upgrade already running. */
+    async function openRunning(u = upgrade()) {
+      upgradesNow = { kind: 'ok', upgrades: [u] };
+      await open();
+      await ok(newOne, oldOne, db);
+    }
+
+    it('opens the dialog, then shows progress in place of the buttons (AC 1)', async () => {
+      await open();
+      await ok(before, db);
+      await click(upgradeButton('web'));
+      expect(dialogOpen.mock.calls[0][0]).toBe(UpgradeDialog);
+      expect(dialogOpen.mock.calls[0][1].data).toEqual({ container: before });
+      await closeDialog({
+        kind: 'started',
+        upgrade: upgrade({ step: 'stopping', newContainerId: '' }),
+      });
+      expect(actions('web')).toBe('Upgrading… step 1 of 5 Stopping the old container');
+      expect(rowOf('web').getAttribute('aria-busy')).toBe('true');
+      expect(live()).toBe('Upgrading web, step 1 of 5: Stopping the old container.');
+      expect(document.activeElement).toBe(rowOf('web').querySelector('[data-upgrade]'));
+      expect(actions('db')).toContain('Upgrade');
+    });
+
+    it('moves progress to the new container’s row, and focus with it', async () => {
+      await open();
+      await ok(before);
+      await click(upgradeButton('web'));
+      await closeDialog({
+        kind: 'started',
+        upgrade: upgrade({ step: 'stopping', newContainerId: '' }),
+      });
+      await ok(before);
+      await poll(upgrade());
+      await ok(newOne, oldOne);
+      expect(actions('web')).toBe('Upgrading… step 4 of 5 Waiting until it is healthy');
+      expect(actions('web-dctri-old')).toBe('Kept until “web” is ready');
+      expect(document.activeElement).toBe(rowOf('web').querySelector('[data-upgrade]'));
+      await poll(upgraded());
+      await ok(newOne);
+      expect(document.activeElement).toBe(rowOf('web').querySelector('button[data-action=stop]'));
+    });
+
+    it('reloads the containers only when an upgrade moved on', async () => {
+      await openRunning(upgrade({ step: 'starting' }));
+      const n = list.mock.calls.length;
+      await poll(upgrade({ step: 'starting' }));
+      expect(list).toHaveBeenCalledTimes(n);
+      await poll(upgrade({ step: 'waiting' }));
+      expect(list).toHaveBeenCalledTimes(n + 1);
+    });
+
+    it('polls while an upgrade runs, reports it, then stops (AC 1, AC 6)', async () => {
+      await openRunning();
+      await poll(upgraded());
+      await ok(newOne, db);
+      expect(noticeText()).toBe(
+        'web upgraded to nginx:1.27.3. Scan of the new image queued. View scan',
+      );
+      expect(notice()!.getAttribute('role')).toBe('status');
+      expect(notice()!.querySelector('a')!.getAttribute('href')).toBe(`/scans/${UPGRADE_SCAN}`);
+      expect(actions('web')).toContain('Restart');
+      expect(live()).toBe('');
+      const n = listUpgrades.mock.calls.length;
+      await poll(upgraded());
+      expect(listUpgrades).toHaveBeenCalledTimes(n);
+    });
+
+    it('keeps the last progress when a poll fails, and goes on polling', async () => {
+      await openRunning();
+      upgradesNow = { kind: 'failed' };
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      await harness.fixture.whenStable();
+      expect(actions('web')).toContain('step 4 of 5');
+      await poll(upgraded());
+      expect(noticeText()).toContain('web upgraded');
+    });
+
+    it('brings the table back when a reload failed during the upgrade', async () => {
+      await openRunning(upgrade({ step: 'starting' }));
+      await poll(upgrade({ step: 'waiting' }));
+      await answer({ kind: 'failed', reason: 'server' });
+      expect(rowOf('web')).toBeUndefined();
+      await poll(upgraded());
+      await ok(newOne);
+      expect(actions('web')).toContain('Upgrade');
+    });
+
+    it('shows a rollback, then why, with the log lines (AC 3)', async () => {
+      await openRunning();
+      await poll(upgrade({ step: 'rolling_back' }));
+      await ok(newOne, oldOne);
+      expect(actions('web')).toBe('Rolling back… Restoring nginx:1.25.3');
+      expect(actions('web-dctri-old')).toBe('Being restored as “web”');
+      await poll(rolledBack());
+      await ok(before);
+      expect(getUpgrade).toHaveBeenCalledWith(UPGRADE_ID);
+      expect(notice()!.getAttribute('role')).toBe('alert');
+      expect(noticeText()).toContain(
+        'Upgrade failed — rolled back. web is running on nginx:1.25.3 again. The new container exited with code 1. Its last log lines:',
+      );
+      expect(notice()!.querySelector('pre.log')!.textContent).toBe(NGINX_LOG);
+      expect(actions('web')).toContain('Upgrade');
+    });
+
+    it('lists the commands still needed when it couldn’t be restored', async () => {
+      await openRunning();
+      runtime.set({ kind: 'up', info: { runtime: 'podman', version: '5.7.0' } });
+      await poll(rollbackFailed());
+      await ok(oldOne);
+      expect(noticeText()).toContain(
+        'Upgrade failed, and web couldn’t be restored. The original container is still on the host as web-dctri-old: driver failed',
+      );
+      expect(notice()!.querySelector('pre.cmd')!.textContent).toBe(
+        'podman rename web-dctri-old web\npodman start web',
+      );
+    });
+
+    it('warns when the old container was kept', async () => {
+      await openRunning();
+      await poll(upgraded({ oldKept: true, error: 'has dependent containers' }));
+      await ok(newOne, oldOne);
+      expect(noticeText()).toBe(
+        'web upgraded to nginx:1.27.3, but the old container couldn’t be removed. It is still here as web-dctri-old: has dependent containers Remove it before the next upgrade of web. Scan of the new image queued. View scan',
+      );
+    });
+
+    it('has no banner for upgrades that ended before this page opened (AC 7)', async () => {
+      upgradesNow = { kind: 'ok', upgrades: [upgraded({ triggeredBy: null })] };
+      await open();
+      await ok(newOne);
+      expect(notice()).toBeNull();
+      expect(text('app-recent-upgrades tbody')).toContain('(deleted user)');
+    });
+
+    it('returns focus to Upgrade on Cancel, and looks for an upgrade whose answer got lost', async () => {
+      await open();
+      await ok(before);
+      await click(upgradeButton('web'));
+      expect(actions('web')).toContain('Upgrade');
+      const n = listUpgrades.mock.calls.length;
+      await closeDialog(undefined);
+      expect(document.activeElement).toBe(upgradeButton('web'));
+      expect(listUpgrades).toHaveBeenCalledTimes(n + 1);
+    });
+
+    it('says so when the container is gone, and when the runtime is down', async () => {
+      await open();
+      await ok(before, db);
+      await click(upgradeButton('web'));
+      await closeDialog({ kind: 'gone' });
+      expect(noticeText()).toBe('“web” no longer exists.');
+      await ok(db);
+      dialogClosed = new Subject();
+      await click(upgradeButton('db'));
+      await closeDialog({ kind: 'runtime-down' });
+      expect(notice()).toBeNull();
+      expect(text('.unavailable')).toContain('unavailable until the runtime');
+    });
+
+    it('finds the upgrade when another tab’s refuses an action', async () => {
+      await open();
+      await ok(before);
+      await click(rowOf('web').querySelector<HTMLButtonElement>('button[data-action=stop]')!);
+      upgradesNow = { kind: 'ok', upgrades: [upgrade()] };
+      acts.at(-1)!.next({ kind: 'upgrading' });
+      await harness.fixture.whenStable();
+      expect(noticeText()).toBe('“web” is being upgraded. Wait until it finishes.');
+      expect(actions('web')).toContain('step 4 of 5');
+    });
+
+    it('still shows containers when recent upgrades can’t be loaded', async () => {
+      upgradesNow = { kind: 'failed' };
+      await open();
+      await ok(web);
+      expect(text('app-recent-upgrades .error')).toContain('Couldn’t load recent upgrades.');
+      expect(rowOf('web')).toBeTruthy();
+      upgradesNow = { kind: 'ok', upgrades: [upgraded()] };
+      await click(el.querySelector<HTMLButtonElement>('app-recent-upgrades .retry')!);
+      expect(text('app-recent-upgrades tbody')).toContain('upgraded');
     });
   });
 });

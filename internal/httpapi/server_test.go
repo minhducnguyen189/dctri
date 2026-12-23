@@ -89,6 +89,34 @@ func (f fakeRuntime) LocalImageID(context.Context, string) (string, bool, error)
 	return "", false, nil
 }
 
+// Upgrades reach the engine through the upgrade service (story 021), which
+// the handler tests replace.
+func (f fakeRuntime) UpgradeSource(context.Context, string) (engine.UpgradeSource, error) {
+	return engine.UpgradeSource{}, errNoUpgrades
+}
+
+func (f fakeRuntime) PlanUpgrade(context.Context, string, string, string) (*engine.UpgradePlan, error) {
+	return nil, errNoUpgrades
+}
+
+func (f fakeRuntime) CreateFromPlan(context.Context, *engine.UpgradePlan) (string, error) {
+	return "", errNoUpgrades
+}
+
+func (f fakeRuntime) RenameContainer(context.Context, string, string) error { return errNoUpgrades }
+
+func (f fakeRuntime) ProbeContainer(context.Context, string) (engine.ContainerProbe, error) {
+	return engine.ContainerProbe{}, errNoUpgrades
+}
+
+func (f fakeRuntime) ContainerLogTail(context.Context, string, int) (string, error) {
+	return "", errNoUpgrades
+}
+
+func (f fakeRuntime) ForceRemoveContainer(context.Context, string) error { return errNoUpgrades }
+
+var errNoUpgrades = errors.New("fakeRuntime: no upgrades")
+
 func (f fakeRuntime) ImageDetail(_ context.Context, id string) (engine.ImageDetail, error) {
 	if f.detailID != nil {
 		*f.detailID = id

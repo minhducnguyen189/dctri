@@ -1,0 +1,45 @@
+{
+ "Id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+ "RepoTags": [
+  "nginx:1.25.3"
+ ],
+ "Created": "2026-10-24T09:00:00Z",
+ "Size": 187000000,
+ "Os": "linux",
+ "Architecture": "amd64",
+ "Config": {
+  "User": "nginx",
+  "ExposedPorts": {
+   "80/tcp": {}
+  },
+  "Env": [
+   "PATH=/usr/bin:/bin",
+   "NGINX_VERSION=1.25.3",
+   "TZ=Etc/UTC"
+  ],
+  "Cmd": [
+   "nginx",
+   "-g",
+   "daemon off;"
+  ],
+  "WorkingDir": "/",
+  "Volumes": {
+   "/cache": {}
+  },
+  "Entrypoint": [
+   "/docker-entrypoint.sh"
+  ],
+  "Labels": {
+   "maintainer": "NGINX",
+   "team": "y"
+  },
+  "StopSignal": "SIGQUIT",
+  "Healthcheck": {
+   "Test": [
+    "CMD",
+    "true"
+   ],
+   "Interval": 30000000000
+  }
+ }
+}

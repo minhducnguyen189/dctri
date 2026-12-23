@@ -302,11 +302,40 @@ app-banner {
 .notice {
   margin: 0 0 14px;
 
+  &.wide {
+    max-width: none; // room for log lines and commands
+  }
+
   .msg {
     font-family: var(--font-mono);
     font-size: 12.5px;
     white-space: pre-line;
     overflow-wrap: anywhere;
+  }
+
+  .link {
+    color: inherit;
+    font-weight: 800;
+  }
+
+  pre {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--code);
+    color: var(--ink);
+    font: 12px/1.5 var(--font-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .log {
+    max-height: 240px;
+    overflow: auto;
+  }
+
+  .cmd {
+    font-size: 12.5px;
   }
 }
 
@@ -316,13 +345,13 @@ app-banner {
 .acts {
   position: sticky;
   right: -18px; // over .tablewrap's right padding, so nothing shows through it
-  min-width: 270px;
+  min-width: 350px;
   padding: 6px 26px 6px 14px;
   background: var(--card) var(--felt);
   background-size: 3px 3px;
   box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.35);
 
-  .mat-mdc-button + .mat-mdc-button {
+  .mat-mdc-button:not(:first-child) {
     margin-left: 6px;
   }
 
@@ -336,6 +365,29 @@ app-banner {
   .danger[aria-disabled='true'] {
     outline-color: var(--line);
   }
+}
+
+// An upgrade's progress (story 021), in place of the row's buttons.
+.steps {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: normal;
+
+  &:focus {
+    outline: none; // focused only to keep the reader's place
+  }
+
+  .l {
+    font-size: 13px;
+    font-weight: 800;
+  }
+}
+
+.small {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 .selfnote {

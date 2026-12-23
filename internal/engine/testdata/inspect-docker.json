@@ -1,0 +1,168 @@
+{
+ "Id": "1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988",
+ "Name": "/web",
+ "Created": "2026-12-20T00:00:00Z",
+ "Image": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+ "RestartCount": 0,
+ "State": {
+  "Status": "running",
+  "Running": true,
+  "ExitCode": 0,
+  "Health": {
+   "Status": "healthy",
+   "FailingStreak": 0,
+   "Log": null
+  }
+ },
+ "HostConfig": {
+  "Binds": [
+   "blog_data:/named",
+   "/srv/conf:/host:ro"
+  ],
+  "NetworkMode": "blog_net",
+  "PortBindings": {
+   "80/tcp": [
+    {
+     "HostIp": "",
+     "HostPort": "8080"
+    }
+   ]
+  },
+  "RestartPolicy": {
+   "Name": "unless-stopped",
+   "MaximumRetryCount": 0
+  },
+  "AutoRemove": false,
+  "CapAdd": [
+   "NET_ADMIN"
+  ],
+  "Memory": 536870912,
+  "LogConfig": {
+   "Type": "json-file",
+   "Config": {}
+  },
+  "Runtime": "runc",
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Target": "/nosource",
+    "ReadOnly": true
+   },
+   {
+    "Type": "tmpfs",
+    "Target": "/scratch"
+   }
+  ]
+ },
+ "Mounts": [
+  {
+   "Type": "volume",
+   "Name": "blog_data",
+   "Source": "/v",
+   "Destination": "/named",
+   "Driver": "local",
+   "Mode": "z",
+   "RW": true,
+   "Propagation": ""
+  },
+  {
+   "Type": "bind",
+   "Source": "/srv/conf",
+   "Destination": "/host",
+   "Mode": "ro",
+   "RW": false,
+   "Propagation": "rprivate"
+  },
+  {
+   "Type": "volume",
+   "Name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "Source": "/v",
+   "Destination": "/anon",
+   "Driver": "local",
+   "Mode": "",
+   "RW": true,
+   "Propagation": ""
+  },
+  {
+   "Type": "volume",
+   "Name": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "Source": "/v",
+   "Destination": "/nosource",
+   "Driver": "local",
+   "Mode": "",
+   "RW": false,
+   "Propagation": ""
+  }
+ ],
+ "Config": {
+  "Hostname": "1f2e3d4c5b6a",
+  "Domainname": "",
+  "User": "nginx",
+  "ExposedPorts": {
+   "80/tcp": {},
+   "9000/tcp": {}
+  },
+  "Tty": false,
+  "Env": [
+   "APP=1",
+   "NGINX_VERSION=1.25.3",
+   "PATH=/usr/bin:/bin",
+   "TZ=UTC"
+  ],
+  "Cmd": [
+   "nginx",
+   "-g",
+   "daemon off;"
+  ],
+  "Image": "nginx:1.25.3",
+  "Volumes": {
+   "/anon": {},
+   "/cache": {},
+   "/extra": {}
+  },
+  "WorkingDir": "",
+  "Entrypoint": [
+   "/docker-entrypoint.sh"
+  ],
+  "Labels": {
+   "maintainer": "NGINX",
+   "team": "x",
+   "com.docker.compose.project": "blog"
+  },
+  "StopSignal": "SIGQUIT",
+  "Healthcheck": {
+   "Test": [
+    "CMD",
+    "true"
+   ]
+  }
+ },
+ "NetworkSettings": {
+  "Networks": {
+   "blog_net": {
+    "IPAMConfig": {
+     "IPv4Address": "172.30.0.9"
+    },
+    "Links": null,
+    "Aliases": [
+     "web1",
+     "1f2e3d4c5b6a"
+    ],
+    "MacAddress": "02:42:ac:1e:00:09",
+    "NetworkID": "n1",
+    "DriverOpts": null,
+    "GwPriority": 5,
+    "IPAddress": "172.30.0.9"
+   },
+   "admin_net": {
+    "IPAMConfig": null,
+    "Links": null,
+    "Aliases": null,
+    "MacAddress": "02:42:ac:1f:00:02",
+    "NetworkID": "n2",
+    "DriverOpts": null,
+    "IPAddress": "172.31.0.2"
+   }
+  }
+ }
+}

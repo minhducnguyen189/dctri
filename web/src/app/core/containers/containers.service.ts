@@ -51,6 +51,7 @@ function toActionResult(err: unknown): ContainerActionResult {
   if (err.status === 404 && code === 'container_not_found') return { kind: 'not-found' };
   if (err.status === 409 && code === 'self_container') return { kind: 'self' };
   if (err.status === 409 && code === 'container_running') return { kind: 'running' };
+  if (err.status === 409 && code === 'upgrade_in_progress') return { kind: 'upgrading' };
   if (err.status === 422 && code === 'runtime_error' && typeof body?.message === 'string') {
     return { kind: 'runtime-error', message: body.message };
   }

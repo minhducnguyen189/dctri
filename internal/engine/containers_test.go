@@ -239,3 +239,14 @@ func TestContainerName(t *testing.T) {
 		t.Errorf("no name: got %q, want short ID", got)
 	}
 }
+
+func TestContainerState_PodmanOnly(t *testing.T) {
+	for in, want := range map[string]string{
+		"stopping": "running", "stopped": "exited", "configured": "created", "initialized": "created",
+		"unknown": "dead", "running": "running", "removing": "removing",
+	} {
+		if got := containerState(in); got != want {
+			t.Errorf("containerState(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="021">
 <meta name="doc:epic" content="006">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="21">
 <title>Story 021: Upgrade a container by recreating it on a new image</title>
 <style>
@@ -92,13 +92,13 @@
 <p>As an administrator, I want to upgrade a running container to a newer image tag with the same configuration, so that I can fix CVEs without rebuilding the container by hand (upgrade mode b).</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given a container and a locally available newer tag, when I click Upgrade and confirm, then the app stops the old container, renames it to <code>&lt;name&gt;-dctri-old</code>, creates a new container with the same name, env, ports, volumes/mounts, networks, labels, restart policy, and command, on the new image, and starts it.</li>
-  <li>☐ Given the new container is running (and healthy, if it has a healthcheck) within 60 s, then the old container is removed and the upgrade is recorded as succeeded.</li>
-  <li>☐ Given the new container fails to start or becomes unhealthy within 60 s, then the app removes the new container, renames and restarts the old one, and records "Upgrade failed — rolled back" with the new container's last 50 log lines.</li>
-  <li>☐ Given the container belongs to a compose project, when I click Upgrade, then the confirm dialog warns "Your compose file still references &lt;old tag&gt;; <code>compose up</code> will revert this upgrade."</li>
-  <li>☐ Given the upgrade succeeds, then a scan of the new image is enqueued (trigger = <code>upgrade</code>, triggered by the user who ran the upgrade) so before/after appears in History.</li>
-  <li>☐ Given the target container is the dctri container itself, then Upgrade is disabled.</li>
-  <li>☐ Given an upgrade is recorded, then it stores the user who ran it; given that user is later deleted, then the upgrade record and its scan remain and show "(deleted user)" (deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule")).</li>
+  <li>☑ Given a container and a locally available newer tag, when I click Upgrade and confirm, then the app stops the old container, renames it to <code>&lt;name&gt;-dctri-old</code>, creates a new container with the same name, env, ports, volumes/mounts, networks, labels, restart policy, and command, on the new image, and starts it.</li>
+  <li>☑ Given the new container is running (and healthy, if it has a healthcheck) within 60 s, then the old container is removed and the upgrade is recorded as succeeded.</li>
+  <li>☑ Given the new container fails to start or becomes unhealthy within 60 s, then the app removes the new container, renames and restarts the old one, and records "Upgrade failed — rolled back" with the new container's last 50 log lines.</li>
+  <li>☑ Given the container belongs to a compose project, when I click Upgrade, then the confirm dialog warns "Your compose file still references &lt;old tag&gt;; <code>compose up</code> will revert this upgrade."</li>
+  <li>☑ Given the upgrade succeeds, then a scan of the new image is enqueued (trigger = <code>upgrade</code>, triggered by the user who ran the upgrade) so before/after appears in History.</li>
+  <li>☑ Given the target container is the dctri container itself, then Upgrade is disabled.</li>
+  <li>☑ Given an upgrade is recorded, then it stores the user who ran it; given that user is later deleted, then the upgrade record and its scan remain and show "(deleted user)" (deleted-user rule in design #5 (<code>docs/designs/issue-5-delete-user.html</code>, "Deleted-user rule")).</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-019, story-020, story-009</p>

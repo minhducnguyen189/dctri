@@ -1,0 +1,256 @@
+{
+ "Id": "1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988",
+ "Created": "2026-12-23T15:48:40.607894871Z",
+ "Path": "/docker-entrypoint.sh",
+ "Args": [
+  "nginx",
+  "-g",
+  "daemon off;"
+ ],
+ "State": {
+  "Status": "running",
+  "Running": true,
+  "Paused": false,
+  "Restarting": false,
+  "OOMKilled": false,
+  "Dead": false,
+  "Pid": 0,
+  "ExitCode": 0,
+  "Error": "",
+  "StartedAt": "0001-01-01T00:00:00Z",
+  "FinishedAt": "0001-01-01T00:00:00Z"
+ },
+ "Image": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+ "ResolvConfPath": "",
+ "HostnamePath": "",
+ "HostsPath": "",
+ "LogPath": "",
+ "Name": "/web",
+ "RestartCount": 0,
+ "Driver": "overlay",
+ "Platform": "linux",
+ "MountLabel": "",
+ "ProcessLabel": "",
+ "AppArmorProfile": "",
+ "ExecIDs": [],
+ "HostConfig": {
+  "Binds": [
+   "/srv/conf:/host:ro,rprivate,nosuid,nodev,rbind",
+   "c8b189339d85ff45e3559cbde0205b702a4afe31e7a699060554c2c79cb43331:/anon:rprivate,nosuid,nodev,rbind",
+   "blog_data:/named:rprivate,nosuid,nodev,rbind"
+  ],
+  "ContainerIDFile": "",
+  "LogConfig": {
+   "Type": "journald",
+   "Config": null
+  },
+  "NetworkMode": "bridge",
+  "PortBindings": {
+   "80/tcp": [
+    {
+     "HostIp": "127.0.0.1",
+     "HostPort": "18999"
+    }
+   ]
+  },
+  "RestartPolicy": {
+   "Name": "unless-stopped",
+   "MaximumRetryCount": 0
+  },
+  "AutoRemove": false,
+  "VolumeDriver": "",
+  "VolumesFrom": null,
+  "ConsoleSize": [
+   0,
+   0
+  ],
+  "CapAdd": [],
+  "CapDrop": [],
+  "CgroupnsMode": "private",
+  "Dns": [],
+  "DnsOptions": [],
+  "DnsSearch": [],
+  "ExtraHosts": [],
+  "GroupAdd": [],
+  "IpcMode": "shareable",
+  "Cgroup": "",
+  "Links": null,
+  "OomScoreAdj": 0,
+  "PidMode": "private",
+  "Privileged": false,
+  "PublishAllPorts": false,
+  "ReadonlyRootfs": false,
+  "SecurityOpt": [],
+  "UTSMode": "private",
+  "UsernsMode": "",
+  "ShmSize": 65536000,
+  "Runtime": "oci",
+  "Isolation": "",
+  "CpuShares": 0,
+  "Memory": 0,
+  "NanoCpus": 0,
+  "CgroupParent": "/user.slice/user-1000.slice/user@1000.service/user.slice/user-libpod_pod_ab12.slice",
+  "BlkioWeight": 0,
+  "BlkioWeightDevice": null,
+  "BlkioDeviceReadBps": null,
+  "BlkioDeviceWriteBps": null,
+  "BlkioDeviceReadIOps": null,
+  "BlkioDeviceWriteIOps": null,
+  "CpuPeriod": 0,
+  "CpuQuota": 0,
+  "CpuRealtimePeriod": 0,
+  "CpuRealtimeRuntime": 0,
+  "CpusetCpus": "",
+  "CpusetMems": "",
+  "Devices": [],
+  "DeviceCgroupRules": null,
+  "DeviceRequests": null,
+  "MemoryReservation": 0,
+  "MemorySwap": 0,
+  "MemorySwappiness": 0,
+  "OomKillDisable": false,
+  "PidsLimit": 2048,
+  "Ulimits": [
+   {
+    "Name": "RLIMIT_NOFILE",
+    "Hard": 2048,
+    "Soft": 1024
+   }
+  ],
+  "CpuCount": 0,
+  "CpuPercent": 0,
+  "IOMaximumIOps": 0,
+  "IOMaximumBandwidth": 0,
+  "MaskedPaths": null,
+  "ReadonlyPaths": null,
+  "Annotations": {
+   "io.container.manager": "libpod",
+   "io.kubernetes.cri-o.SandboxID": "ab12",
+   "org.opencontainers.image.stopSignal": "3",
+   "org.systemd.property.KillSignal": "3",
+   "team.example/note": "keep"
+  }
+ },
+ "SizeRootFs": 0,
+ "Mounts": [
+  {
+   "Type": "volume",
+   "Name": "blog_data",
+   "Source": "/var/lib/containers/storage/volumes/blog_data/_data",
+   "Destination": "/named",
+   "Driver": "local",
+   "Mode": "",
+   "RW": true,
+   "Propagation": "rprivate"
+  },
+  {
+   "Type": "volume",
+   "Name": "c8b189339d85ff45e3559cbde0205b702a4afe31e7a699060554c2c79cb43331",
+   "Source": "/var/lib/containers/storage/volumes/c8b189339d85ff45e3559cbde0205b702a4afe31e7a699060554c2c79cb43331/_data",
+   "Destination": "/anon",
+   "Driver": "local",
+   "Mode": "",
+   "RW": true,
+   "Propagation": "rprivate"
+  },
+  {
+   "Type": "bind",
+   "Source": "/srv/conf",
+   "Destination": "/host",
+   "Mode": "",
+   "RW": false,
+   "Propagation": "rprivate"
+  }
+ ],
+ "Config": {
+  "Hostname": "1f2e3d4c5b6a",
+  "Domainname": "",
+  "User": "",
+  "AttachStdin": false,
+  "AttachStdout": false,
+  "AttachStderr": false,
+  "ExposedPorts": {
+   "80/tcp": {}
+  },
+  "Tty": false,
+  "OpenStdin": false,
+  "StdinOnce": false,
+  "Env": [
+   "container=podman",
+   "NJS_VERSION=0.8.10",
+   "NJS_RELEASE=1",
+   "NGINX_VERSION=1.27.5",
+   "PKG_RELEASE=1",
+   "DYNPKG_RELEASE=1",
+   "APP=1",
+   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+   "HOSTNAME=1f2e3d4c5b6a",
+   "HOME=/root"
+  ],
+  "Cmd": [
+   "nginx",
+   "-g",
+   "daemon off;"
+  ],
+  "Image": "docker.io/library/nginx:1.27-alpine",
+  "Volumes": null,
+  "WorkingDir": "/",
+  "Entrypoint": [
+   "/docker-entrypoint.sh"
+  ],
+  "OnBuild": null,
+  "Labels": {
+   "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+   "team": "x"
+  },
+  "StopSignal": "3",
+  "StopTimeout": 10
+ },
+ "NetworkSettings": {
+  "Bridge": "",
+  "SandboxID": "",
+  "SandboxKey": "",
+  "Ports": {
+   "80/tcp": [
+    {
+     "HostIp": "127.0.0.1",
+     "HostPort": "18999"
+    }
+   ]
+  },
+  "HairpinMode": false,
+  "LinkLocalIPv6Address": "",
+  "LinkLocalIPv6PrefixLen": 0,
+  "SecondaryIPAddresses": null,
+  "SecondaryIPv6Addresses": null,
+  "EndpointID": "",
+  "Gateway": "",
+  "GlobalIPv6Address": "",
+  "GlobalIPv6PrefixLen": 0,
+  "IPAddress": "",
+  "IPPrefixLen": 0,
+  "IPv6Gateway": "",
+  "MacAddress": "",
+  "Networks": {
+   "blog_net": {
+    "IPAMConfig": null,
+    "Links": null,
+    "Aliases": [
+     "web1",
+     "1f2e3d4c5b6a"
+    ],
+    "MacAddress": "",
+    "DriverOpts": null,
+    "NetworkID": "8cf4fd96a55fd11fa1157c3b5bbbed71163016a6db9553dd24dc5c9c210f42f6",
+    "EndpointID": "",
+    "Gateway": "",
+    "IPAddress": "",
+    "IPPrefixLen": 0,
+    "IPv6Gateway": "",
+    "GlobalIPv6Address": "",
+    "GlobalIPv6PrefixLen": 0,
+    "DNSNames": null
+   }
+  }
+ }
+}

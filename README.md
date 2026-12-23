@@ -65,7 +65,7 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | `DCTRI_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stdout. |
 | `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
 | `DCTRI_SCAN_TIMEOUT` | `15m` | Time limit for one scan, DB download included (a Go duration: `30m`, `1h`). A scan that runs over is stopped and marked failed. |
-| `DCTRI_CONTAINER_ID` | auto-detect | dctri's own container ID (12 to 64 hex characters), protected from Stop, Restart and Remove. Set it only if the log says `dctri container not detected` while dctri runs in a container. |
+| `DCTRI_CONTAINER_ID` | auto-detect | dctri's own container ID (12 to 64 hex characters), protected from Stop, Restart, Upgrade and Remove. Set it only if the log says `dctri container not detected` while dctri runs in a container. |
 
 Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
 
@@ -161,6 +161,28 @@ The pages call `GET /api/containers` and `GET /api/images/{id}` (signed in, `{id
 ```json
 {"containers":[{"id":"3f1c…","name":"web","image":"nginx:1.25.3","imageId":"sha256:a8758716bb6a…","imageExists":true,"state":"running","status":"Up 3 days","ports":["0.0.0.0:80→80"],"composeProject":"blog","created":"2026-12-03T09:00:00Z","self":false}]}
 ```
+
+### Upgrade a container
+
+**Upgrade** on a running container recreates it on another build of the same repository that is already on the host (pull one on the image's Upgrade tab first). Any signed-in user can do it. The container is offline while it runs, and you can leave the page.
+
+1. The old container is stopped and renamed to `<name>-dctri-old`.
+2. A new one is created with the same name, ports, env, volumes, networks, labels, restart policy and command. Settings you never changed take the new image's defaults.
+3. It must become healthy or, without a healthcheck, stay up for 10 seconds. The limit is 60 seconds, or longer (up to 5 minutes) when the healthcheck can't answer sooner.
+4. Then the old container is removed and the new image is scanned. If anything fails, the new container is removed and the original is started again; **Recent upgrades** shows why, with the new container's last 50 log lines.
+
+If dctri stops during an upgrade, it restores the original container when it starts again. Volumes are never removed.
+
+Limits:
+
+- **Compose**: your compose file isn't changed, so `compose up` goes back to the tag it names.
+- **Podman pods**: the new container runs outside the pod. A container that uses its pod's network can't be upgraded.
+- Containers started with `--rm`, managed by Swarm, systemd or Quadlet, or whose network another container uses can't be upgraded. Neither can dctri itself.
+- A custom MAC address isn't carried over. Podman's API doesn't report static IPs, so on Podman the new container gets a new address.
+- If the old container can't be removed, it stays as `<name>-dctri-old`. Remove it before the next upgrade.
+- Podman without systemd doesn't run healthchecks on a schedule, so containers with one are rolled back.
+
+The page uses `GET /api/containers/{id}/upgrade-options`, `POST /api/containers/{id}/upgrade` `{"ref":"…","imageId":"sha256:…"}` (`202` with the upgrade), `GET /api/upgrades` (the 10 newest) and `GET /api/upgrades/{id}` (adds `logTail`). While an upgrade runs, the other container actions answer `409 upgrade_in_progress`.
 
 ## Users
 

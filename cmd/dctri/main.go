@@ -30,6 +30,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/registry"
 	"github.com/minhducnguyen189/dctri/internal/scan"
 	"github.com/minhducnguyen189/dctri/internal/selfid"
+	"github.com/minhducnguyen189/dctri/internal/upgrade"
 	"github.com/minhducnguyen189/dctri/internal/version"
 	"github.com/minhducnguyen189/dctri/internal/web"
 )
@@ -139,6 +140,16 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	pulls := pull.New(ctx, rt, scans, actStore, nil)
 	pulls.Logger = logger
 
+	// Container upgrades (story 021): those a stop or crash left running are
+	// rolled back before the server accepts new ones.
+	upgrades := upgrade.New(ctx, conn, rt, scans, actStore, nil)
+	upgrades.Logger = logger
+	if n, err := upgrades.RecoverInterrupted(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		logger.Warn("rolling back upgrades interrupted by the restart", "count", n)
+	}
+
 	sessions := &auth.SessionStore{DB: conn}
 	limiter := &auth.LoginLimiter{DB: conn}
 	go cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter)
@@ -152,6 +163,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Evaluations:     evals,
 			Activity:        actStore,
 			Pulls:           pulls,
+			Upgrades:        upgrades,
 			SelfContainerID: self,
 			CookieSecure:    cfg.CookieSecure,
 			SPA:             web.Handler(web.Dist), Logger: logger,
@@ -191,6 +203,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	case <-pullsDone:
 	case <-shutdownCtx.Done():
 		logger.Warn("pulls did not stop in time")
+	}
+	upgradesDone := make(chan struct{})
+	go func() { defer close(upgradesDone); upgrades.Wait() }()
+	select {
+	case <-upgradesDone:
+	case <-shutdownCtx.Done():
+		logger.Warn("upgrades did not stop in time")
 	}
 	return nil
 }

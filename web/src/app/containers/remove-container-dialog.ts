@@ -23,7 +23,7 @@ export type RemoveContainerState =
   | { kind: 'confirm' }
   | { kind: 'removing' }
   | { kind: 'error'; reason: 'runtime-error'; message: string }
-  | { kind: 'error'; reason: 'running' | 'self' | 'server' | 'unreachable' };
+  | { kind: 'error'; reason: 'running' | 'upgrading' | 'self' | 'server' | 'unreachable' };
 
 /** Opened from a row's Remove (story 019, AC 3): type the name to confirm. */
 @Component({
@@ -71,6 +71,7 @@ export class RemoveContainerDialog {
           this.state.set({ kind: 'error', reason: 'runtime-error', message: r.message });
           return;
         case 'running':
+        case 'upgrading':
         case 'self':
           this.state.set({ kind: 'error', reason: r.kind });
           return;

@@ -12,6 +12,8 @@
 #   compose project dctri-smoke) → /api/images/{id} (its image, used by it; unknown id 404) →
 #   container actions on a throwaway alpine container (start, stop, remove while running 409,
 #   remove 204, gone 404) and on dctri itself (marked self, stop 409 self_container) →
+#   container upgrades on throwaway images: settings, networks and volumes survive, a tag that
+#   exits is rolled back with its log lines, dctri itself 409 →
 #   session, logout, login (401 then 200) →
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
@@ -71,11 +73,25 @@ installed_at() {
     sh -c "apk add -q --no-cache sqlite >/dev/null && sqlite3 /d/dctri.db \"select value from app_meta where key='installed_at'\""
 }
 
+# Throwaway images, containers, networks and volumes of the upgrade check.
+APP_IMAGE="localhost/${PROJECT}-app"
+remove_app() {
+  local volumes
+  volumes=$("$ENGINE" inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' \
+    "${PROJECT}-app" "${PROJECT}-app-dctri-old" 2>/dev/null || true)
+  "$ENGINE" rm -f "${PROJECT}-app" "${PROJECT}-app-dctri-old" >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086 # a list of names
+  "$ENGINE" volume rm $volumes "${PROJECT}-app-data" >/dev/null 2>&1 || true
+  "$ENGINE" network rm "${PROJECT}-app-net" "${PROJECT}-app-net2" >/dev/null 2>&1 || true
+  "$ENGINE" rmi -f "$APP_IMAGE:1" "$APP_IMAGE:2" "$APP_IMAGE:bad" >/dev/null 2>&1 || true
+}
+
 JAR=$(mktemp)
 cleanup() {
   step "cleanup"
   rm -f "$JAR"
   "$ENGINE" rm -f "${PROJECT}-nosock" "${PROJECT}-victim" >/dev/null 2>&1 || true
+  remove_app
   compose down -v >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -178,6 +194,79 @@ victim_state() { "$ENGINE" inspect --format '{{.State.Status}}' "${PROJECT}-vict
 "$ENGINE" inspect "${PROJECT}-victim" >/dev/null 2>&1 && fail "container still exists after remove"
 [[ $(action POST "/api/containers/$VID/start") == 404 ]] || fail "acting on a removed container should be 404"
 echo "actions: dctri self 409; start 204 → running; remove running 409; stop 204; remove 204 → gone; 404"
+
+step "container upgrades"
+build_app() { # <tag> <version> <command as a JSON array>
+  "$ENGINE" build -q -t "$APP_IMAGE:$1" - >/dev/null <<EOF
+FROM docker.io/library/alpine:3
+ENV APP_VERSION=$2
+LABEL app.version=$2
+STOPSIGNAL SIGKILL
+CMD $3
+EOF
+}
+json_field() { # <field>: its string value, from the JSON on stdin (the first one)
+  grep -o "\"$1\":\"[^\"]*\"" | head -n1 | cut -d'"' -f4
+}
+app() { "$ENGINE" inspect --format "$1" "${PROJECT}-app"; }
+upgrade_app() { # <container id> <tag> → the finished upgrade's JSON
+  local options image up id
+  options=$(curl -sS -b "$JAR" "$BASE/api/containers/$1/upgrade-options")
+  image=$(grep -o "\"label\":\"$APP_IMAGE:$2\",\"imageId\":\"[^\"]*\"" <<<"$options" | cut -d'"' -f8 || true)
+  [[ -n $image ]] || { echo "$APP_IMAGE:$2 not offered: $options"; return; }
+  up=$(curl -sS -b "$JAR" -H 'Content-Type: application/json' -d "{\"ref\":\"$APP_IMAGE:$2\",\"imageId\":\"$image\"}" \
+    "$BASE/api/containers/$1/upgrade")
+  id=$(json_field id <<<"$up" || true)
+  [[ -n $id ]] || { echo "not started: $up"; return; }
+  for _ in $(seq 1 60); do
+    up=$(curl -fsS -b "$JAR" "$BASE/api/upgrades/$id")
+    [[ $(json_field status <<<"$up") != running ]] && break
+    sleep 1
+  done
+  echo "$up"
+}
+remove_app
+build_app 1 1 '["sleep","600"]'
+build_app 2 2 '["sleep","600"]'
+build_app bad 3 '["sh","-c","echo smoke-boom; exit 3"]'
+"$ENGINE" network create "${PROJECT}-app-net" >/dev/null
+"$ENGINE" network create "${PROJECT}-app-net2" >/dev/null
+"$ENGINE" volume create "${PROJECT}-app-data" >/dev/null
+APP_PORT=$((DCTRI_PORT + 1))
+"$ENGINE" run -d --name "${PROJECT}-app" -e SMOKE_SETTING=kept -l smoke.label=kept -p "127.0.0.1:$APP_PORT:80" \
+  --network "${PROJECT}-app-net" --network-alias smoke-alias --restart unless-stopped --ulimit nofile=1024:2048 \
+  -v "${PROJECT}-app-data:/named" -v /anonymous "$APP_IMAGE:1" >/dev/null
+"$ENGINE" network connect "${PROJECT}-app-net2" "${PROJECT}-app"
+"$ENGINE" exec "${PROJECT}-app" sh -c 'echo named > /named/f; echo anonymous > /anonymous/f'
+OLD_APP=$(app '{{.Id}}')
+UP=$(upgrade_app "$OLD_APP" 2)
+[[ $UP == *'"status":"succeeded"'* && $UP == *'"oldKept":false'* ]] || fail "upgrade did not succeed: $UP"
+NEW_APP=$(app '{{.Id}}')
+[[ $NEW_APP != "$OLD_APP" ]] || fail "the container was not replaced"
+"$ENGINE" inspect "$OLD_APP" >/dev/null 2>&1 && fail "the old container is still here"
+APP_ENV=$(app '{{json .Config.Env}}')
+[[ $APP_ENV == *'"SMOKE_SETTING=kept"'* && $APP_ENV == *'"APP_VERSION=2"'* && $APP_ENV != *'"APP_VERSION=1"'* ]] ||
+  fail "env after the upgrade: $APP_ENV"
+APP_LABELS=$(app '{{json .Config.Labels}}')
+[[ $APP_LABELS == *'"smoke.label":"kept"'* && $APP_LABELS == *'"app.version":"2"'* ]] || fail "labels after the upgrade: $APP_LABELS"
+[[ $("$ENGINE" exec "${PROJECT}-app" cat /named/f /anonymous/f | tr '\n' ' ') == "named anonymous " ]] || fail "volume contents lost"
+[[ $("$ENGINE" port "${PROJECT}-app" 80) == "127.0.0.1:$APP_PORT" ]] || fail "published port lost: $("$ENGINE" port "${PROJECT}-app")"
+APP_NETS=$(app '{{json .NetworkSettings.Networks}}')
+[[ $APP_NETS == *"\"${PROJECT}-app-net\""* && $APP_NETS == *"\"${PROJECT}-app-net2\""* && $APP_NETS == *'"smoke-alias"'* ]] ||
+  fail "networks after the upgrade: $APP_NETS"
+[[ $(app '{{.HostConfig.RestartPolicy.Name}}') == unless-stopped ]] || fail "restart policy lost"
+[[ $("$ENGINE" exec "${PROJECT}-app" sh -c 'ulimit -Sn; ulimit -Hn' | tr '\n' ' ') == "1024 2048 " ]] || fail "ulimit lost"
+echo "upgrade: env, label, port, networks, alias, volumes, restart policy, ulimit kept; the new image's own env used"
+
+UP=$(upgrade_app "$NEW_APP" bad)
+[[ $UP == *'"status":"rolled_back"'* && $UP == *'smoke-boom'* ]] || fail "upgrade to a broken tag: $UP"
+[[ $(app '{{.Id}} {{.State.Status}}') == "$NEW_APP running" ]] || fail "original container not restored: $(app '{{.Id}} {{.State.Status}}')"
+"$ENGINE" inspect "${PROJECT}-app-dctri-old" >/dev/null 2>&1 && fail "a -dctri-old container was left behind"
+[[ $("$ENGINE" exec "${PROJECT}-app" cat /anonymous/f) == anonymous ]] || fail "volume contents lost in the rollback"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" "$BASE/api/containers/$SELF_ID/upgrade-options")
+[[ $CODE == 409 ]] || fail "upgrading dctri itself returned $CODE, want 409"
+remove_app
+echo "rollback: broken tag → original running again, log lines kept; dctri self 409"
 
 step "login and logout"
 api_code() { # <method> <path> [json body]; uses and updates the cookie jar

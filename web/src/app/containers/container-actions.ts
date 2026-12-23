@@ -4,20 +4,25 @@ import {
   ContainerRow,
 } from '../core/containers/containers.model';
 
+/** What a row's button does: an engine action, or opening the upgrade dialog (story 021). */
+export type RowActionKind = ContainerAction | 'upgrade';
+
 /** One button in a row's Actions cell. A disabled one says why in reason. */
 export interface RowAction {
-  action: ContainerAction;
+  action: RowActionKind;
   label: string;
   enabled: boolean;
   reason?: string;
 }
 
 export const STOP_FIRST = 'Stop the container first';
+export const RUNNING_ONLY = 'Only running containers can be upgraded';
 
-const LABEL: Record<ContainerAction, string> = {
+const LABEL: Record<RowActionKind, string> = {
   start: 'Start',
   stop: 'Stop',
   restart: 'Restart',
+  upgrade: 'Upgrade',
   remove: 'Remove',
 };
 const BUSY: Record<ContainerAction, string> = {
@@ -33,26 +38,28 @@ const DONE: Record<ContainerAction, string> = {
   remove: 'Removed',
 };
 
-const row = (action: ContainerAction, enabled = true): RowAction =>
-  enabled
-    ? { action, label: LABEL[action], enabled }
-    : { action, label: LABEL[action], enabled, reason: STOP_FIRST };
+/** A button; with a reason it is disabled. */
+const row = (action: RowActionKind, reason?: string): RowAction =>
+  reason === undefined
+    ? { action, label: LABEL[action], enabled: true }
+    : { action, label: LABEL[action], enabled: false, reason };
 
 /**
- * The buttons for a row (design #19, UI / UX): what the engine allows in each
+ * The buttons for a row (designs #19 and #21, UI / UX): what the engine allows in each
  * state. dctri's own container gets none; the page shows a note instead.
  */
 export function actionsFor(c: ContainerRow): RowAction[] {
   if (c.self) return [];
   switch (c.state) {
     case 'running':
+      return [row('stop'), row('restart'), row('upgrade'), row('remove', STOP_FIRST)];
     case 'restarting':
-      return [row('stop'), row('restart'), row('remove', false)];
+      return [row('stop'), row('restart'), row('upgrade', RUNNING_ONLY), row('remove', STOP_FIRST)];
     case 'paused':
-      return [row('stop'), row('remove', false)];
+      return [row('stop'), row('upgrade', RUNNING_ONLY), row('remove', STOP_FIRST)];
     case 'exited':
     case 'created':
-      return [row('start'), row('remove')];
+      return [row('start'), row('upgrade', RUNNING_ONLY), row('remove')];
     case 'dead':
       return [row('remove')];
     default: // removing
@@ -63,8 +70,8 @@ export function actionsFor(c: ContainerRow): RowAction[] {
 export const busyLabel = (a: ContainerAction) => BUSY[a];
 
 /** Accessible name: "Stop web", and "Stopping web…" while it runs. */
-export function ariaLabel(a: ContainerAction, name: string, busy: boolean): string {
-  return busy ? `${BUSY[a].replace('…', '')} ${name}…` : `${LABEL[a]} ${name}`;
+export function ariaLabel(a: RowActionKind, name: string, busy: boolean): string {
+  return busy && a !== 'upgrade' ? `${BUSY[a].replace('…', '')} ${name}…` : `${LABEL[a]} ${name}`;
 }
 
 /** The banner above the table after an action. */
@@ -92,6 +99,8 @@ export function noticeFor(
       return { tone: 'err', title: `“${name}” no longer exists.` };
     case 'running':
       return { tone: 'err', title: `Stop “${name}” before removing it.` };
+    case 'upgrading':
+      return { tone: 'err', title: `“${name}” is being upgraded. Wait until it finishes.` };
     case 'self':
       return { tone: 'err', title: 'This is the dctri container.' };
     case 'failed':

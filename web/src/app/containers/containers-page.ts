@@ -14,7 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -28,22 +28,30 @@ import {
 import { ContainersService } from '../core/containers/containers.service';
 import { imageRouteId } from '../core/images/images.model';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
+import { RuntimeKind } from '../core/runtime/runtime.model';
+import { pollWhile } from '../core/scans/poll';
+import { Upgrade, isUpgradeActive } from '../core/upgrades/upgrades.model';
+import { UpgradesService } from '../core/upgrades/upgrades.service';
 import { Banner } from '../shared/banner/banner';
 import { StatusChip } from '../shared/status-chip/status-chip';
 import {
   ActionNotice,
   RowAction,
+  RowActionKind,
   actionsFor,
   ariaLabel,
   busyLabel,
   noticeFor,
 } from './container-actions';
 import { splitImageRef, stateTone, visibleContainers } from './container-filters';
+import { RecentUpgrades } from './recent-upgrades';
 import {
   RemoveContainerDialog,
   RemoveContainerDialogData,
   RemoveContainerDialogResult,
 } from './remove-container-dialog';
+import { UpgradeDialog, UpgradeDialogData, UpgradeDialogResult } from './upgrade-dialog';
+import { oldRowText, progressText, upgradeAnnouncement, upgradeNotice } from './upgrade-messages';
 
 export type ContainersState =
   | { kind: 'loading' }
@@ -66,30 +74,46 @@ export const STOPPED_PARAM = 'stopped';
  * Each row can be started, stopped, restarted or removed (story 019), except
  * dctri's own container. After an action the list is reloaded in place and a
  * banner reports the outcome.
+ *
+ * A running container can be upgraded (story 021): the upgrade runs on the
+ * server while its rows show progress, polled here. The result is in a banner
+ * for upgrades this page saw running, and in Recent upgrades.
  */
 @Component({
   selector: 'app-containers-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, Banner, StatusChip],
+  imports: [DatePipe, MatButton, RouterLink, Banner, RecentUpgrades, StatusChip],
   templateUrl: './containers-page.html',
   styleUrl: './containers-page.scss',
 })
 export class ContainersPage implements AfterViewInit {
   private readonly containers = inject(ContainersService);
+  private readonly upgradesService = inject(UpgradesService);
   private readonly runtime = inject(RuntimeStatusService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
   private readonly injector = inject(Injector);
+  private readonly destroyed = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private request?: Subscription;
   private readonly actions = new Set<Subscription>();
 
-  /** The action running on each container, by id. */
-  readonly busy = signal<Readonly<Record<string, ContainerAction>>>({});
+  private upgradesRequest?: Subscription;
+  /** Upgrades seen running here, by id: their results get a banner. */
+  private readonly tracked = new Set<string>();
+
+  /** The action running on each container, or whose dialog is open, by id. */
+  readonly busy = signal<Readonly<Record<string, RowActionKind>>>({});
   /** The banner above the heading after an action. */
   readonly notice = signal<ActionNotice | null>(null);
+
+  /** The newest upgrades, running ones first. After a failed poll the last known ones stay. */
+  readonly upgrades = signal<readonly Upgrade[]>([]);
+  readonly upgradesFailed = signal(false);
+  /** The upgrade whose result the banner shows. Only this or notice is set. */
+  readonly ended = signal<{ upgrade: Upgrade; logTail: string } | null>(null);
 
   readonly state = signal<ContainersState>({ kind: 'loading' });
   readonly showStopped = toSignal(
@@ -118,6 +142,27 @@ export class ContainersPage implements AfterViewInit {
     return this.hidden() > 0 ? `${base} Hiding ${this.hidden()} stopped.` : base;
   });
 
+  /** Running upgrades by the id of their old and new container. */
+  readonly activeByContainer = computed(() => {
+    const m = new Map<string, Upgrade>();
+    for (const u of this.upgrades().filter(isUpgradeActive)) {
+      m.set(u.oldContainerId, u);
+      if (u.newContainerId) m.set(u.newContainerId, u);
+    }
+    return m;
+  });
+  readonly announcement = computed(() => upgradeAnnouncement(this.upgrades()));
+  readonly result = computed(() => {
+    const e = this.ended();
+    if (!e) return null;
+    const s = this.state();
+    const rt = this.runtime.state();
+    const kind: RuntimeKind = rt.kind === 'up' ? rt.info.runtime : 'docker';
+    return upgradeNotice(e.upgrade, e.logTail, s.kind === 'ok' ? s.containers : null, kind);
+  });
+
+  protected readonly progressText = progressText;
+  protected readonly oldRowText = oldRowText;
   protected readonly stateTone = stateTone;
   protected readonly splitImageRef = splitImageRef;
   protected readonly imageRouteId = imageRouteId;
@@ -127,13 +172,19 @@ export class ContainersPage implements AfterViewInit {
 
   constructor() {
     this.load();
+    this.loadUpgrades();
+    pollWhile(
+      computed(() => this.activeByContainer().size > 0),
+      () => this.loadUpgrades(),
+    );
     // Story 007 polls while the runtime is down; when it's back, reload.
     effect(() => {
       const up = this.runtime.state().kind === 'up';
       if (up && untracked(this.state).kind === 'runtime-down') untracked(() => this.load());
     });
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyed.onDestroy(() => {
       this.request?.unsubscribe();
+      this.upgradesRequest?.unsubscribe();
       this.actions.forEach((a) => a.unsubscribe());
     });
   }
@@ -162,6 +213,8 @@ export class ContainersPage implements AfterViewInit {
     this.request = this.containers.list().subscribe((r) => {
       if (focusId !== undefined) {
         afterNextRender(() => this.focusRow(focusId), { injector: this.injector });
+      } else {
+        this.keepFocus();
       }
       switch (r.kind) {
         case 'ok':
@@ -183,13 +236,136 @@ export class ContainersPage implements AfterViewInit {
       this.openRemove(c, trigger);
       return;
     }
-    this.setBusy(c.id, a.action);
-    const sub = this.containers.act(c.id, a.action).subscribe((r) => {
+    if (a.action === 'upgrade') {
+      this.openUpgrade(c, trigger);
+      return;
+    }
+    const action = a.action;
+    this.setBusy(c.id, action);
+    const sub = this.containers.act(c.id, action).subscribe((r) => {
       this.actions.delete(sub);
       this.setBusy(c.id, null);
-      this.finish(c, a.action, r);
+      this.finish(c, action, r);
     });
     this.actions.add(sub);
+  }
+
+  /** The upgrade a row belongs to, and whether the row is the one to show its progress on. */
+  upgradeOf(c: ContainerRow): { upgrade: Upgrade; progress: boolean } | null {
+    const upgrade = this.activeByContainer().get(c.id);
+    if (!upgrade) return null;
+    const replaced =
+      c.id === upgrade.oldContainerId &&
+      this.visible().some((v) => v.id === upgrade.newContainerId);
+    return { upgrade, progress: !replaced };
+  }
+
+  private openUpgrade(c: ContainerRow, trigger: HTMLElement): void {
+    this.setBusy(c.id, 'upgrade');
+    this.dialog
+      .open<UpgradeDialog, UpgradeDialogData, UpgradeDialogResult>(UpgradeDialog, {
+        data: { container: c },
+        autoFocus: 'dialog',
+        restoreFocus: false,
+        ariaLabelledBy: 'upgrade-title',
+        width: '560px',
+        maxWidth: 'calc(100vw - 32px)',
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        this.setBusy(c.id, null);
+        switch (result?.kind) {
+          case undefined:
+            trigger.focus();
+            // If the answer to a start got lost, this finds the upgrade.
+            this.loadUpgrades();
+            return;
+          case 'started': {
+            const u = result.upgrade;
+            this.clearNotices();
+            trigger.focus(); // keepFocus then moves on to the progress that replaces it
+            this.showUpgrades([u, ...this.upgrades().filter((o) => o.id !== u.id)]);
+            return;
+          }
+          case 'gone':
+            this.finish(c, 'remove', { kind: 'not-found' });
+            return;
+          case 'runtime-down':
+            this.runtimeDown();
+        }
+      });
+  }
+
+  loadUpgrades(): void {
+    this.upgradesRequest?.unsubscribe();
+    this.upgradesRequest = this.upgradesService.list().subscribe((r) => {
+      this.upgradesFailed.set(r.kind === 'failed');
+      if (r.kind === 'ok') this.showUpgrades(r.upgrades);
+    });
+  }
+
+  /** Take over a new list: reload the containers when an upgrade moved on, and report ended ones. */
+  private showUpgrades(next: readonly Upgrade[]): void {
+    const before = new Map(this.upgrades().map((u) => [u.id, u]));
+    this.keepFocus();
+    this.upgrades.set(next);
+
+    const ended = next.filter((u) => !isUpgradeActive(u) && this.tracked.delete(u.id));
+    const active = next.filter(isUpgradeActive);
+    active.forEach((u) => this.tracked.add(u.id));
+    const moved = active.some((u) => before.get(u.id)?.step !== u.step);
+    const shown = this.state().kind;
+    if ((moved || ended.length) && (shown === 'ok' || shown === 'error')) this.refresh();
+
+    if (!ended.length) return;
+    const newest = ended.reduce((a, b) => ((b.finishedAt ?? '') > (a.finishedAt ?? '') ? b : a));
+    if (newest.status !== 'rolled_back' || !newest.hasLog) {
+      this.report(newest, '');
+      return;
+    }
+    // The log lines are part of the banner: get them first, so it is announced once.
+    this.upgradesService
+      .get(newest.id)
+      .pipe(takeUntilDestroyed(this.destroyed))
+      .subscribe((r) => this.report(newest, r.kind === 'ok' ? r.upgrade.logTail : ''));
+  }
+
+  private report(upgrade: Upgrade, logTail: string): void {
+    this.notice.set(null);
+    this.ended.set({ upgrade, logTail });
+  }
+
+  private clearNotices(): void {
+    this.notice.set(null);
+    this.ended.set(null);
+  }
+
+  /**
+   * An upgrade swaps a row's buttons for progress and back, and moves between
+   * the old and the new container's row. If that removes the focused element,
+   * focus follows the upgrade instead of falling back to the page.
+   */
+  private keepFocus(): void {
+    const focused = this.host.nativeElement.ownerDocument.activeElement;
+    const row = focused?.closest<HTMLElement>('tr[data-id]');
+    if (!row || !this.host.nativeElement.contains(row)) return;
+    const id = row.dataset['id']!;
+    const upgradeId = row.querySelector<HTMLElement>('[data-upgrade]')?.dataset['upgrade'];
+    afterNextRender(
+      () => {
+        if (focused?.isConnected) return;
+        const u = upgradeId
+          ? this.upgrades().find((x) => x.id === upgradeId)
+          : this.activeByContainer().get(id);
+        const progress = this.host.nativeElement.querySelector<HTMLElement>(
+          `[data-upgrade="${u?.id}"]`,
+        );
+        if (progress) progress.focus({ preventScroll: true });
+        else
+          this.focusRow(u?.status === 'succeeded' ? u.newContainerId : (u?.oldContainerId ?? id));
+      },
+      { injector: this.injector },
+    );
   }
 
   private openRemove(c: ContainerRow, trigger: HTMLElement): void {
@@ -233,17 +409,23 @@ export class ContainersPage implements AfterViewInit {
   /** Banner, then the runtime's real state (AC 4: also after a failure). */
   private finish(c: ContainerRow, action: ContainerAction, r: ContainerActionResult): void {
     if (r.kind === 'runtime-down') {
-      // runtimeInterceptor marked the runtime down; the effect reloads when it's back.
-      this.notice.set(null);
-      this.request?.unsubscribe();
-      this.state.set({ kind: 'runtime-down' });
+      this.runtimeDown();
       return;
     }
+    this.clearNotices();
     this.notice.set(noticeFor(action, c.name, r));
     this.refresh(c.id);
+    if (r.kind === 'upgrading') this.loadUpgrades(); // started elsewhere
   }
 
-  private setBusy(id: string, action: ContainerAction | null): void {
+  /** runtimeInterceptor marked the runtime down; the effect reloads when it's back. */
+  private runtimeDown(): void {
+    this.clearNotices();
+    this.request?.unsubscribe();
+    this.state.set({ kind: 'runtime-down' });
+  }
+
+  private setBusy(id: string, action: RowActionKind | null): void {
     this.busy.update((b) => {
       const next = { ...b };
       if (action) next[id] = action;

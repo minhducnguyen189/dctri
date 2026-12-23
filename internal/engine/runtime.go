@@ -67,6 +67,15 @@ type Runtime interface {
 	// RemoveContainer refuses running, paused and restarting containers and
 	// never removes volumes.
 	RemoveContainer(ctx context.Context, id string) (ContainerRef, error)
+
+	// Upgrades (story 021), used by internal/upgrade. Errors as above.
+	UpgradeSource(ctx context.Context, id string) (UpgradeSource, error)
+	PlanUpgrade(ctx context.Context, id, ref, imageID string) (*UpgradePlan, error)
+	CreateFromPlan(ctx context.Context, p *UpgradePlan) (id string, err error)
+	RenameContainer(ctx context.Context, id, name string) error
+	ProbeContainer(ctx context.Context, idOrName string) (ContainerProbe, error)
+	ContainerLogTail(ctx context.Context, id string, lines int) (string, error)
+	ForceRemoveContainer(ctx context.Context, id string) error // never removes volumes
 }
 
 // DefaultCandidates are tried in order when no socket is configured.

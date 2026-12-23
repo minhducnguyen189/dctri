@@ -1,0 +1,187 @@
+@let s = state();
+@let starting = s.kind === 'starting';
+<h2 id="upgrade-title">Upgrade “{{ container.name }}”</h2>
+
+@if (source(); as src) {
+  <p>
+    Now on <code>{{ src.currentLabel }}</code>.
+  </p>
+}
+
+@if (s.kind === 'loading') {
+  <p role="status">Looking for other {{ repository }} builds on this host…</p>
+  <div class="fieldset" aria-hidden="true">
+    <span class="legend">New image</span>
+    @for (i of [1, 2]; track i) {
+      <div class="opt">
+        <span class="rad"></span>
+        <span class="t">
+          <span class="skel" style="width: 140px"></span>
+          <span class="skel" style="width: 100px"></span>
+        </span>
+      </div>
+    }
+  </div>
+}
+
+@if (s.kind === 'choose' || s.kind === 'starting') {
+  <fieldset [disabled]="starting">
+    <legend>New image</legend>
+    @for (o of s.source.options; track o.ref) {
+      <label class="opt" [class.on]="o.ref === chosen()">
+        <input
+          type="radio"
+          name="upgrade-image"
+          [value]="o.ref"
+          [checked]="o.ref === chosen()"
+          (change)="chosen.set(o.ref)"
+        />
+        <span class="t">
+          <strong>{{ o.label }}</strong>
+          <span class="d">
+            {{ o.created ? 'Built ' + (o.created | date: 'yyyy-MM-dd') : 'Build date unknown' }}
+            @if (o.older) {
+              · older than the current image
+            }
+          </span>
+        </span>
+        <span class="fx">
+          @let fixes = severePills(o.fixes);
+          @let adds = severePills(o.adds);
+          @if (o.fixes === null || o.adds === null) {
+            <span class="d">Not scanned</span>
+          } @else if (!fixes.length && !adds.length) {
+            <span class="d">No critical or high changes</span>
+          }
+          @if (fixes.length) {
+            <span class="ln">
+              Fixes
+              <ng-container
+                [ngTemplateOutlet]="pills"
+                [ngTemplateOutletContext]="{ list: fixes }"
+              />
+            </span>
+          }
+          @if (adds.length) {
+            <span class="ln">
+              Adds
+              <ng-container [ngTemplateOutlet]="pills" [ngTemplateOutletContext]="{ list: adds }" />
+            </span>
+          }
+        </span>
+      </label>
+    }
+  </fieldset>
+  @if (option(); as o) {
+    <p class="what">{{ consequences(o.readyWithinSeconds) }}</p>
+  }
+  @if (composeWarning()) {
+    <app-banner role="note">
+      Your compose file still references <code>{{ s.source.currentLabel }}</code>;
+      <code>compose up</code> will revert this upgrade.
+    </app-banner>
+  }
+  @if (s.source.inPod) {
+    <app-banner role="note">
+      @if (s.source.podName) {
+        This container is in the Podman pod <strong>{{ s.source.podName }}</strong>.
+      } @else {
+        This container is in a Podman pod.
+      }
+      The new one will run outside it: Podman’s Docker API can’t add a container to a pod.
+    </app-banner>
+  }
+}
+
+@if (s.kind === 'empty') {
+  <app-banner tone="info" role="note">
+    <strong>{{ emptyTitle(s.source) }}</strong>
+    @if (s.source.repository) {
+      Pull a newer tag first, then come back here.
+    }
+  </app-banner>
+}
+
+@if (s.kind === 'blocked') {
+  <app-banner tone="err" role="alert">
+    <strong>dctri can’t upgrade this container.</strong>
+    {{ ' ' }}
+    @for (part of blockedText(s.block); track $index) {
+      @if ($odd) {
+        <code>{{ part }}</code>
+      } @else {
+        <span>{{ part }}</span>
+      }
+    }
+  </app-banner>
+}
+
+@if (problem(); as p) {
+  <app-banner tone="err" role="alert">
+    <strong>{{ p.title }}</strong>
+    @if (p.text) {
+      {{ p.text }}
+    }
+    @if (p.message) {
+      {{ ' ' }}<span class="msg">{{ p.message }}</span>
+    }
+    @if (p.hint === 'server') {
+      Check the logs with <code>docker compose logs dctri</code>, then try again.
+    } @else if (p.hint === 'unreachable') {
+      Check that the dctri container is running with <code>docker compose ps</code>, then try again.
+    }
+  </app-banner>
+}
+
+<div class="actions" [attr.aria-busy]="starting ? 'true' : null">
+  <button
+    matButton
+    type="button"
+    class="stitched close"
+    [disabled]="starting"
+    disabledInteractive
+    (click)="close()"
+  >
+    {{ s.kind === 'empty' || s.kind === 'blocked' || s.kind === 'load-error' ? 'Close' : 'Cancel' }}
+  </button>
+  @switch (s.kind) {
+    @case ('load-error') {
+      <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+    }
+    @case ('empty') {
+      @if (s.source.imageExists && s.source.repository) {
+        <button matButton="filled" type="button" class="find" (click)="findTag()">
+          Find a newer tag
+        </button>
+      }
+    }
+    @case ('blocked') {}
+    @default {
+      <button
+        matButton="filled"
+        type="button"
+        class="go"
+        [class.busy]="starting"
+        [disabled]="s.kind !== 'choose'"
+        disabledInteractive
+        (click)="start()"
+      >
+        @if (starting) {
+          <span class="spin" aria-hidden="true"></span>
+          Starting upgrade…
+        } @else {
+          Upgrade
+        }
+      </button>
+    }
+  }
+</div>
+
+<ng-template #pills let-list="list">
+  @for (p of list; track p.key) {
+    <span class="sev" [class]="'sev ' + p.key" aria-hidden="true">{{ p.text }}</span><span
+      class="sr-only"
+      >{{ p.label }}</span
+    >
+  }
+</ng-template>

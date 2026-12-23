@@ -159,6 +159,13 @@ describe('RemoveContainerDialog', () => {
     expect(text('app-banner')).toBe('Stop “homeassistant” before removing it.');
   });
 
+  it('says so when the container is being upgraded', async () => {
+    await type('homeassistant');
+    await submit();
+    await answer({ kind: 'upgrading' });
+    expect(text('app-banner')).toBe('“homeassistant” is being upgraded. Wait until it finishes.');
+  });
+
   it('explains an unreachable server', async () => {
     await type('homeassistant');
     await submit();
