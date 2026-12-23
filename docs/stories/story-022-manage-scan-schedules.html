@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="022">
 <meta name="doc:epic" content="007">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="22">
 <title>Story 022: Create, edit, and delete scan schedules</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want to define when scans run automatically, so that my exposure stays current without me remembering to scan.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given I open Schedules, when I create a schedule, then I can choose frequency (daily at HH:MM, weekly on day + HH:MM, or a custom 5-field cron), a scope (all tagged images, or selected repositories), and an enabled toggle.</li>
-  <li>☐ Given an invalid cron expression, when I save, then I see a validation error and it is not saved.</li>
-  <li>☐ Given a saved schedule, when I view the list, then each shows its description, scope, next run time (in the server's timezone, shown in the UI), last run time, and last run outcome.</li>
-  <li>☐ Given I edit or disable a schedule, when I save, then the next run time updates immediately.</li>
-  <li>☐ Given I delete a schedule and confirm, then it no longer runs; past scans it triggered remain in history.</li>
+  <li>☑ Given I open Schedules, when I create a schedule, then I can choose frequency (daily at HH:MM, weekly on day + HH:MM, or a custom 5-field cron), a scope (all tagged images, or selected repositories), and an enabled toggle.</li>
+  <li>☑ Given an invalid cron expression, when I save, then I see a validation error and it is not saved.</li>
+  <li>☑ Given a saved schedule, when I view the list, then each shows its description, scope, next run time (in the server's timezone, shown in the UI), last run time, and last run outcome.</li>
+  <li>☑ Given I edit or disable a schedule, when I save, then the next run time updates immediately.</li>
+  <li>☑ Given I delete a schedule and confirm, then it no longer runs; past scans it triggered remain in history.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-003</p>

@@ -18,6 +18,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/ids"
 	"github.com/minhducnguyen189/dctri/internal/scan"
+	"github.com/minhducnguyen189/dctri/internal/schedule"
 )
 
 const (
@@ -76,7 +77,8 @@ func newAuthServerDeps(t *testing.T, rt engine.Runtime, adjust func(*Deps)) *aut
 		DB: conn, Engine: rt, Version: "test",
 		Users: users, Sessions: &auth.SessionStore{DB: conn, Now: c.Now}, Limiter: &auth.LoginLimiter{DB: conn, Now: c.Now},
 		CookieSecure: auth.SecureAuto, Now: c.Now, Scans: scans,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Schedules: schedule.New(conn, time.UTC, c.Now),
+		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	if adjust != nil {
 		adjust(&d)

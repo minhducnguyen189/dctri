@@ -66,6 +66,7 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
 | `DCTRI_SCAN_TIMEOUT` | `15m` | Time limit for one scan, DB download included (a Go duration: `30m`, `1h`). A scan that runs over is stopped and marked failed. |
 | `DCTRI_CONTAINER_ID` | auto-detect | dctri's own container ID (12 to 64 hex characters), protected from Stop, Restart, Upgrade and Remove. Set it only if the log says `dctri container not detected` while dctri runs in a container. |
+| `TZ` | `UTC` | Timezone scan schedules run in and are shown in, an IANA name such as `Europe/Berlin`. dctri does not start with a name it doesn't know. |
 
 Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
 
@@ -120,6 +121,16 @@ A job looks like this:
 ```
 
 `triggeredBy` is `null` for a scheduled scan, or once the user who triggered it has been deleted. `counts` is set only for a succeeded scan, and the same vulnerability in the same package and version counts once.
+
+## Schedules
+
+The admin manages scan schedules under **Schedules**: daily, weekly, or a 5-field cron expression, for all tagged images or for selected repositories. Times are in the server's timezone (`TZ`), which the page names.
+
+- In a cron expression, weekdays are `0`–`6` (0 is Sunday) or names such as `MON-FRI`. When both the day and the weekday are set, it runs when either matches.
+- When the clocks go forward, a time inside the skipped hour doesn't run that day. When they go back, daily and weekly schedules run once; a cron expression can run twice.
+- Deleting a schedule keeps the scans it triggered, with its name.
+
+dctri doesn't run the schedules yet: that is [story 023](docs/stories/story-023-run-scheduled-scans.html).
 
 ## Upgrade tags
 
@@ -228,6 +239,7 @@ internal/db/          SQLite open + migrations (internal/db/migrations/NNNN_*.sq
 internal/engine/      container engine (Docker/Podman socket) probe
 internal/httpapi/     JSON API routes
 internal/registry/    public registry tag lists (Docker Hub, ghcr.io, quay.io)
+internal/schedule/    scan schedules: validation, storage, next run
 internal/web/         embedded Angular build + SPA handler
 web/                  Angular app (Angular Material, fabric theme in src/styles/)
 docs/                 epics, stories and designs

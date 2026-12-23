@@ -48,7 +48,7 @@ type scanJobJSON struct {
 	Status       scan.Status  `json:"status"`
 	Trigger      scan.Trigger `json:"trigger"`
 	TriggeredBy  *string      `json:"triggeredBy"`  // username; null: schedule, or the user was deleted
-	ScheduleName *string      `json:"scheduleName"` // null until story 022
+	ScheduleName *string      `json:"scheduleName"` // null unless a schedule queued it
 	QueuedAt     time.Time    `json:"queuedAt"`
 	StartedAt    *time.Time   `json:"startedAt"`
 	FinishedAt   *time.Time   `json:"finishedAt"`

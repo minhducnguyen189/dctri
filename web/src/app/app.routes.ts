@@ -105,8 +105,15 @@ export const routes: Routes = [
             title: 'Scan result · dctri',
           },
           {
+            path: 'schedules',
+            // Admin only. Reads only the database, so no runtime banner (data.runtime unset).
+            loadComponent: () => import('./schedules/schedules-page').then((m) => m.SchedulesPage),
+            canActivate: [adminGuard],
+            title: 'Schedules · dctri',
+          },
+          {
             path: 'users',
-            // Admin only, and the one page that needs MatDialog: keep it out of the initial bundle.
+            // Admin only, and it needs MatDialog: keep it out of the initial bundle.
             loadComponent: () => import('./users/users-page').then((m) => m.UsersPage),
             canActivate: [adminGuard],
             title: 'Users · dctri',

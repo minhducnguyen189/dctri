@@ -224,3 +224,29 @@ func TestList_DeletedUser_UsernameNull(t *testing.T) {
 		t.Fatalf("schedule job = %+v", active[1])
 	}
 }
+
+// Story 022: the name stored with the scan outlives its schedule.
+func TestView_ScheduleName(t *testing.T) {
+	q, _, conn := newTestQueue(t)
+	ctx := context.Background()
+	const schedID = "01900000-0000-7000-8000-000000000030"
+	at := testStart.UTC().Format(timeLayout)
+	if _, err := conn.Exec(`INSERT INTO schedules (id, name, frequency, time_of_day, scope, created_at, updated_at)
+		VALUES (?, 'nightly', 'daily', '02:00', 'all', ?, ?)`, schedID, at, at); err != nil {
+		t.Fatal(err)
+	}
+	j := mustEnqueue(t, q, scheduleReq(imageID("a")))
+	if _, err := conn.Exec(`UPDATE scan_jobs SET schedule_id = ?, schedule_name = 'nightly' WHERE id = ?`, schedID, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`DELETE FROM schedules WHERE id = ?`, schedID); err != nil {
+		t.Fatal(err)
+	}
+	v, err := q.View(ctx, j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.ScheduleName == nil || *v.ScheduleName != "nightly" {
+		t.Fatalf("ScheduleName = %v, want nightly", v.ScheduleName)
+	}
+}

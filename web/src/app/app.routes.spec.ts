@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 
 import { routes } from './app.routes';
+import { adminGuard } from './core/auth/auth.guards';
 import { User } from './core/auth/auth.model';
 import { AuthService } from './core/auth/auth.service';
 import { SetupService } from './core/setup/setup.service';
@@ -187,5 +188,19 @@ describe('app routes: image tabs (story 016)', () => {
     const { ImageUpgradeTab } = await import('./images/image-upgrade-tab');
     expect(await (overview?.loadComponent as () => Promise<unknown>)()).toBe(ImageOverview);
     expect(await (upgrade?.loadComponent as () => Promise<unknown>)()).toBe(ImageUpgradeTab);
+  });
+});
+
+describe('app routes: schedules (story 022)', () => {
+  it('lazy-loads the Schedules page for the admin only, with no runtime flag', async () => {
+    const page = routes
+      .flatMap((r) => r.children ?? [])
+      .flatMap((r) => (r.children ? r.children : [r]))
+      .find((r) => r.path === 'schedules');
+    expect(page?.title).toBe('Schedules · dctri');
+    expect(page?.canActivate).toEqual([adminGuard]);
+    expect(page?.data?.['runtime']).toBeUndefined();
+    const { SchedulesPage } = await import('./schedules/schedules-page');
+    expect(await (page?.loadComponent as () => Promise<unknown>)()).toBe(SchedulesPage);
   });
 });

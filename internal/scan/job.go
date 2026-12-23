@@ -155,7 +155,8 @@ type JobView struct {
 	// Username of whoever triggered the job; nil for a schedule, or once
 	// that user has been deleted (the UI shows "(deleted user)").
 	Username *string
-	// ScheduleName is nil until schedules exist (story 022).
+	// ScheduleName is the schedule's name when it queued the job, kept after
+	// the schedule is renamed or deleted; nil for every other trigger.
 	ScheduleName *string
 	// Counts is set only for succeeded jobs.
 	Counts *Counts

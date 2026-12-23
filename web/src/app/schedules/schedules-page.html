@@ -1,0 +1,206 @@
+@let s = state();
+<ng-template #newButton>
+  <button
+    matButton="filled"
+    type="button"
+    class="new"
+    (click)="openForm($any($event.currentTarget))"
+  >
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      aria-hidden="true"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+    New schedule
+  </button>
+</ng-template>
+
+<div class="head">
+  <h1 #heading tabindex="-1">Schedules</h1>
+  @if (s.kind !== 'content' || s.schedules.length > 0) {
+    <ng-container [ngTemplateOutlet]="newButton" />
+  }
+</div>
+@if (s.kind === 'content') {
+  <p class="muted">Times are in {{ s.timezone }}, the server’s timezone.</p>
+}
+
+@if (notice(); as n) {
+  @switch (n.kind) {
+    @case ('deleted') {
+      <app-banner tone="ok" role="status">
+        <strong>Schedule {{ n.name }} deleted.</strong>
+      </app-banner>
+    }
+    @case ('gone') {
+      <app-banner tone="info" role="status">
+        <strong>Schedule {{ n.name }} was already deleted.</strong>
+      </app-banner>
+    }
+    @case ('toggle-failed') {
+      <app-banner tone="err" role="alert">
+        <strong>Couldn’t {{ n.enable ? 'enable' : 'disable' }} {{ n.name }}.</strong>
+        @if (n.reason === 'unreachable') {
+          The server didn’t respond. Check that the dctri container is running with
+          <code>docker compose ps</code>, then try again.
+        } @else {
+          Something went wrong on the server. Check the logs with
+          <code>docker compose logs dctri</code>, then try again.
+        }
+      </app-banner>
+    }
+    @default {
+      <app-banner tone="ok" role="status">
+        <strong>Schedule {{ n.name }} {{ n.kind }}.</strong>
+        @if (n.nextRun) {
+          Next run: {{ serverTime(n.nextRun) }}.
+        } @else {
+          It’s disabled, so it won’t run.
+        }
+      </app-banner>
+    }
+  }
+}
+
+@switch (s.kind) {
+  @case ('loading') {
+    <div class="card tablewrap" aria-busy="true">
+      <span class="sr-only">Loading schedules…</span>
+      <table aria-hidden="true">
+        <thead>
+          <tr>
+            @for (
+              h of ['Name', 'When', 'Scope', 'Next run', 'Last run', 'Enabled', ''];
+              track $index
+            ) {
+              <th>{{ h }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of [1, 2, 3]; track row) {
+            <tr>
+              @for (w of [80, 130, 120, 110, 110, 34, 110]; track $index) {
+                <td><span class="skel" [style.width.px]="w"></span></td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  @case ('error') {
+    <app-banner tone="err" role="alert">
+      <strong>Couldn’t load schedules.</strong>
+      @if (s.reason === 'unreachable') {
+        The server didn’t respond. Check that the dctri container is running with
+        <code>docker compose ps</code>, then try again.
+      } @else {
+        Something went wrong on the server. Check the logs with
+        <code>docker compose logs dctri</code>, then try again.
+      }
+      <div>
+        <button matButton type="button" class="stitched retry" (click)="load()">Try again</button>
+      </div>
+    </app-banner>
+  }
+  @case ('content') {
+    @if (s.schedules.length === 0) {
+      <div class="card empty">
+        <h2>No schedules yet.</h2>
+        <p class="muted">Create one to scan your images automatically.</p>
+        <ng-container [ngTemplateOutlet]="newButton" />
+      </div>
+    } @else {
+      <div class="card tablewrap">
+        <table>
+          <caption class="sr-only">
+            Schedules
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">When</th>
+              <th scope="col">Scope</th>
+              <th scope="col">Next run</th>
+              <th scope="col">Last run</th>
+              <th scope="col">Enabled</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (x of s.schedules; track x.id) {
+              <tr [class.disabled]="!x.enabled">
+                <td>
+                  <strong>{{ x.name }}</strong>
+                </td>
+                <td>
+                  @if (x.frequency === 'cron') {
+                    <code>{{ whenLabel(x) }}</code>
+                  } @else {
+                    {{ whenLabel(x) }}
+                  }
+                </td>
+                <td>{{ scopeLabel(x) }}</td>
+                <td>
+                  @if (x.nextRun; as at) {
+                    <time [attr.datetime]="at">{{ serverTime(at) }}</time>
+                  } @else {
+                    —
+                  }
+                </td>
+                <td>
+                  @if (x.lastRun; as last) {
+                    <time [attr.datetime]="last.at">{{ serverTime(last.at) }}</time>&ngsp;
+                    <span class="sub">{{ last.succeeded }} ok / {{ last.failed }} failed</span>
+                  } @else {
+                    —
+                  }
+                </td>
+                <td>
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      [attr.aria-label]="'Enable ' + x.name"
+                      [checked]="x.enabled"
+                      [disabled]="toggling().has(x.id)"
+                      (change)="toggle(x, $any($event.target))"
+                    />
+                    <span class="tog" aria-hidden="true"></span>
+                  </label>
+                </td>
+                <td class="act">
+                  <button
+                    matButton
+                    type="button"
+                    class="stitched sm edit"
+                    [attr.aria-label]="'Edit ' + x.name"
+                    (click)="openForm($any($event.currentTarget), x)"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    matButton
+                    type="button"
+                    class="stitched danger sm delete"
+                    [attr.aria-label]="'Delete ' + x.name"
+                    (click)="openDelete($any($event.currentTarget), x)"
+                  >
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

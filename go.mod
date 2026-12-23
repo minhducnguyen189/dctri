@@ -8,6 +8,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/moby/moby/api v1.57.0
 	github.com/moby/moby/client v0.6.3
+	github.com/robfig/cron/v3 v3.0.1
 	golang.org/x/crypto v0.60.0
 	golang.org/x/sync v0.24.0
 	modernc.org/sqlite v1.64.0

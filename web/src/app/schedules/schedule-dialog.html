@@ -1,0 +1,156 @@
+<h2 id="schedule-title">{{ editing ? 'Edit schedule' : 'New schedule' }}</h2>
+
+@let s = state();
+@if (s.kind === 'error') {
+  <app-banner tone="err" role="alert">
+    @if (s.reason === 'unreachable') {
+      <strong>Couldn’t reach the server.</strong>
+      Check that the dctri container is running with <code>docker compose ps</code>, then try again.
+    } @else {
+      <strong>Something went wrong on the server.</strong>
+      Check the logs with <code>docker compose logs dctri</code>, then try again.
+    }
+  </app-banner>
+}
+
+@let v = input();
+@let e = errors();
+@let locked = saving();
+<ng-template #caret>
+  <svg
+    class="caret"
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2.5"
+    aria-hidden="true"
+  >
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+</ng-template>
+
+<form [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <app-form-field label="Name" fieldId="sc-name" [error]="e.name">
+    <input
+      appFieldControl
+      formControlName="name"
+      type="text"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      [readOnly]="locked"
+    />
+  </app-form-field>
+
+  <app-form-field label="Frequency" fieldId="sc-frequency" [error]="e.frequency">
+    <select appFieldControl formControlName="frequency" [attr.disabled]="locked ? '' : null">
+      <option value="daily">Daily</option>
+      <option value="weekly">Weekly</option>
+      <option value="cron">Custom cron</option>
+    </select>
+    <ng-container [ngTemplateOutlet]="caret" />
+  </app-form-field>
+
+  @switch (v.frequency) {
+    @case ('daily') {
+      <app-form-field label="Time" fieldId="sc-time" [hint]="'In ' + zone" [error]="e.time">
+        <input appFieldControl formControlName="time" type="time" [readOnly]="locked" />
+      </app-form-field>
+    }
+    @case ('weekly') {
+      <div role="group" aria-label="Day and time" aria-describedby="sc-zone">
+        <div class="two">
+          <app-form-field label="Day" fieldId="sc-weekday" [error]="e.weekday">
+            <select appFieldControl formControlName="weekday" [attr.disabled]="locked ? '' : null">
+              @for (day of weekdays; track day) {
+                <option [ngValue]="$index">{{ day }}</option>
+              }
+            </select>
+            <ng-container [ngTemplateOutlet]="caret" />
+          </app-form-field>
+          <app-form-field label="Time" fieldId="sc-time" [error]="e.time">
+            <input appFieldControl formControlName="time" type="time" [readOnly]="locked" />
+          </app-form-field>
+        </div>
+        <div class="hint" id="sc-zone">In {{ zone }}</div>
+      </div>
+    }
+    @case ('cron') {
+      <app-form-field label="Cron expression" fieldId="sc-cron" [hint]="cronHint" [error]="e.cron">
+        <input
+          appFieldControl
+          class="mono"
+          formControlName="cron"
+          type="text"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          [readOnly]="locked"
+        />
+      </app-form-field>
+    }
+  }
+
+  <app-form-field
+    label="Scope"
+    fieldId="sc-scope"
+    [hint]="v.scope === 'all' ? 'Includes images added later' : 'Every tag of these repositories'"
+    [error]="e.scope"
+  >
+    <select appFieldControl formControlName="scope" [attr.disabled]="locked ? '' : null">
+      <option value="all">All tagged images</option>
+      <option value="selected">Selected repositories</option>
+    </select>
+    <ng-container [ngTemplateOutlet]="caret" />
+  </app-form-field>
+
+  @if (pickerOpened()) {
+    <app-repository-picker
+      fieldId="sc-repositories"
+      [hidden]="v.scope !== 'selected'"
+      [selected]="form.controls.repositories.value"
+      (selectedChange)="form.controls.repositories.setValue($event)"
+      [error]="e.repositories ?? null"
+      [locked]="locked"
+    />
+  }
+
+  <label class="switch">
+    <input
+      type="checkbox"
+      role="switch"
+      formControlName="enabled"
+      [attr.disabled]="locked ? '' : null"
+    />
+    <span class="tog" aria-hidden="true"></span>
+    Enabled
+  </label>
+
+  <div class="actions">
+    <button
+      matButton
+      type="button"
+      class="stitched cancel"
+      [attr.aria-disabled]="locked ? 'true' : null"
+      (click)="cancel()"
+    >
+      Cancel
+    </button>
+    <button
+      matButton="filled"
+      type="submit"
+      class="submit"
+      [class.busy]="locked"
+      [attr.aria-disabled]="locked ? 'true' : null"
+    >
+      @if (locked) {
+        <span class="spin" aria-hidden="true"></span>
+        Saving…
+      } @else {
+        Save
+      }
+    </button>
+  </div>
+</form>
