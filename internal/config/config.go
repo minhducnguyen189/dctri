@@ -24,6 +24,7 @@ type Config struct {
 	CookieSecure  auth.CookieSecureMode // DCTRI_COOKIE_SECURE: auto | true | false
 	ScanTimeout   time.Duration         // DCTRI_SCAN_TIMEOUT, limit for one scan job, DB update included
 	ContainerID   string                // DCTRI_CONTAINER_ID, dctri's own container; "" = auto-detect (internal/selfid)
+	Timezone      *time.Location        // TZ, the timezone scan schedules run in; default UTC
 }
 
 // Defaults used when an environment variable is unset or empty.
@@ -73,6 +74,11 @@ func load(getenv func(string) string) (Config, error) {
 	cfg.ContainerID = strings.ToLower(get("DCTRI_CONTAINER_ID", ""))
 	if cfg.ContainerID != "" && !selfid.IsID(cfg.ContainerID) {
 		return Config{}, fmt.Errorf("DCTRI_CONTAINER_ID %q: want the container ID (12 to 64 hex characters)", cfg.ContainerID)
+	}
+	// Not time.Local: Go silently uses UTC when TZ names no known timezone.
+	tz := get("TZ", "UTC")
+	if cfg.Timezone, err = time.LoadLocation(tz); err != nil || tz == "Local" {
+		return Config{}, fmt.Errorf("TZ %q: want an IANA timezone such as Europe/Berlin", tz)
 	}
 	return cfg, nil
 }

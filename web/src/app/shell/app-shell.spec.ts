@@ -109,7 +109,7 @@ describe('AppShell', () => {
   });
   it('shows the Users nav item to the admin (story 004 AC 1)', () => {
     const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Images', 'Containers', 'Scans', 'Users', 'Settings']);
+    expect(links).toEqual(['Images', 'Containers', 'Scans', 'Schedules', 'Users', 'Settings']);
     expect(el().querySelector('nav a[href="/users"]')).not.toBeNull();
   });
 
@@ -124,6 +124,7 @@ describe('AppShell', () => {
     const links = [...el().querySelectorAll('nav a')].map((a) => a.textContent?.trim());
     expect(links).toEqual(['Images', 'Containers', 'Scans', 'Settings']); // Scans: every user (story 011)
     expect(el().querySelector('nav a[href="/scans"]')).not.toBeNull();
+    expect(el().querySelector('nav a[href="/schedules"]')).toBeNull(); // admin only (story 022)
   });
 
   it('shows Settings to every user, linking to /settings (story 006)', () => {

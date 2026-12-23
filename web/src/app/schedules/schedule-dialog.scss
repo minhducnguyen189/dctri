@@ -1,0 +1,87 @@
+@use '../shared/form-field/form-controls';
+@use '../shared/form-field/switch';
+
+:host {
+  display: block;
+  padding: 24px 26px;
+  color: var(--ink);
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+form {
+  margin-top: 14px;
+}
+
+// Native select with our own caret, so it lines up with the inputs.
+select.field-control {
+  appearance: none;
+  padding-right: 34px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  option {
+    background: var(--input);
+    color: var(--ink);
+  }
+}
+
+.caret {
+  flex: none;
+  align-self: center;
+  margin: 0 12px 0 -26px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.hint {
+  margin: -8px 0 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+
+  .submit {
+    width: auto;
+    margin-top: 0;
+  }
+
+  [aria-disabled='true'].stitched {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--code);
+}

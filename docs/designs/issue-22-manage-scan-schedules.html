@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="22">
+<meta name="doc:story" content="022">
+<meta name="doc:status" content="implemented">
+<title>Design: Create, edit, and delete scan schedules (issue #22)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names mirror web/src/styles/_tokens.scss; component styles mirror the existing Angular components (copied from the issue-5 design). */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  /* CenteredCardLayout (existing) */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:600px;padding:20px}
+  #mockups .card{width:100%;max-width:440px;padding:26px 28px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .link{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+  /* FormField (existing) */
+  #mockups form{margin-top:16px}
+  #mockups .field{margin-bottom:14px}
+  #mockups .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .control{display:flex;align-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink)}
+  #mockups .control .val{flex:1;padding:0 12px;font-size:14px}
+  #mockups .control.focus{outline:3px solid var(--ink);outline-offset:2px}
+  #mockups .control.err{border:2px solid var(--red)}
+  #mockups .control.off{opacity:.6}
+  #mockups .reveal{align-self:stretch;display:flex;align-items:center;min-width:56px;justify-content:center;padding:0 12px;border-left:1.5px dashed var(--line);font-size:12.5px;font-weight:800;color:var(--muted)}
+  #mockups .errtext{display:flex;gap:5px;align-items:center;color:var(--red-t);font-size:12.5px;font-weight:800;margin-top:4px}
+  #mockups .errtext svg{flex:none}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;margin:0;padding:0 14px;background:var(--card);color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.text.busy{opacity:.7}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn.text .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+  /* AppShell (existing) */
+  #mockups .app{display:flex;min-height:600px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:700}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .content{padding:22px 26px;flex:1}
+  #mockups .content .banner{max-width:640px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+  /* Banner ok tone (existing) */
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)}
+  /* StatusChip (existing) */
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px;margin-left:8px;vertical-align:middle}
+  #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  /* Page header and table (existing, UsersPage) */
+  #mockups .head{display:flex;justify-content:space-between;align-items:center;max-width:760px;margin-bottom:6px}
+  #mockups .head h3{margin:0}
+  #mockups .btn.pri{width:auto;display:inline-flex;margin:0;padding:0 18px}
+  #mockups .tablewrap{max-width:760px;overflow-x:auto;margin-top:14px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;padding:10px 18px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:14px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:0 8px;height:48px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px;height:38px}
+  #mockups td.date{font-variant-numeric:tabular-nums;color:var(--muted)}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.45}
+  #mockups .content .banner .btn.text{margin-top:10px}
+  /* MatDialog with fabric overrides (existing) */
+  #mockups .scrim{position:relative;min-height:600px;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:100%;max-width:460px;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog form{margin-top:14px}
+  #mockups .hint{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+  #mockups .actions .btn{width:auto;margin:0;padding:0 18px}
+  /* Danger and compact buttons (existing) */
+  #mockups .btn.danger{background:var(--card);color:var(--red-t);outline:2px dashed var(--red);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.sm{width:auto;display:inline-flex;margin:0;min-height:36px;padding:0 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.off{opacity:.45;box-shadow:none;outline-color:var(--line);color:var(--muted)}
+  #mockups .btn.danger.busy{opacity:.75}
+  #mockups .btn.danger .spin{border-color:rgba(194,59,47,.35);border-top-color:var(--red-t)}
+  #mockups td.act{text-align:right;width:1%}
+  #mockups .selfhint{font-size:12px;color:var(--muted);margin-right:8px}
+  #mockups .dialog h3{margin-bottom:8px}
+  /* new:SchedulesPage and dialogs (story 022). Existing tokens only. */
+  #mockups .head,#mockups .tablewrap{max-width:1040px}
+  #mockups .top{justify-content:space-between}
+  #mockups .host{display:flex;align-items:center;gap:8px} #mockups .host strong{color:var(--ink);font-weight:800}
+  #mockups .topr{display:flex;align-items:center;gap:14px}
+  #mockups td{height:60px;font-variant-numeric:tabular-nums} #mockups td .sub{display:block;font-size:12.5px;color:var(--muted)}
+  #mockups td.act .btn+.btn{margin-left:8px}
+  #mockups .off-row{color:var(--muted)}
+  #mockups .switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700}
+  #mockups .tog{position:relative;display:inline-block;flex:none;width:34px;height:18px;border-radius:9px;background:var(--gray);outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .tog::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  #mockups .tog.on{background:var(--green-t);outline-color:rgba(255,255,255,.6)} #mockups .tog.on::after{left:18px}
+  #mockups .card.empty{max-width:640px;padding:26px 24px;text-align:center;margin-top:14px} #mockups .card.empty h4{margin:0 0 4px;font-size:16px;font-weight:800} #mockups .card.empty .btn{margin-top:12px}
+  #mockups .control .caret{flex:none;margin-right:12px;color:var(--muted)}
+  #mockups .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #mockups .mono{font-family:var(--font-mono);font-size:13px}
+  #mockups .legend{display:flex;justify-content:space-between;font-size:13px;font-weight:800;margin-bottom:5px} #mockups .legend span{font-weight:400;font-size:12.5px;color:var(--muted)}
+  #mockups .picker{max-height:220px;overflow-y:auto;border:1.5px solid var(--line);border-radius:10px;background:var(--input);padding:2px 12px} #mockups .picker.err{border:2px solid var(--red)}
+  #mockups .field label.opt{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-size:14px;font-weight:700} #mockups .opt+.opt{border-top:1.5px dashed var(--line)} #mockups .opt .muted{margin-left:auto;font-weight:400;font-size:12.5px}
+  #mockups .opt input{width:18px;height:18px;margin:0;accent-color:var(--green-t);flex:none}
+  #mockups .dialog .banner.in{margin:0 0 10px}
+  #mockups .scrim{padding:28px 20px} #mockups .dialog{box-sizing:border-box}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Create, edit, and delete scan schedules (issue #22)</h1>
+<p>Story: <a href="../stories/story-022-manage-scan-schedules.html">story-022-manage-scan-schedules</a> · Epic: <a href="../epics/epic-007-schedule-scans.html">epic-007-schedule-scans</a></p>
+
+<h2>Summary</h2>
+<p>The admin gets a <code>/schedules</code> page that lists scan schedules and lets them create, edit, enable, disable and delete them. A new Go package, <code>internal/schedule</code>, validates and stores schedules and works out each next run from the server's timezone (<code>TZ</code>, default UTC). The next run is calculated on every read and never stored. This story doesn't run anything: story 023 adds the timer that queues the scans.</p>
+
+<h2>Decisions</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Cron parsing</td><td>Add <code>github.com/robfig/cron/v3</code> (approved). Use only its parser and <code>Schedule.Next</code>, not its job runner.</td><td>No existing dependency parses cron. Writing our own means owning the date search and its edge cases.</td></tr>
+    <tr><td>Repositories to choose from</td><td>Only repositories on the host. A saved one that has left the host stays listed and ticked, marked "not on this host".</td><td>A mistyped repository would silently match nothing.</td></tr>
+    <tr><td>Past scans of a deleted schedule</td><td>They keep the schedule's name, in a new <code>scan_jobs.schedule_name</code> column.</td><td>The history still says which schedule ran the scan. This extends design #10, which planned only <code>schedule_id</code>.</td></tr>
+    <tr><td>Next run</td><td>Calculated on read, not stored.</td><td>It can't go stale after an edit, a disable or a <code>TZ</code> change, and there is no stored missed run to replay.</td></tr>
+    <tr><td>Who can manage schedules</td><td>The admin only, for both the page and the API.</td><td>The story is written for the administrator.</td></tr>
+    <tr><td>Release</td><td>Don't tag a release until story 023 is merged. No temporary notice in the UI.</td><td>Until then, a schedule shows a next run but nothing runs. Images built from <code>main</code> (<code>:edge</code>) will have this gap.</td></tr>
+  </tbody>
+</table>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given I open Schedules, when I create a schedule, then I can choose frequency (daily at HH:MM, weekly on day + HH:MM, or a custom 5-field cron), a scope (all tagged images, or selected repositories), and an enabled toggle.</td><td><strong>New schedule</strong> opens <code>ScheduleDialog</code> (<a href="#mockup-schedule-form-daily">daily</a>, <a href="#mockup-schedule-form-weekly-selected">weekly with selected repositories</a>). Frequency decides which fields show: Time; Day and Time; or Cron expression. The "Selected repositories" scope shows a checkbox list. Saving calls <code>POST /api/schedules</code>.</td></tr>
+    <tr><td>AC 2: Given an invalid cron expression, when I save, then I see a validation error and it is not saved.</td><td><code>schedule.Validate</code> checks the expression before any write. The API answers <code>400 {"error":"validation","fields":{"cron":"Invalid cron expression: hour must be 0–23"}}</code>. The dialog stays open, shows the message under the field and moves focus there (<a href="#mockup-schedule-form-invalid-cron">invalid cron</a>).</td></tr>
+    <tr><td>AC 3: Given a saved schedule, when I view the list, then each shows its description, scope, next run time (in the server's timezone, shown in the UI), last run time, and last run outcome.</td><td><code>GET /api/schedules</code> returns the timezone name and every schedule. The table shows Name, When ("Daily at 02:00"), Scope, Next run and Last run (time, then "13 ok / 1 failed"). The line above the table names the timezone (<a href="#mockup-schedules-list">list</a>). Last run shows "—" until story 023 writes it.</td></tr>
+    <tr><td>AC 4: Given I edit or disable a schedule, when I save, then the next run time updates immediately.</td><td><code>PUT /api/schedules/{id}</code> returns the saved schedule with its recalculated <code>nextRun</code>, and the page replaces that row. A disabled schedule has <code>nextRun: null</code>, shown as "—". The Enabled toggle in the list uses the same request.</td></tr>
+    <tr><td>AC 5: Given I delete a schedule and confirm, then it no longer runs; past scans it triggered remain in history.</td><td><code>DeleteScheduleDialog</code> (<a href="#mockup-delete-schedule-confirm">confirm</a>) calls <code>DELETE /api/schedules/{id}</code>. The row is gone, so story 023's timer has nothing to run. <code>scan_jobs.schedule_id</code> becomes NULL through <code>ON DELETE SET NULL</code>; the scans and their <code>schedule_name</code> stay, so history still shows "schedule: nightly".</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li><strong>Route</strong>: <code>schedules</code>, a lazy <code>SchedulesPage</code> with <code>canActivate: [adminGuard]</code> and the title "Schedules · dctri". It has no <code>data.runtime</code>, because the list reads only the database.</li>
+  <li><strong>Sidebar</strong>: Schedules goes after Scans, with a clock icon, inside <code>@if (user()?.isAdmin)</code> like Users.</li>
+  <li><strong>Page states</strong>: loading, empty, content, and load error. A banner above the table reports created, saved, deleted, already deleted, and a failed toggle. It clears on the next action.</li>
+  <li><strong>Rows</strong>:
+    <ul>
+      <li>Sorted by name, ignoring case.</li>
+      <li>When: "Daily at 02:00", "Weekly on Sunday at 03:30", or the cron expression in <code>code</code>.</li>
+      <li>Scope: "All tagged images", or the first two repositories and then "and 3 more".</li>
+      <li>Times are shown as <code>yyyy-MM-dd HH:mm</code>, cut from the server's own string. Never pass them through <code>DatePipe</code>, which would convert them to the browser's timezone.</li>
+      <li>The toggle, Edit and Delete have accessible names that include the schedule, such as "Enable weekly-db".</li>
+    </ul>
+  </li>
+  <li><strong>Toggle in the list</strong>: it sends the row's current values with <code>enabled</code> flipped. While saving, that row's toggle is disabled. On failure it returns to its previous position and an error banner appears (<a href="#mockup-schedules-toggle-error">toggle error</a>).</li>
+  <li><strong>Dialog</strong>:
+    <ul>
+      <li>One component for both modes: "New schedule" and "Edit schedule".</li>
+      <li>Defaults for a new schedule: Daily, 02:00, All tagged images, Enabled.</li>
+      <li>Switching frequency or scope keeps the hidden values until the dialog closes. Only the visible ones are sent.</li>
+      <li>Errors appear after the first submit, and focus moves to the first invalid field. Save stays clickable, as in the other forms.</li>
+      <li>While saving, fields are read-only, Save shows "Saving…", and <code>disableClose</code> is on.</li>
+      <li>The dialog is at most as tall as the window less 32px, and scrolls. With the repository list it is about 840px tall, so without this limit Save was off screen on a laptop. (Added during implementation.)</li>
+    </ul>
+  </li>
+  <li><strong>Repository list</strong>:
+    <ul>
+      <li>It is a <code>fieldset</code> of native checkboxes, scrolling beyond 220px, with a live "2 selected" count.</li>
+      <li>It loads from <code>GET /api/images</code> when "Selected repositories" is first shown. Names are the distinct <code>repository</code> values of the tagged images, sorted.</li>
+      <li>Its states are loading, content, no tagged images, runtime down, and load failed. In the last two, saved repositories still show and can be saved.</li>
+    </ul>
+  </li>
+  <li><strong>Reused components</strong>: <code>AppShell</code>, <code>Banner</code>, <code>FormField</code> with <code>FieldControl</code>, <code>MatDialog</code>, <code>MatButton</code> (filled, stitched, danger, sm), and the <code>.switch</code> and <code>.cb</code> styles.</li>
+  <li><strong>New components</strong>: <code>SchedulesPage</code>, <code>ScheduleDialog</code>, <code>RepositoryPicker</code>, <code>DeleteScheduleDialog</code>.</li>
+  <li><strong>Small cleanup</strong>: <code>.switch</code> is copied identically in <code>images-page.scss</code> and <code>containers-page.scss</code>. Move it to <code>shared/form-field/_switch.scss</code> and use it from all three places instead of adding two more copies.</li>
+  <li><strong>New theme tokens</strong>: none.</li>
+  <li><strong>ui-ux-pro-max</strong> queries and what they settled:
+    <ul>
+      <li>ux "data table responsive": the table sits in an <code>overflow-x: auto</code> wrapper.</li>
+      <li>ux "confirm destructive action": Delete has a confirmation, and success is reported in a banner.</li>
+      <li>ux "error summary validation": it suggests a linked error summary. Not adopted: this is a short dialog, and the project already focuses the first invalid field and announces inline errors.</li>
+      <li>ux "progressive disclosure form fields": returned nothing on that topic. Showing only the relevant fields follows the skill's general form rule.</li>
+      <li>angular "reactive form conditional validation": no errors on load.</li>
+    </ul>
+  </li>
+</ul>
+
+<h3>Copy for validation errors</h3>
+<table>
+  <thead><tr><th>Field</th><th>Condition</th><th>Message</th></tr></thead>
+  <tbody>
+    <tr><td><code>name</code></td><td>Empty / over 64 characters / taken</td><td>"Enter a name" / "Use 64 characters or fewer" / "A schedule with this name already exists"</td></tr>
+    <tr><td><code>time</code></td><td>Not HH:MM, 00:00 to 23:59</td><td>"Enter a time as HH:MM"</td></tr>
+    <tr><td><code>weekday</code></td><td>Missing or not 0–6</td><td>"Choose a day"</td></tr>
+    <tr><td><code>cron</code></td><td>Empty</td><td>"Enter a cron expression"</td></tr>
+    <tr><td><code>cron</code></td><td>Not 5 fields</td><td>"Invalid cron expression: enter 5 fields (minute hour day month weekday)"</td></tr>
+    <tr><td><code>cron</code></td><td>A number out of range</td><td>"Invalid cron expression: hour must be 0–23". The others are: minute 0–59, day 1–31, month 1–12, weekday 0–6 (0 is Sunday).</td></tr>
+    <tr><td><code>cron</code></td><td>A field is malformed in another way</td><td>"Invalid cron expression: hour “*/0” isn’t valid"</td></tr>
+    <tr><td><code>cron</code></td><td>No date ever matches, such as <code>0 0 30 2 *</code></td><td>"Invalid cron expression: no date ever matches"</td></tr>
+    <tr><td><code>repositories</code></td><td>None selected with the "selected" scope</td><td>"Select at least one repository"</td></tr>
+  </tbody>
+</table>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body, in light and dark through <code>prefers-color-scheme</code>. Each mockup is the build target for its screen and state. The copy is final.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Schedules</td><td>list</td><td><a href="#mockup-schedules-list">mockup-schedules-list</a></td><td>Banner, MatButton, .switch, new:SchedulesPage</td></tr>
+    <tr><td>Schedules</td><td>loading</td><td><a href="#mockup-schedules-loading">mockup-schedules-loading</a></td><td>new:SchedulesPage</td></tr>
+    <tr><td>Schedules</td><td>empty</td><td><a href="#mockup-schedules-empty">mockup-schedules-empty</a></td><td>MatButton, new:SchedulesPage</td></tr>
+    <tr><td>Schedules</td><td>error</td><td><a href="#mockup-schedules-error">mockup-schedules-error</a></td><td>Banner (err), MatButton</td></tr>
+    <tr><td>Schedules</td><td>created</td><td><a href="#mockup-schedules-created">mockup-schedules-created</a></td><td>Banner (ok)</td></tr>
+    <tr><td>Schedules</td><td>toggle error</td><td><a href="#mockup-schedules-toggle-error">mockup-schedules-toggle-error</a></td><td>Banner (err)</td></tr>
+    <tr><td>Schedule dialog</td><td>daily (new, defaults)</td><td><a href="#mockup-schedule-form-daily">mockup-schedule-form-daily</a></td><td>MatDialog, FormField, .switch, new:ScheduleDialog</td></tr>
+    <tr><td>Schedule dialog</td><td>edit, weekly with selected repositories</td><td><a href="#mockup-schedule-form-weekly-selected">mockup-schedule-form-weekly-selected</a></td><td>FormField, new:RepositoryPicker</td></tr>
+    <tr><td>Schedule dialog</td><td>invalid cron</td><td><a href="#mockup-schedule-form-invalid-cron">mockup-schedule-form-invalid-cron</a></td><td>FormField (error)</td></tr>
+    <tr><td>Schedule dialog</td><td>other validation errors</td><td><a href="#mockup-schedule-form-validation">mockup-schedule-form-validation</a></td><td>FormField (error), new:RepositoryPicker (error)</td></tr>
+    <tr><td>Schedule dialog</td><td>saving</td><td><a href="#mockup-schedule-form-saving">mockup-schedule-form-saving</a></td><td>MatButton (busy)</td></tr>
+    <tr><td>Schedule dialog</td><td>repositories unavailable</td><td><a href="#mockup-schedule-form-runtime-down">mockup-schedule-form-runtime-down</a></td><td>Banner (warn), new:RepositoryPicker</td></tr>
+    <tr><td>Schedule dialog</td><td>server error</td><td><a href="#mockup-schedule-form-server-error">mockup-schedule-form-server-error</a></td><td>Banner (err)</td></tr>
+    <tr><td>Delete schedule dialog</td><td>confirm</td><td><a href="#mockup-delete-schedule-confirm">mockup-delete-schedule-confirm</a></td><td>MatDialog, MatButton (danger), new:DeleteScheduleDialog</td></tr>
+    <tr><td>Delete schedule dialog</td><td>deleting</td><td><a href="#mockup-delete-schedule-deleting">mockup-delete-schedule-deleting</a></td><td>MatButton (busy)</td></tr>
+    <tr><td>Delete schedule dialog</td><td>error</td><td><a href="#mockup-delete-schedule-error">mockup-delete-schedule-error</a></td><td>Banner (err)</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story sketches:</p>
+<ul>
+  <li>The disabled schedule's next run is "—", not a date, because it won't run.</li>
+  <li>Save stays enabled when the cron expression is invalid. The error appears on submit, which matches AC 2 ("when I save") and the project's other forms.</li>
+  <li>The invalid-cron dialog now shows its Scope and Enabled fields, which the sketch left out.</li>
+  <li>"Daily 02:00" became "Daily at 02:00", and "container TZ" became "the server’s timezone".</li>
+  <li>The remaining states in the table are new.</li>
+</ul>
+<p>Screenshots of the built app, one per mockup, are in <a href="ui/story-022/">ui/story-022/</a>. They use the mockups’ sample data.</p>
+
+<h2>Architecture</h2>
+<h3>Backend</h3>
+<pre><code>internal/schedule/schedule.go    types, Input, Validate, When → cron spec, Next      (new)
+internal/schedule/cron.go        parseCron: the only file importing robfig/cron        (new)
+internal/schedule/store.go       all SQL for schedules and schedule_repositories       (new)
+internal/schedule/service.go     List, Create, Update, Delete; adds NextRun            (new)
+internal/httpapi/schedules.go    schedulesHandler and the Schedules interface          (new)
+internal/httpapi/server.go       + Deps.Schedules, four routes behind requireAdmin
+internal/config/config.go        + Timezone *time.Location, from TZ
+internal/scan/store.go           job views read schedule_name
+internal/db/migrations/0011_schedules.sql                                             (new)
+cmd/dctri/main.go                schedule.New(conn, cfg.Timezone, nil) into Deps
+compose.yaml, compose.podman.yaml, .env.example, README.md   TZ</code></pre>
+<ul>
+  <li><strong>Types</strong>:
+<pre><code>type Frequency string // daily | weekly | cron
+type Scope string     // all | selected
+
+// Input is what the admin submits for create and update.
+type Input struct {
+	Name         string    `json:"name"`
+	Frequency    Frequency `json:"frequency"`
+	Time         string    `json:"time"`         // "02:00"; daily and weekly
+	Weekday      *int      `json:"weekday"`      // 0 = Sunday … 6; weekly
+	Cron         string    `json:"cron"`         // 5 fields; cron
+	Scope        Scope     `json:"scope"`
+	Repositories []string  `json:"repositories"` // selected
+	Enabled      bool      `json:"enabled"`
+}
+
+type LastRun struct {
+	At                time.Time
+	Succeeded, Failed int
+}
+
+type Schedule struct {
+	ID string // UUIDv7 (ids.New)
+	Input
+	LastRun *LastRun   // nil until story 023 records one
+	NextRun *time.Time // in the server's timezone; nil when disabled
+}
+
+type FieldErrors map[string]string
+
+// Validate trims and normalizes in, and clears the fields its frequency and
+// scope don't use.
+func Validate(in Input) (Input, FieldErrors)
+
+// Next is the first run strictly after now, in now's location.
+func Next(in Input, now time.Time) (time.Time, bool)
+
+var ErrNotFound, ErrNameTaken error
+
+func New(db *sql.DB, loc *time.Location, now func() time.Time) *Service
+func (s *Service) Timezone() string
+func (s *Service) List(ctx context.Context) ([]Schedule, error)
+func (s *Service) Create(ctx context.Context, in Input) (Schedule, error)
+func (s *Service) Update(ctx context.Context, id string, in Input) (Schedule, error)
+func (s *Service) Delete(ctx context.Context, id string) (name string, err error)</code></pre>
+  </li>
+  <li><strong>One path to the next run</strong>: daily becomes <code>M H * * *</code> and weekly becomes <code>M H * * D</code>, then all three frequencies go through <code>parseCron</code> and <code>Schedule.Next(now.In(loc))</code>. Story 023 uses the same <code>Next</code>, so the time shown is the time it runs.</li>
+  <li><strong><code>parseCron</code></strong>, in this order:
+    <ol>
+      <li>Split on whitespace. It must have 5 fields; store them joined by single spaces.</li>
+      <li>Reject any character outside <code>0-9 A-Z a-z * , / - ?</code>. This must come before the library sees the text: it also accepts <code>TZ=…</code>, <code>CRON_TZ=…</code> and <code>@every …</code>, which aren't 5-field cron.</li>
+      <li>Parse each field alone with <code>cron.NewParser(cron.Hour)</code> and so on, to learn which field is wrong.</li>
+      <li>Parse the whole expression with <code>cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)</code>.</li>
+      <li>If <code>Next</code> returns the zero time, no date matches within the library's five-year search, so reject it.</li>
+    </ol>
+  </li>
+  <li><strong>Timezone</strong>: <code>config.Load</code> reads <code>TZ</code>. Unset or empty means UTC. Otherwise <code>time.LoadLocation</code> must accept it, or startup fails with <code>TZ "Europe/Berln": want an IANA timezone such as Europe/Berlin</code>. <code>"Local"</code> is refused, because it isn't a name to show. The code passes the location explicitly and never relies on <code>time.Local</code>. <code>main.go</code> imports <code>time/tzdata</code>, so zone names work whatever the base image contains.</li>
+  <li><strong>Handlers</strong> follow <code>usersHandler</code>: <code>decodeJSON</code> with a 64 KiB limit, <code>ids.Valid</code> on path ids, and <code>slog</code> lines "schedule created", "schedule updated" and "schedule deleted" with the name and admin.</li>
+</ul>
+
+<h3>Frontend</h3>
+<pre><code>web/src/app/core/schedules/schedules.model.ts       Schedule, ScheduleInput, result unions   (new)
+web/src/app/core/schedules/schedules.service.ts     list, create, update, delete             (new)
+web/src/app/core/schedules/schedules.fixtures.ts    test data                                (new)
+web/src/app/schedules/schedules-page.{ts,html,scss}                                          (new)
+web/src/app/schedules/schedule-dialog.{ts,html,scss}                                         (new)
+web/src/app/schedules/repository-picker.ts                                                   (new)
+web/src/app/schedules/delete-schedule-dialog.{ts,html,scss}                                  (new)
+web/src/app/schedules/schedule-labels.ts            whenLabel, scopeLabel, serverTime        (new)
+web/src/app/shared/form-field/_switch.scss          moved from the Images and Containers pages
+web/src/app/app.routes.ts, web/src/app/shell/app-shell.html</code></pre>
+<ul>
+  <li><strong>Model and page state</strong>:
+<pre><code>export interface ScheduleInput {
+  name: string;
+  frequency: 'daily' | 'weekly' | 'cron';
+  time: string; // "02:00"; "" for cron
+  weekday: number | null; // 0 = Sunday
+  cron: string;
+  scope: 'all' | 'selected';
+  repositories: string[];
+  enabled: boolean;
+}
+export interface Schedule extends ScheduleInput {
+  id: string;
+  nextRun: string | null; // RFC 3339 with the server's offset; null when disabled
+  lastRun: { at: string; succeeded: number; failed: number } | null;
+}
+export type SaveScheduleResult =
+  | { kind: 'ok'; schedule: Schedule }
+  | { kind: 'field-errors'; fields: Partial&lt;Record&lt;keyof ScheduleInput, string&gt;&gt; }
+  | { kind: 'not-found' }
+  | { kind: 'server-error' }
+  | { kind: 'unreachable' };
+
+export type SchedulesState =
+  | { kind: 'loading' }
+  | { kind: 'content'; timezone: string; schedules: Schedule[] } // [] = empty state
+  | { kind: 'error'; reason: 'unreachable' | 'server' };</code></pre>
+  </li>
+  <li>The service maps every outcome to a result and never errors, like <code>UsersService</code>.</li>
+  <li>After create or edit, the page puts the returned schedule into its list and sorts again, with no reload. After delete, focus goes to the page heading.</li>
+  <li>The client checks only for missing values. Cron rules live on the server alone, so the two can't disagree.</li>
+</ul>
+
+<h2>Data</h2>
+<h3>Migration <code>0011_schedules.sql</code></h3>
+<pre><code>CREATE TABLE schedules (
+  id                 TEXT    PRIMARY KEY CHECK (length(id) = 36),   -- UUIDv7
+  name               TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  frequency          TEXT    NOT NULL CHECK (frequency IN ('daily', 'weekly', 'cron')),
+  time_of_day        TEXT    NOT NULL DEFAULT '',                   -- "02:00", server timezone
+  weekday            INTEGER CHECK (weekday BETWEEN 0 AND 6),       -- 0 = Sunday
+  cron_expr          TEXT    NOT NULL DEFAULT '',
+  scope              TEXT    NOT NULL CHECK (scope IN ('all', 'selected')),
+  enabled            INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  last_run_at        TEXT,                                          -- written by story 023
+  last_run_succeeded INTEGER NOT NULL DEFAULT 0,
+  last_run_failed    INTEGER NOT NULL DEFAULT 0,
+  created_at         TEXT    NOT NULL,
+  updated_at         TEXT    NOT NULL,
+  CHECK ((frequency = 'daily'  AND time_of_day &lt;&gt; '' AND weekday IS NULL     AND cron_expr = '')
+      OR (frequency = 'weekly' AND time_of_day &lt;&gt; '' AND weekday IS NOT NULL AND cron_expr = '')
+      OR (frequency = 'cron'   AND time_of_day = ''  AND weekday IS NULL     AND cron_expr &lt;&gt; ''))
+);
+
+CREATE TABLE schedule_repositories (
+  id          TEXT PRIMARY KEY CHECK (length(id) = 36),             -- UUIDv7
+  schedule_id TEXT NOT NULL REFERENCES schedules (id) ON DELETE CASCADE,
+  repository  TEXT NOT NULL,                                        -- "nginx", "ghcr.io/org/app"
+  UNIQUE (schedule_id, repository)
+);
+
+ALTER TABLE scan_jobs ADD COLUMN schedule_id TEXT REFERENCES schedules (id) ON DELETE SET NULL;
+ALTER TABLE scan_jobs ADD COLUMN schedule_name TEXT NOT NULL DEFAULT '';
+CREATE INDEX scan_jobs_schedule ON scan_jobs (schedule_id);</code></pre>
+<ul>
+  <li><strong>Migration plan</strong>: it only adds. <code>scan_jobs</code> isn't rebuilt, so the foreign-key hazard described in migration 0009 doesn't apply. Existing scans get a NULL <code>schedule_id</code> and an empty name. A later rebuild of <code>scan_jobs</code> must carry both new columns.</li>
+  <li><strong>Writes</strong>: create and update write the schedule and its repositories in one transaction. Update deletes and re-inserts the repositories, and leaves the last-run columns alone. A unique violation on <code>name</code> becomes <code>ErrNameTaken</code>; there is no pre-check to race with.</li>
+  <li><strong>Reading the name</strong>: <code>listViews</code> selects <code>NULLIF(schedule_name, '')</code> next to <code>username</code> and fills the existing <code>JobView.ScheduleName</code>. The API field and the "schedule: nightly" label already exist. Renaming a schedule doesn't change its past scans.</li>
+</ul>
+<h3>API</h3>
+<table>
+  <thead><tr><th>Request</th><th>Success</th><th>Errors</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /api/schedules</code></td><td>200 <code>{"timezone", "schedules"}</code></td><td>—</td></tr>
+    <tr><td><code>POST /api/schedules</code></td><td>201 <code>{"schedule"}</code></td><td>400 <code>validation</code>, 409 <code>name_taken</code>, both with <code>fields</code></td></tr>
+    <tr><td><code>PUT /api/schedules/{id}</code></td><td>200 <code>{"schedule"}</code></td><td>As for POST, plus 404 <code>not_found</code></td></tr>
+    <tr><td><code>DELETE /api/schedules/{id}</code></td><td>204</td><td>404 <code>not_found</code></td></tr>
+  </tbody>
+</table>
+<p>All four answer 401 without a session and 403 <code>forbidden</code> for a non-admin. Example response:</p>
+<pre><code>{
+  "timezone": "Europe/Berlin",
+  "schedules": [{
+    "id": "0194…", "name": "nightly",
+    "frequency": "daily", "time": "02:00", "weekday": null, "cron": "",
+    "scope": "all", "repositories": [], "enabled": true,
+    "nextRun": "2026-12-09T02:00:00+01:00",
+    "lastRun": {"at": "2026-12-08T02:00:00+01:00", "succeeded": 13, "failed": 1}
+  }]
+}</code></pre>
+<p>The database stores times in UTC, like every other table. The handler converts <code>nextRun</code> and <code>lastRun.at</code> to the server's timezone. Repositories must pass <code>scan.ValidRepository</code>, with duplicates removed and at most 500. The server doesn't check that they are on the host, so a schedule can be saved while the runtime is down.</p>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr><td>No schedules yet</td><td>The empty state, with its own New schedule button.</td></tr>
+    <tr><td>List can't load</td><td>Error banner with Try again. The wording differs for "server didn't respond" and a server error, as on Users.</td></tr>
+    <tr><td>Save fails (5xx or unreachable)</td><td>Error banner in the dialog. Everything entered is kept.</td></tr>
+    <tr><td>Schedule deleted in another tab, then edited or toggled here</td><td>404. The dialog closes, the row is removed, and an info banner says "Schedule weekly-db was already deleted."</td></tr>
+    <tr><td>Schedule deleted twice</td><td>Same info banner.</td></tr>
+    <tr><td>Two tabs edit the same schedule</td><td>The last save wins. There is only one admin account.</td></tr>
+    <tr><td>Runtime down while choosing repositories</td><td>A warning in the picker. Saved repositories still show, and every other field works.</td></tr>
+    <tr><td>No tagged images on the host</td><td>"No tagged images on this host." Saving with nothing selected gives the field error.</td></tr>
+    <tr><td>Selected repository later removed from the host</td><td>Stays saved. The picker marks it "not on this host". Story 023 skips it at run time.</td></tr>
+    <tr><td>Spring clock change skips the scheduled time (02:30 becomes 03:00)</td><td>No run that day. The next run shown is the following match.</td></tr>
+    <tr><td>Autumn clock change repeats the scheduled hour</td><td>Daily and weekly schedules run once, at the first occurrence. <code>Next</code> skips a match when the same clock time already happened an hour earlier that day. Custom cron keeps the library’s result, which can match both.</td></tr>
+    <tr><td>Both day and weekday set in a cron expression</td><td>Standard cron: it runs when either matches.</td></tr>
+    <tr><td><code>TZ</code> changed and dctri restarted</td><td>"Daily at 02:00" now means 02:00 in the new timezone, and next runs follow.</td></tr>
+    <tr><td><code>TZ</code> invalid</td><td>dctri doesn't start, and prints the message above. Other invalid settings do the same.</td></tr>
+    <tr><td>Next run passes while the page is open</td><td>The old time shows until the page is reloaded. Live updates belong with story 023.</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li><strong><code>internal/schedule</code></strong>:
+    <ul>
+      <li><code>TestValidate</code>, table-driven: every row of the error-copy table, trimming, and clearing of unused fields.</li>
+      <li><code>TestParseCron_Rejects</code>: <code>0 25 * * *</code>, 4 and 6 fields, <code>*/0</code>, <code>@daily</code>, <code>@every 1h</code>, <code>TZ=UTC 0 2 * *</code>, and <code>0 0 30 2 *</code>. No input may panic.</li>
+      <li><code>TestParseCron_Accepts</code>: <code>*/15 * * * *</code>, <code>0 2 * * MON-FRI</code>, <code>0 0 29 2 *</code>, and extra spaces.</li>
+      <li><code>TestNext</code>: later today; tomorrow when the time has passed; exactly now gives the following run; weekly across a week; a different result for UTC and Europe/Berlin.</li>
+      <li><code>TestNext_ClockChanges</code>: Europe/Berlin in March and October.</li>
+      <li><code>TestStore_CRUD</code>, <code>TestStore_NameTakenIgnoresCase</code>, <code>TestStore_UpdateKeepsLastRun</code>, <code>TestStore_NotFound</code>.</li>
+      <li><code>TestService_DisabledHasNoNextRun</code> and <code>TestService_UpdateRecalculatesNextRun</code> (AC 4).</li>
+      <li><code>TestDelete_KeepsScansAndName</code> (AC 5).</li>
+    </ul>
+  </li>
+  <li><strong><code>internal/db/migrate_0011_test.go</code></strong>: seed version 10 with a scan, its findings, an evaluation and an upgrade. After migrating, all rows and links survive, the CHECKs reject mixed frequency fields, and <code>PRAGMA foreign_key_check</code> is empty.</li>
+  <li><strong><code>internal/config</code></strong>: <code>TZ</code> unset, valid, invalid, and <code>Local</code>.</li>
+  <li><strong><code>internal/scan</code></strong>: a view returns <code>schedule_name</code>, and nil when it is empty.</li>
+  <li><strong><code>internal/httpapi/schedules_test.go</code></strong>: every status in the API table, 401 and 403 on all four routes, an invalid cron saves nothing (AC 2), and <code>nextRun</code> carries the server's offset.</li>
+  <li><strong>Web</strong>:
+    <ul>
+      <li><code>schedule-labels.spec.ts</code>: each When and Scope label, and <code>serverTime</code> giving the same text whatever the browser's timezone.</li>
+      <li><code>schedules.service.spec.ts</code>: result mapping.</li>
+      <li><code>schedules-page.spec.ts</code>: all states, the toggle's success, failure and 404, and focus after delete.</li>
+      <li><code>schedule-dialog.spec.ts</code>: fields per frequency, defaults, edit prefill, hidden values not sent, server field errors with focus, and saving locks the dialog.</li>
+      <li><code>repository-picker.spec.ts</code>: distinct sorted names, saved repositories missing from the host, runtime down, and no images.</li>
+      <li><code>delete-schedule-dialog.spec.ts</code>, <code>app.routes.spec.ts</code> (admin only), and the sidebar link hidden for a non-admin.</li>
+    </ul>
+  </li>
+  <li><strong>Manual</strong>, on Podman and Docker with <code>TZ=Europe/Berlin</code>: create one schedule of each frequency, edit, toggle and delete; use a browser in another timezone; stop the runtime and open the picker; start with a bad <code>TZ</code>; check light, dark and a 375px wide window.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Running schedules (story 023): the timer, queueing with <code>schedule_id</code> and <code>schedule_name</code>, and writing the last-run columns. Story 023 must fill <code>schedule_name</code> when it queues a scan.</li>
+  <li>"Run now", replaying missed runs, and notifications.</li>
+  <li>A timezone per schedule, or changing the timezone in the UI.</li>
+  <li>Scoping by tag, wildcard, or a repository not on the host. A filter box in the picker.</li>
+  <li>Activity-log rows for schedule changes. The log covers container and image actions.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each leaves the project compiling and its tests green:</p>
+<ol>
+  <li>☑ Migration <code>0011_schedules.sql</code> with <code>migrate_0011_test.go</code>; scan views read <code>schedule_name</code>.</li>
+  <li>☑ <code>config.Timezone</code> from <code>TZ</code>, the <code>time/tzdata</code> import, both compose files (<code>TZ: ${TZ:-UTC}</code>), <code>.env.example</code> and the README table.</li>
+  <li>☑ Add <code>robfig/cron/v3</code>; <code>internal/schedule</code> types, <code>parseCron</code>, <code>Validate</code> and <code>Next</code>, with tests. Write the single-field parsing and clock-change tests first, since the design depends on that library behavior.</li>
+  <li>☑ <code>internal/schedule</code> store and service, with tests.</li>
+  <li>☑ <code>httpapi/schedules.go</code>, the four admin routes and the wiring in <code>main.go</code>, with tests.</li>
+  <li>☑ Web <code>core/schedules</code> and <code>schedule-labels.ts</code>, with specs.</li>
+  <li>☑ Shared <code>_switch.scss</code>; <code>SchedulesPage</code> with all its states, the toggle, the route and the sidebar link, with specs.</li>
+  <li>☑ <code>ScheduleDialog</code> and <code>RepositoryPicker</code>, with specs.</li>
+  <li>☑ <code>DeleteScheduleDialog</code>, with specs.</li>
+  <li>☑ Manual verification, README section on schedules, and story and epic status.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-schedules-list" data-screen="schedules" data-state="list" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — list</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="new:SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><strong>nightly</strong></td><td>Daily at 02:00</td><td>All tagged images</td><td>2026-12-09 02:00</td><td>2026-12-08 02:00<span class="sub">13 ok / 1 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable nightly"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit nightly" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete nightly" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>office-hours</strong></td><td><code>0 9-17/4 * * MON-FRI</code></td><td>nginx, postgres and 3 more</td><td>2026-12-08 13:00</td><td>2026-12-08 09:00<span class="sub">5 ok / 0 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable office-hours"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit office-hours" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete office-hours" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr class="off-row"><td><strong>weekly-db</strong></td><td>Weekly on Sunday at 03:30</td><td>postgres, redis</td><td>—</td><td>—</td><td><span class="switch" role="switch" aria-checked="false" aria-label="Enable weekly-db"><span class="tog"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit weekly-db" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete weekly-db" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Rows are sorted by name. Last run shows sample data; it is “—” on every row until story 023 records runs. A disabled schedule has no next run.</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-loading" data-screen="schedules" data-state="loading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — loading</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="new:SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><div aria-busy="true"><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:130px"></span></td><td><span class="skel" style="width:120px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:34px"></span></td><td><span class="skel" style="width:110px"></span></td></tr>
+<tr><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:130px"></span></td><td><span class="skel" style="width:120px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:34px"></span></td><td><span class="skel" style="width:110px"></span></td></tr>
+<tr><td><span class="skel" style="width:80px"></span></td><td><span class="skel" style="width:130px"></span></td><td><span class="skel" style="width:120px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:110px"></span></td><td><span class="skel" style="width:34px"></span></td><td><span class="skel" style="width:110px"></span></td></tr></tbody></table></div></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Screen readers hear “Loading schedules…”.</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-empty" data-screen="schedules" data-state="empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — empty</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="new:SchedulesPage"><div class="head"><h3>Schedules</h3></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="card empty"><h4>No schedules yet.</h4><p class="muted">Create one to scan your images automatically.</p><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The header button is hidden, so there is one New schedule button.</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-error" data-screen="schedules" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — error</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="new:SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t load schedules.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.<div><span class="btn text">Try again</span></div></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Server-error wording: “Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.”</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-created" data-screen="schedules" data-state="created" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — created</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="new:SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="banner ok" role="status" data-component="Banner:ok"><strong>Schedule weekly-db created.</strong> Next run: 2026-12-13 03:30.</div><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><strong>nightly</strong></td><td>Daily at 02:00</td><td>All tagged images</td><td>2026-12-09 02:00</td><td>2026-12-08 02:00<span class="sub">13 ok / 1 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable nightly"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit nightly" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete nightly" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>office-hours</strong></td><td><code>0 9-17/4 * * MON-FRI</code></td><td>nginx, postgres and 3 more</td><td>2026-12-08 13:00</td><td>2026-12-08 09:00<span class="sub">5 ok / 0 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable office-hours"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit office-hours" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete office-hours" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>weekly-db</strong></td><td>Weekly on Sunday at 03:30</td><td>postgres, redis</td><td>2026-12-13 03:30</td><td>—</td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable weekly-db"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit weekly-db" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete weekly-db" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">After an edit: “<strong>Schedule weekly-db saved.</strong>” with the next run, or “It’s disabled, so it won’t run.” After a delete: “<strong>Schedule weekly-db deleted.</strong>” Already gone (info tone): “<strong>Schedule weekly-db was already deleted.</strong>”</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-toggle-error" data-screen="schedules" data-state="toggle-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — toggle error</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="new:SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t enable weekly-db.</strong> The server didn’t respond. Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><strong>nightly</strong></td><td>Daily at 02:00</td><td>All tagged images</td><td>2026-12-09 02:00</td><td>2026-12-08 02:00<span class="sub">13 ok / 1 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable nightly"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit nightly" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete nightly" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>office-hours</strong></td><td><code>0 9-17/4 * * MON-FRI</code></td><td>nginx, postgres and 3 more</td><td>2026-12-08 13:00</td><td>2026-12-08 09:00<span class="sub">5 ok / 0 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable office-hours"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit office-hours" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete office-hours" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr class="off-row"><td><strong>weekly-db</strong></td><td>Weekly on Sunday at 03:30</td><td>postgres, redis</td><td>—</td><td>—</td><td><span class="switch" role="switch" aria-checked="false" aria-label="Enable weekly-db"><span class="tog"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit weekly-db" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete weekly-db" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The toggle is back in its previous position. For the other direction: “Couldn’t disable nightly.”</p>
+</figure>
+<figure class="mockup" id="mockup-schedule-form-daily" data-screen="schedule-form" data-state="daily" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedule dialog — daily (new, defaults)</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="MatDialog new:ScheduleDialog"><h3>New schedule</h3><form><div class="field" data-component="FormField"><label>Name</label><div class="control focus"><span class="val"></span></div></div><div class="field" data-component="FormField"><label>Frequency</label><div class="control"><span class="val">Daily</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="field" data-component="FormField"><label>Time</label><div class="control"><span class="val">02:00</span></div><div class="hint">In Europe/Berlin, the server’s timezone</div></div><div class="field" data-component="FormField"><label>Scope</label><div class="control"><span class="val">All tagged images</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="hint">Includes images added later</div></div><span class="switch"><span class="tog on"></span>Enabled</span><div class="actions"><span class="btn text" data-component="MatButton:stitched">Cancel</span><span class="btn" data-component="MatButton:filled">Save</span></div></form></div></div>
+  </div>
+  <p class="note">Frequency options: Daily, Weekly, Custom cron. Scope options: All tagged images, Selected repositories. Time is a native <code>input type="time"</code>, so the browser may display it in 12-hour form.</p>
+</figure>
+<figure class="mockup" id="mockup-schedule-form-weekly-selected" data-screen="schedule-form" data-state="weekly-selected" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedule dialog — edit, weekly with selected repositories</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="MatDialog new:ScheduleDialog"><h3>Edit schedule</h3><form><div class="field" data-component="FormField"><label>Name</label><div class="control"><span class="val">weekly-db</span></div></div><div class="field" data-component="FormField"><label>Frequency</label><div class="control"><span class="val">Weekly</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="two"><div class="field" data-component="FormField"><label>Day</label><div class="control"><span class="val">Sunday</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="field" data-component="FormField"><label>Time</label><div class="control"><span class="val">03:30</span></div></div></div><div class="hint" style="margin:-8px 0 14px">In Europe/Berlin, the server’s timezone</div><div class="field" data-component="FormField"><label>Scope</label><div class="control"><span class="val">Selected repositories</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="hint">Every tag of these repositories</div></div><div class="field" data-component="new:RepositoryPicker"><div class="legend">Repositories<span aria-live="polite">2 selected</span></div><div class="picker"><label class="opt"><input type="checkbox">ghcr.io/home-assistant/home-assistant</label><label class="opt"><input type="checkbox">nginx</label><label class="opt"><input type="checkbox" checked>postgres</label><label class="opt"><input type="checkbox" checked>redis<span class="muted">not on this host</span></label><label class="opt"><input type="checkbox">traefik</label></div></div><span class="switch"><span class="tog"></span>Enabled</span><div class="actions"><span class="btn text" data-component="MatButton:stitched">Cancel</span><span class="btn" data-component="MatButton:filled">Save</span></div></form></div></div>
+  </div>
+  <p class="note">redis was saved earlier but is no longer on the host. It stays ticked until the admin clears it.</p>
+</figure>
+<figure class="mockup" id="mockup-schedule-form-invalid-cron" data-screen="schedule-form" data-state="invalid-cron" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedule dialog — invalid cron</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="MatDialog new:ScheduleDialog"><h3>New schedule</h3><form><div class="field" data-component="FormField"><label>Name</label><div class="control"><span class="val">custom</span></div></div><div class="field" data-component="FormField"><label>Frequency</label><div class="control"><span class="val">Custom cron</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="field" data-component="FormField"><label>Cron expression</label><div class="control err focus"><span class="val mono">0 25 * * *</span></div><div class="errtext" role="alert"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Invalid cron expression: hour must be 0–23</span></div></div><div class="field" data-component="FormField"><label>Scope</label><div class="control"><span class="val">All tagged images</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="hint">Includes images added later</div></div><span class="switch"><span class="tog on"></span>Enabled</span><div class="actions"><span class="btn text" data-component="MatButton:stitched">Cancel</span><span class="btn" data-component="MatButton:filled">Save</span></div></form></div></div>
+  </div>
+  <p class="note">Shown after Save. Before that, the field’s hint reads “minute hour day month weekday, for example 0 */6 * * *”. The hint also names the timezone: “Times are in Europe/Berlin.”</p>
+</figure>
+<figure class="mockup" id="mockup-schedule-form-validation" data-screen="schedule-form" data-state="validation" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedule dialog — other validation errors</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="MatDialog new:ScheduleDialog"><h3>New schedule</h3><form><div class="field" data-component="FormField"><label>Name</label><div class="control err focus"><span class="val">Nightly</span></div><div class="errtext" role="alert"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>A schedule with this name already exists</span></div></div><div class="field" data-component="FormField"><label>Frequency</label><div class="control"><span class="val">Daily</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="field" data-component="FormField"><label>Time</label><div class="control err"><span class="val">--:--</span></div><div class="errtext" role="alert"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Enter a time as HH:MM</span></div></div><div class="field" data-component="FormField"><label>Scope</label><div class="control"><span class="val">Selected repositories</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="hint">Every tag of these repositories</div></div><div class="field" data-component="new:RepositoryPicker"><div class="legend">Repositories<span aria-live="polite">0 selected</span></div><div class="picker err"><label class="opt"><input type="checkbox">nginx</label><label class="opt"><input type="checkbox">postgres</label></div><div class="errtext" role="alert"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Select at least one repository</span></div></div><span class="switch"><span class="tog on"></span>Enabled</span><div class="actions"><span class="btn text" data-component="MatButton:stitched">Cancel</span><span class="btn" data-component="MatButton:filled">Save</span></div></form></div></div>
+  </div>
+  <p class="note">Shows each error’s position. A taken name comes from the server, so it appears once the other fields are valid.</p>
+</figure>
+<figure class="mockup" id="mockup-schedule-form-saving" data-screen="schedule-form" data-state="saving" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedule dialog — saving</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="MatDialog new:ScheduleDialog"><h3>New schedule</h3><form><div class="field" data-component="FormField"><label>Name</label><div class="control off"><span class="val">nightly</span></div></div><div class="field" data-component="FormField"><label>Frequency</label><div class="control off"><span class="val">Daily</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="field" data-component="FormField"><label>Time</label><div class="control off"><span class="val">02:00</span></div><div class="hint">In Europe/Berlin, the server’s timezone</div></div><div class="field" data-component="FormField"><label>Scope</label><div class="control off"><span class="val">All tagged images</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="hint">Includes images added later</div></div><span class="switch" style="opacity:.6"><span class="tog on"></span>Enabled</span><div class="actions"><span class="btn text off" data-component="MatButton:stitched">Cancel</span><span class="btn busy" data-component="MatButton:filled"><span class="spin" aria-hidden="true"></span>Saving…</span></div></form></div></div>
+  </div>
+  <p class="note">Esc, Cancel and backdrop clicks do nothing until the request ends.</p>
+</figure>
+<figure class="mockup" id="mockup-schedule-form-runtime-down" data-screen="schedule-form" data-state="runtime-down" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedule dialog — repositories unavailable</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="MatDialog new:ScheduleDialog"><h3>Edit schedule</h3><form><div class="field" data-component="FormField"><label>Name</label><div class="control"><span class="val">weekly-db</span></div></div><div class="field" data-component="FormField"><label>Frequency</label><div class="control"><span class="val">Weekly</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="two"><div class="field" data-component="FormField"><label>Day</label><div class="control"><span class="val">Sunday</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="field" data-component="FormField"><label>Time</label><div class="control"><span class="val">03:30</span></div></div></div><div class="hint" style="margin:-8px 0 14px">In Europe/Berlin, the server’s timezone</div><div class="field" data-component="FormField"><label>Scope</label><div class="control"><span class="val">Selected repositories</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="hint">Every tag of these repositories</div></div><div class="field" data-component="new:RepositoryPicker"><div class="legend">Repositories<span aria-live="polite">2 selected</span></div><div class="banner in" role="status" data-component="Banner:warn"><strong>Container runtime not reachable.</strong> Only the repositories already saved are shown.</div><div class="picker"><label class="opt"><input type="checkbox" checked>postgres</label><label class="opt"><input type="checkbox" checked>redis</label></div></div><span class="switch"><span class="tog on"></span>Enabled</span><div class="actions"><span class="btn text" data-component="MatButton:stitched">Cancel</span><span class="btn" data-component="MatButton:filled">Save</span></div></form></div></div>
+  </div>
+  <p class="note">Load failure, not runtime (err tone): “<strong>Couldn’t load repositories.</strong>” with a Try again button. Loading: three skeleton rows. No images: “No tagged images on this host.”</p>
+</figure>
+<figure class="mockup" id="mockup-schedule-form-server-error" data-screen="schedule-form" data-state="server-error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedule dialog — server error</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim"><div class="dialog" role="dialog" aria-modal="true" data-component="MatDialog new:ScheduleDialog"><h3>New schedule</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>Something went wrong on the server.</strong> Check the logs with <code>docker compose logs dctri</code>, then try again.</div><form><div class="field" data-component="FormField"><label>Name</label><div class="control"><span class="val">nightly</span></div></div><div class="field" data-component="FormField"><label>Frequency</label><div class="control"><span class="val">Daily</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></div><div class="field" data-component="FormField"><label>Time</label><div class="control"><span class="val">02:00</span></div><div class="hint">In Europe/Berlin, the server’s timezone</div></div><div class="field" data-component="FormField"><label>Scope</label><div class="control"><span class="val">All tagged images</span><span class="caret"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="hint">Includes images added later</div></div><span class="switch"><span class="tog on"></span>Enabled</span><div class="actions"><span class="btn text" data-component="MatButton:stitched">Cancel</span><span class="btn" data-component="MatButton:filled">Save</span></div></form></div></div>
+  </div>
+  <p class="note">Unreachable wording: “<strong>Couldn’t reach the server.</strong> Check that the dctri container is running with <code>docker compose ps</code>, then try again.”</p>
+</figure>
+<figure class="mockup" id="mockup-delete-schedule-confirm" data-screen="delete-schedule" data-state="confirm" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Delete schedule dialog — confirm</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim" style="min-height:360px"><div class="dialog" role="alertdialog" aria-modal="true" data-component="MatDialog new:DeleteScheduleDialog"><h3>Delete schedule “weekly-db”?</h3><p>It will stop running. Scans it already triggered stay in history.</p><div class="actions"><span class="btn text" style="outline:3px solid var(--ink);outline-offset:2px">Cancel</span><span class="btn danger">Delete</span></div></div></div>
+  </div>
+  <p class="note">Focus starts on Cancel.</p>
+</figure>
+<figure class="mockup" id="mockup-delete-schedule-deleting" data-screen="delete-schedule" data-state="deleting" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Delete schedule dialog — deleting</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim" style="min-height:360px"><div class="dialog" role="alertdialog" aria-modal="true" data-component="MatDialog new:DeleteScheduleDialog"><h3>Delete schedule “weekly-db”?</h3><p>It will stop running. Scans it already triggered stay in history.</p><div class="actions"><span class="btn text off" aria-disabled="true">Cancel</span><span class="btn danger busy" aria-disabled="true"><span class="spin" aria-hidden="true"></span>Deleting…</span></div></div></div>
+  </div>
+  <p class="note">Esc and Cancel do nothing until the request ends.</p>
+</figure>
+<figure class="mockup" id="mockup-delete-schedule-error" data-screen="delete-schedule" data-state="error" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Delete schedule dialog — error</figcaption>
+  <div class="frame frame-desktop">
+    <div class="scrim" style="min-height:360px"><div class="dialog" role="alertdialog" aria-modal="true" data-component="MatDialog new:DeleteScheduleDialog"><h3>Delete schedule “weekly-db”?</h3><p>It will stop running. Scans it already triggered stay in history.</p><div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t reach the server.</strong> Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div><div class="actions"><span class="btn text">Cancel</span><span class="btn danger">Delete</span></div></div></div>
+  </div>
+  <p class="note">Server-error wording as in the schedule dialog.</p>
+</figure>
+</section>
+</body>
+</html>

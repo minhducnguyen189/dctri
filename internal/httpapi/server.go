@@ -26,6 +26,7 @@ type Deps struct {
 	Activity    ActivityRecorder // activity.Store in production
 	Pulls       Pulls            // pull.Service in production
 	Upgrades    Upgrades         // upgrade.Service in production
+	Schedules   Schedules        // schedule.Service in production
 	// SelfContainerID is dctri's own container (selfid.Detect), "" when
 	// unknown. It is marked in the list and refused by the action routes.
 	SelfContainerID string
@@ -39,7 +40,8 @@ type Deps struct {
 // NewServer returns the root handler. Only health, setup and login are
 // reachable without a session; every other /api route sits behind
 // requireSession, and a user who still has their initial password is limited
-// to session, logout and password change. User management is admin-only.
+// to session, logout and password change. User and schedule management is
+// admin-only.
 // All API writes must be same-origin.
 func NewServer(d Deps) http.Handler {
 	if d.Logger == nil {
@@ -104,6 +106,12 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("POST /api/containers/{id}/upgrade", up.start)
 	protected.HandleFunc("GET /api/upgrades", up.list)
 	protected.HandleFunc("GET /api/upgrades/{id}", up.get)
+	// Only the admin manages scan schedules (story 022).
+	sd := &schedulesHandler{deps: d}
+	protected.Handle("GET /api/schedules", requireAdmin(http.HandlerFunc(sd.list)))
+	protected.Handle("POST /api/schedules", requireAdmin(http.HandlerFunc(sd.create)))
+	protected.Handle("PUT /api/schedules/{id}", requireAdmin(http.HandlerFunc(sd.update)))
+	protected.Handle("DELETE /api/schedules/{id}", requireAdmin(http.HandlerFunc(sd.delete)))
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

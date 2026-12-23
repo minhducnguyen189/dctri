@@ -35,7 +35,7 @@ export interface ScanJob {
   status: ScanStatus;
   trigger: ScanTrigger;
   triggeredBy: string | null; // username; null = schedule, or the user was deleted
-  scheduleName: string | null; // null until story 022
+  scheduleName: string | null; // null unless a schedule queued it
   queuedAt: string;
   startedAt: string | null;
   finishedAt: string | null;

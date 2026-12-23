@@ -263,14 +263,18 @@ func isUniqueViolation(err error) bool {
 
 // jobsWithUser is scan_jobs joined with the triggering user's name. A
 // deleted user leaves triggered_by_user_id NULL, so username is NULL too.
+// viewColumns are the columns listViews reads from it; schedule_name was
+// copied when the scan was queued, so it outlives its schedule (story 022).
 const jobsWithUser = `(SELECT scan_jobs.*, users.username AS username
 	FROM scan_jobs LEFT JOIN users ON users.id = scan_jobs.triggered_by_user_id)`
+
+const viewColumns = jobColumns + `, username, NULLIF(schedule_name, '')`
 
 // ListActive returns every queued and running job: running first, then
 // queued in FIFO order.
 func (s *Store) ListActive(ctx context.Context) ([]JobView, error) {
 	return s.listViews(ctx, "list active scans", `
-		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		SELECT `+viewColumns+` FROM `+jobsWithUser+`
 		WHERE status IN ('queued', 'running')
 		ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END, id`)
 }
@@ -278,7 +282,7 @@ func (s *Store) ListActive(ctx context.Context) ([]JobView, error) {
 // ListRecent returns the newest limit finished jobs, newest first.
 func (s *Store) ListRecent(ctx context.Context, limit int) ([]JobView, error) {
 	return s.listViews(ctx, "list recent scans", `
-		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		SELECT `+viewColumns+` FROM `+jobsWithUser+`
 		WHERE status IN ('succeeded', 'failed')
 		ORDER BY finished_at DESC, id DESC LIMIT ?`, limit)
 }
@@ -287,7 +291,7 @@ func (s *Store) ListRecent(ctx context.Context, limit int) ([]JobView, error) {
 // order, so an image's queued or running job is always its newest.
 func (s *Store) LatestPerImage(ctx context.Context) ([]JobView, error) {
 	return s.listViews(ctx, "list latest scans", `
-		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		SELECT `+viewColumns+` FROM `+jobsWithUser+`
 		WHERE id IN (SELECT max(id) FROM scan_jobs GROUP BY image_id)
 		ORDER BY id`)
 }
@@ -298,7 +302,7 @@ func (s *Store) LatestPerImage(ctx context.Context) ([]JobView, error) {
 // order, so the max succeeded id is also the most recently finished success.
 func (s *Store) LatestSucceededPerImage(ctx context.Context) ([]JobView, error) {
 	return s.listViews(ctx, "list latest succeeded scans", `
-		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		SELECT `+viewColumns+` FROM `+jobsWithUser+`
 		WHERE id IN (SELECT max(id) FROM scan_jobs WHERE status = 'succeeded' GROUP BY image_id)
 		ORDER BY id`)
 }
@@ -307,7 +311,7 @@ func (s *Store) LatestSucceededPerImage(ctx context.Context) ([]JobView, error) 
 // counts; ok is false when the image has none (story 017).
 func (s *Store) LatestSucceededFor(ctx context.Context, imageID string) (JobView, bool, error) {
 	views, err := s.listViews(ctx, "latest succeeded scan of image", `
-		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		SELECT `+viewColumns+` FROM `+jobsWithUser+`
 		WHERE id = (SELECT max(id) FROM scan_jobs WHERE image_id = ? AND status = 'succeeded')`, imageID)
 	if err != nil || len(views) == 0 {
 		return JobView{}, false, err
@@ -324,7 +328,7 @@ func (s *Store) LatestSucceededFor(ctx context.Context, imageID string) (JobView
 func (s *Store) ListByRepository(ctx context.Context, repo string) ([]JobView, error) {
 	n := utf8.RuneCountInString(repo) + 1
 	return s.listViews(ctx, "list repository scans", `
-		SELECT `+jobColumns+`, username FROM `+jobsWithUser+`
+		SELECT `+viewColumns+` FROM `+jobsWithUser+`
 		WHERE substr(image_ref, 1, ?) = ? AND instr(substr(image_ref, ? + 1), '/') = 0
 		ORDER BY id DESC`, n, repo+":", n)
 }
@@ -333,7 +337,7 @@ func (s *Store) ListByRepository(ctx context.Context, repo string) ([]JobView, e
 // ErrNotFound.
 func (s *Store) GetView(ctx context.Context, id string) (JobView, error) {
 	views, err := s.listViews(ctx, "get scan", `
-		SELECT `+jobColumns+`, username FROM `+jobsWithUser+` WHERE id = ?`, id)
+		SELECT `+viewColumns+` FROM `+jobsWithUser+` WHERE id = ?`, id)
 	if err != nil {
 		return JobView{}, err
 	}
@@ -351,14 +355,17 @@ func (s *Store) listViews(ctx context.Context, what, query string, args ...any) 
 	defer rows.Close()
 	views := []JobView{}
 	for rows.Next() {
-		var name sql.NullString
-		j, err := scanJob(withExtra{rows, &name})
+		var name, schedule sql.NullString
+		j, err := scanJob(withExtra{rows, []any{&name, &schedule}})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", what, err)
 		}
 		v := JobView{Job: j}
 		if name.Valid {
 			v.Username = &name.String
+		}
+		if schedule.Valid {
+			v.ScheduleName = &schedule.String
 		}
 		views = append(views, v)
 	}
@@ -374,10 +381,10 @@ func (s *Store) listViews(ctx context.Context, what, query string, args ...any) 
 // withExtra lets scanJob read a row that has extra columns after jobColumns.
 type withExtra struct {
 	r     rowScanner
-	extra any
+	extra []any
 }
 
-func (w withExtra) Scan(dest ...any) error { return w.r.Scan(append(dest, w.extra)...) }
+func (w withExtra) Scan(dest ...any) error { return w.r.Scan(append(dest, w.extra...)...) }
 
 // addCounts sets Counts on the succeeded jobs among views, in one query.
 func (s *Store) addCounts(ctx context.Context, views []JobView) error {

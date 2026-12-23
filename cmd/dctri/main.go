@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // zone names for TZ, whatever the base image holds
 
 	"github.com/minhducnguyen189/dctri/internal/activity"
 	"github.com/minhducnguyen189/dctri/internal/auth"
@@ -29,6 +30,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/pull"
 	"github.com/minhducnguyen189/dctri/internal/registry"
 	"github.com/minhducnguyen189/dctri/internal/scan"
+	"github.com/minhducnguyen189/dctri/internal/schedule"
 	"github.com/minhducnguyen189/dctri/internal/selfid"
 	"github.com/minhducnguyen189/dctri/internal/upgrade"
 	"github.com/minhducnguyen189/dctri/internal/version"
@@ -74,7 +76,7 @@ func main() {
 }
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	logger.Info("starting dctri", "version", version.Version, "addr", cfg.Addr, "data_dir", cfg.DataDir)
+	logger.Info("starting dctri", "version", version.Version, "addr", cfg.Addr, "data_dir", cfg.DataDir, "timezone", cfg.Timezone.String())
 
 	if err := os.MkdirAll(cfg.TrivyCacheDir, 0o750); err != nil {
 		return fmt.Errorf("create trivy cache dir %s: %w", cfg.TrivyCacheDir, err)
@@ -164,6 +166,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Activity:        actStore,
 			Pulls:           pulls,
 			Upgrades:        upgrades,
+			Schedules:       schedule.New(conn, cfg.Timezone, nil),
 			SelfContainerID: self,
 			CookieSecure:    cfg.CookieSecure,
 			SPA:             web.Handler(web.Dist), Logger: logger,
