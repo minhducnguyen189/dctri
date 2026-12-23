@@ -214,3 +214,24 @@ func TestListContainers_MarksSelf(t *testing.T) {
 		t.Fatalf("containers = %+v", body.Containers)
 	}
 }
+
+// Story 021: nothing touches a container while it is being upgraded.
+func TestContainerAction_UpgradeInProgress(t *testing.T) {
+	var calls []string
+	e := newAuthServerDeps(t, fakeRuntime{info: dockerInfo, actRef: webRef, actCalls: &calls}, func(d *Deps) {
+		d.Activity, d.Upgrades = &activity.Store{DB: d.DB, Now: d.Now}, &fakeUpgrades{busy: true}
+	})
+	for _, action := range []string{"start", "stop", "restart", "remove"} {
+		method, path := actionRequest(action)
+		rec := e.do(method, path, "", withCookie(e.adminToken(t)))
+		if rec.Code != http.StatusConflict || strings.TrimSpace(rec.Body.String()) != `{"error":"upgrade_in_progress"}` {
+			t.Errorf("%s: got %d %s", action, rec.Code, rec.Body)
+		}
+	}
+	if len(calls) != 0 {
+		t.Errorf("engine calls = %v, want none", calls)
+	}
+	if rows := e.activity(t); len(rows) != 4 || rows[0].Message != "refused: upgrade in progress" {
+		t.Errorf("activity = %+v", rows)
+	}
+}

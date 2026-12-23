@@ -1,5 +1,12 @@
 import { ContainerRow, ContainerState } from '../core/containers/containers.model';
-import { STOP_FIRST, actionsFor, ariaLabel, busyLabel, noticeFor } from './container-actions';
+import {
+  RUNNING_ONLY,
+  STOP_FIRST,
+  actionsFor,
+  ariaLabel,
+  busyLabel,
+  noticeFor,
+} from './container-actions';
 
 function row(state: ContainerState, self = false): ContainerRow {
   return {
@@ -21,13 +28,14 @@ const summary = (c: ContainerRow) =>
   actionsFor(c).map((a) => (a.enabled ? a.label : `${a.label} (off: ${a.reason})`));
 
 describe('container actions', () => {
-  it('offers what each state allows (design #19)', () => {
+  it('offers what each state allows (designs #19, #21)', () => {
     const off = `Remove (off: ${STOP_FIRST})`;
-    expect(summary(row('running'))).toEqual(['Stop', 'Restart', off]);
-    expect(summary(row('restarting'))).toEqual(['Stop', 'Restart', off]);
-    expect(summary(row('paused'))).toEqual(['Stop', off]);
-    expect(summary(row('exited'))).toEqual(['Start', 'Remove']);
-    expect(summary(row('created'))).toEqual(['Start', 'Remove']);
+    const noUpgrade = `Upgrade (off: ${RUNNING_ONLY})`;
+    expect(summary(row('running'))).toEqual(['Stop', 'Restart', 'Upgrade', off]);
+    expect(summary(row('restarting'))).toEqual(['Stop', 'Restart', noUpgrade, off]);
+    expect(summary(row('paused'))).toEqual(['Stop', noUpgrade, off]);
+    expect(summary(row('exited'))).toEqual(['Start', noUpgrade, 'Remove']);
+    expect(summary(row('created'))).toEqual(['Start', noUpgrade, 'Remove']);
     expect(summary(row('dead'))).toEqual(['Remove']);
     expect(summary(row('removing'))).toEqual([]);
   });
@@ -43,6 +51,7 @@ describe('container actions', () => {
     expect(busyLabel('restart')).toBe('Restarting…');
     expect(ariaLabel('stop', 'web', false)).toBe('Stop web');
     expect(ariaLabel('stop', 'web', true)).toBe('Stopping web…');
+    expect(ariaLabel('upgrade', 'web', true)).toBe('Upgrade web'); // its dialog is open
   });
 
   it('words each outcome', () => {
@@ -63,6 +72,9 @@ describe('container actions', () => {
     expect(noticeFor('stop', 'web', { kind: 'not-found' })?.title).toBe('“web” no longer exists.');
     expect(noticeFor('remove', 'web', { kind: 'running' })?.title).toBe(
       'Stop “web” before removing it.',
+    );
+    expect(noticeFor('stop', 'web', { kind: 'upgrading' })?.title).toBe(
+      '“web” is being upgraded. Wait until it finishes.',
     );
     expect(noticeFor('stop', 'dctri', { kind: 'self' })?.title).toBe(
       'This is the dctri container.',

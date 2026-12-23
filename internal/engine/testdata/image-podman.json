@@ -1,0 +1,48 @@
+{
+ "Id": "sha256:6769dc3a703c719c1d2756bda113659be28ae16cf0da58dd5fd823d6b9a050ea",
+ "RepoTags": [
+  "docker.io/library/nginx:1.27-alpine"
+ ],
+ "Created": "2025-04-16T14:50:31Z",
+ "Size": 49659388,
+ "Os": "linux",
+ "Architecture": "amd64",
+ "Config": {
+  "Hostname": "",
+  "Domainname": "",
+  "User": "",
+  "AttachStdin": false,
+  "AttachStdout": false,
+  "AttachStderr": false,
+  "ExposedPorts": {
+   "80/tcp": {}
+  },
+  "Tty": false,
+  "OpenStdin": false,
+  "StdinOnce": false,
+  "Env": [
+   "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+   "NGINX_VERSION=1.27.5",
+   "PKG_RELEASE=1",
+   "DYNPKG_RELEASE=1",
+   "NJS_VERSION=0.8.10",
+   "NJS_RELEASE=1"
+  ],
+  "Cmd": [
+   "nginx",
+   "-g",
+   "daemon off;"
+  ],
+  "Image": "",
+  "Volumes": null,
+  "WorkingDir": "/",
+  "Entrypoint": [
+   "/docker-entrypoint.sh"
+  ],
+  "OnBuild": null,
+  "Labels": {
+   "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+  },
+  "StopSignal": "SIGQUIT"
+ }
+}

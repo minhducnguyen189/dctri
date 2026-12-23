@@ -112,6 +112,9 @@ describe('ContainersService', () => {
         kind: 'not-found',
       });
       expect(await act('stop', 409, { error: 'self_container' })).toEqual({ kind: 'self' });
+      expect(await act('stop', 409, { error: 'upgrade_in_progress' })).toEqual({
+        kind: 'upgrading',
+      });
       expect(await act('remove', 409, { error: 'container_running' })).toEqual({
         kind: 'running',
       });

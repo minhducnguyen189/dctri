@@ -118,7 +118,7 @@ func toContainers(ctrs []container.Summary, imgs []image.Summary) []Container {
 			Image:          displayRef(ct.Image, imageID, imageTags),
 			ImageID:        imageID,
 			ImageExists:    exists && imageID != "",
-			State:          string(ct.State),
+			State:          containerState(string(ct.State)),
 			Status:         ct.Status,
 			Ports:          formatPorts(ct.Ports),
 			ComposeProject: ct.Labels[composeProjectLabel],
@@ -146,7 +146,7 @@ func toImageDetail(img image.InspectResponse, ctrs []container.Summary) ImageDet
 		if ct.ImageID != img.ID && (ct.ImageID != "" || ct.Image != img.ID) { // old Podman: ID in Image
 			continue
 		}
-		d.Containers = append(d.Containers, ContainerRef{ID: ct.ID, Name: containerName(ct.Names, ct.ID), State: string(ct.State)})
+		d.Containers = append(d.Containers, ContainerRef{ID: ct.ID, Name: containerName(ct.Names, ct.ID), State: containerState(string(ct.State))})
 	}
 	sort.SliceStable(d.Containers, func(i, j int) bool { return d.Containers[i].Name < d.Containers[j].Name })
 	return d
@@ -297,4 +297,20 @@ func formatPorts(ports []container.PortSummary) []string {
 		}
 	}
 	return out
+}
+
+// containerState maps the states only Podman reports to Docker's, so callers
+// see one set. Docker also says "running" until a stopping container is down.
+func containerState(s string) string {
+	switch s {
+	case "stopping":
+		return "running"
+	case "stopped":
+		return "exited"
+	case "configured", "initialized":
+		return "created"
+	case "unknown", "bad":
+		return "dead"
+	}
+	return s
 }

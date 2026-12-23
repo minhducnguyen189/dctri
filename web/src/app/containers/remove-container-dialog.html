@@ -27,6 +27,9 @@
         @case ('running') {
           <strong>Stop “{{ name }}” before removing it.</strong>
         }
+        @case ('upgrading') {
+          <strong>“{{ name }}” is being upgraded.</strong> Wait until it finishes.
+        }
         @case ('self') {
           <strong>This is the dctri container.</strong>
         }

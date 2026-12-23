@@ -17,7 +17,8 @@ const (
 	ContainerStop    = "container.stop"
 	ContainerRestart = "container.restart"
 	ContainerRemove  = "container.remove"
-	ImagePull        = "image.pull" // story 020: TargetID is the pulled image id, TargetName the ref
+	ImagePull        = "image.pull"        // story 020: TargetID is the pulled image id, TargetName the ref
+	ContainerUpgrade = "container.upgrade" // story 021: TargetID is the old container id
 )
 
 // Results.

@@ -12,6 +12,39 @@
     }
   </app-banner>
 }
+@if (result(); as r) {
+  <app-banner
+    [tone]="r.tone"
+    [attr.role]="r.tone === 'err' ? 'alert' : 'status'"
+    class="notice wide"
+  >
+    <strong>{{ r.title }}</strong>
+    @if (r.text) {
+      {{ r.text }}
+    }
+    @if (r.oldName) {
+      {{ r.before }} <code>{{ r.oldName }}</code>:
+    }
+    @if (r.message) {
+      {{ ' ' }}<span class="msg">{{ r.message }}</span>
+    }
+    @if (r.after) {
+      {{ ' ' }}<br />{{ r.after }}
+    }
+    @if (r.scan) {
+      {{ r.scan }}
+    }
+    @if (r.scanId) {
+      <a class="link" [routerLink]="['/scans', r.scanId]">View scan</a>
+    }
+    @if (r.log) {
+      <pre class="log" tabindex="0" role="region" aria-label="Last log lines">{{ r.log }}</pre>
+    }
+    @if (r.commands) {
+      <pre class="cmd">{{ r.commands }}</pre>
+    }
+  </app-banner>
+}
 <div class="head">
   <h1 #heading tabindex="-1">Containers</h1>
   @if (s.kind === 'ok' && view() !== 'empty') {
@@ -134,7 +167,8 @@
             <tbody>
               @for (c of visible(); track c.id) {
                 @let rowBusy = busy()[c.id];
-                <tr [attr.data-id]="c.id" [attr.aria-busy]="rowBusy ? 'true' : null">
+                @let up = upgradeOf(c);
+                <tr [attr.data-id]="c.id" [attr.aria-busy]="rowBusy || up ? 'true' : null">
                   <td class="name">{{ c.name }}</td>
                   <td class="img">
                     @let ref = splitImageRef(c.image);
@@ -202,6 +236,15 @@
                         </svg>
                         This is the dctri container
                       </span>
+                    } @else if (up?.progress) {
+                      @let p = progressText(up!.upgrade);
+                      <span class="steps" tabindex="-1" [attr.data-upgrade]="up!.upgrade.id">
+                        <span class="l"
+                          ><span class="spin" aria-hidden="true"></span>{{ p.title }}</span
+                        >{{ ' ' }}<span class="small">{{ p.detail }}</span>
+                      </span>
+                    } @else if (up) {
+                      <span class="small">{{ oldRowText(up.upgrade) }}</span>
                     } @else {
                       @for (a of actionsFor(c); track a.action) {
                         <button
@@ -209,25 +252,29 @@
                           type="button"
                           class="stitched sm"
                           [class.danger]="a.action === 'remove'"
-                          [class.busy]="rowBusy === a.action"
+                          [class.busy]="rowBusy === a.action && a.action !== 'upgrade'"
                           [attr.data-action]="a.action"
                           [disabled]="!a.enabled || !!rowBusy"
                           disabledInteractive
-                          [attr.aria-describedby]="a.reason ? 'why-' + c.id : null"
+                          [attr.aria-describedby]="a.reason ? 'why-' + a.action + '-' + c.id : null"
                           [attr.title]="a.reason ?? null"
                           [attr.aria-label]="ariaLabel(a.action, c.name, rowBusy === a.action)"
                           (click)="run(c, a, $any($event.currentTarget))"
                         >
-                          @if (rowBusy === a.action && a.action !== 'remove') {
+                          @if (
+                            rowBusy === a.action && a.action !== 'remove' && a.action !== 'upgrade'
+                          ) {
                             <span class="spin" aria-hidden="true"></span>
                             {{ busyLabel(a.action) }}
                           } @else {
                             {{ a.label }}
                           }
                         </button>
-                      }
-                      @if (actionsFor(c).some((a) => a.reason)) {
-                        <span class="sr-only" [id]="'why-' + c.id">Stop the container first</span>
+                        @if (a.reason) {
+                          <span class="sr-only" [id]="'why-' + a.action + '-' + c.id">{{
+                            a.reason
+                          }}</span>
+                        }
                       }
                     }
                   </td>
@@ -240,3 +287,13 @@
     }
   }
 }
+
+@if (s.kind !== 'loading') {
+  <app-recent-upgrades
+    [upgrades]="upgrades()"
+    [failed]="upgradesFailed()"
+    (retry)="loadUpgrades()"
+  />
+}
+
+<p class="sr-only" role="status" aria-atomic="true">{{ announcement() }}</p>

@@ -25,6 +25,7 @@ type Deps struct {
 	Evaluations Evaluations      // evaluate.Service in production
 	Activity    ActivityRecorder // activity.Store in production
 	Pulls       Pulls            // pull.Service in production
+	Upgrades    Upgrades         // upgrade.Service in production
 	// SelfContainerID is dctri's own container (selfid.Detect), "" when
 	// unknown. It is marked in the list and refused by the action routes.
 	SelfContainerID string
@@ -97,6 +98,12 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("POST /api/pulls", pl.create)
 	protected.HandleFunc("GET /api/pulls", pl.list)
 	protected.HandleFunc("GET /api/pulls/{id}", pl.get)
+	// Any signed-in user can upgrade a container (story 021).
+	up := &upgradesHandler{deps: d}
+	protected.HandleFunc("GET /api/containers/{id}/upgrade-options", up.options)
+	protected.HandleFunc("POST /api/containers/{id}/upgrade", up.start)
+	protected.HandleFunc("GET /api/upgrades", up.list)
+	protected.HandleFunc("GET /api/upgrades/{id}", up.get)
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

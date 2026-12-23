@@ -67,25 +67,13 @@ func (c *Client) RemoveContainer(ctx context.Context, id string) (ContainerRef, 
 
 // act inspects the container, refuses a remove of a live one, then runs fn.
 func (c *Client) act(ctx context.Context, id string, removing bool, fn func(context.Context, *client.Client) error) (ContainerRef, error) {
-	timeout := c.actionTimeout
-	if timeout == 0 {
-		timeout = ActionTimeout
-	}
 	var ref ContainerRef
-	start := time.Now()
-	err := c.doWithin(ctx, timeout, func(ctx context.Context, api *client.Client) error {
+	err := c.runAction(ctx, func(ctx context.Context, api *client.Client) error {
 		res, err := api.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 		if err != nil {
 			return err
 		}
-		ct := res.Container
-		ref = ContainerRef{ID: ct.ID, Name: strings.TrimPrefix(ct.Name, "/")}
-		if ct.State != nil {
-			ref.State = string(ct.State.Status)
-		}
-		if ref.Name == "" {
-			ref.Name = shortID(ct.ID)
-		}
+		ref = inspectedRef(res.Container)
 		if removing {
 			switch ref.State {
 			case "running", "paused", "restarting":
@@ -94,7 +82,7 @@ func (c *Client) act(ctx context.Context, id string, removing bool, fn func(cont
 		}
 		return fn(ctx, api)
 	})
-	return ref, actionErr(ctx, err, timeout, time.Since(start) >= timeout)
+	return ref, err
 }
 
 // actionErr maps act's errors: our own refusals and transport failures pass
@@ -103,7 +91,7 @@ func (c *Client) act(ctx context.Context, id string, removing bool, fn func(cont
 // become *ActionError.
 func actionErr(ctx context.Context, err error, timeout time.Duration, timedOut bool) error {
 	switch {
-	case err == nil, errors.Is(err, ErrContainerRunning):
+	case err == nil, errors.Is(err, ErrContainerRunning), errors.Is(err, ErrNotRunning):
 		return err
 	case ctx.Err() != nil:
 		return ctx.Err() // the caller gave up (request cancelled)

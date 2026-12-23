@@ -39,8 +39,8 @@ var (
 
 // handle answers POST /api/containers/{id}/start|stop|restart and
 // DELETE /api/containers/{id} for any signed-in user: 204 when done, 404
-// container_not_found, 409 self_container or container_running, 422
-// runtime_error with the engine's message, 503 runtime_unavailable, 500
+// container_not_found, 409 self_container, upgrade_in_progress or
+// container_running, 422 runtime_error with the engine's message, 503 runtime_unavailable, 500
 // internal. Every request with a well-formed id is recorded in the
 // activity log, whatever its result (AC 6).
 func (h *containerActionsHandler) handle(a containerAction) http.HandlerFunc {
@@ -60,6 +60,16 @@ func (h *containerActionsHandler) handle(a containerAction) http.HandlerFunc {
 		if selfid.Matches(h.deps.SelfContainerID, id) {
 			entry.Message = "refused: dctri container"
 			writeJSON(w, http.StatusConflict, errorBody("self_container"))
+			return
+		}
+		if busy, err := h.upgrading(r.Context(), id); err != nil {
+			entry.Message = "internal error"
+			h.deps.Logger.Error("container action failed", "err", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody("internal"))
+			return
+		} else if busy {
+			entry.Message = "refused: upgrade in progress"
+			writeJSON(w, http.StatusConflict, errorBody("upgrade_in_progress"))
 			return
 		}
 		ref, err := a.run(h.deps.Engine, r.Context(), id)
@@ -90,6 +100,14 @@ func (h *containerActionsHandler) handle(a containerAction) http.HandlerFunc {
 			runtimeErr(w, h.deps.Logger, err)
 		}
 	}
+}
+
+// upgrading reports whether the container is part of a running upgrade (story 021).
+func (h *containerActionsHandler) upgrading(ctx context.Context, id string) (bool, error) {
+	if h.deps.Upgrades == nil {
+		return false, nil
+	}
+	return h.deps.Upgrades.Busy(ctx, id)
 }
 
 func (h *containerActionsHandler) record(ctx context.Context, e activity.Entry) {

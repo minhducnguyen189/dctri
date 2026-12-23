@@ -55,6 +55,8 @@ export type ContainerActionResult =
   | { kind: 'self' }
   /** 409 container_running: remove of a live container. */
   | { kind: 'running' }
+  /** 409 upgrade_in_progress: part of a running upgrade (story 021). */
+  | { kind: 'upgrading' }
   /** 422 runtime_error: the engine refused or failed; message is its own text. */
   | { kind: 'runtime-error'; message: string }
   /** 503 runtime_unavailable; runtimeInterceptor has already marked the runtime down. */
