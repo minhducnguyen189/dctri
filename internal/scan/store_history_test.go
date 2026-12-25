@@ -6,7 +6,7 @@ import (
 )
 
 func refReq(id, ref string) Request {
-	return Request{ImageID: id, ImageRef: ref, Trigger: TriggerSchedule}
+	return Request{ImageID: id, ImageRef: ref, Trigger: TriggerSchedule, ScheduleID: scheduleID, ScheduleName: "nightly"}
 }
 
 func history(t *testing.T, q *Queue, repo string) []JobView {

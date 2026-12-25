@@ -84,10 +84,10 @@ func (s *Store) enqueue(ctx context.Context, r Request, now time.Time) (Job, boo
 	}
 
 	row := tx.QueryRowContext(ctx, `
-		INSERT INTO scan_jobs (id, image_id, image_ref, status, trigger, triggered_by_user_id, queued_at)
-		VALUES (?, ?, ?, 'queued', ?, ?, ?)
+		INSERT INTO scan_jobs (id, image_id, image_ref, status, trigger, triggered_by_user_id, queued_at, schedule_id, schedule_name)
+		VALUES (?, ?, ?, 'queued', ?, ?, ?, NULLIF(?, ''), ?)
 		RETURNING `+jobColumns,
-		id, r.ImageID, r.ImageRef, r.Trigger, r.UserID, format(now))
+		id, r.ImageID, r.ImageRef, r.Trigger, r.UserID, format(now), r.ScheduleID, r.ScheduleName)
 	j, err := scanJob(row)
 	if err != nil {
 		if isUniqueViolation(err) { // another enqueue won the race

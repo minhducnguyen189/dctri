@@ -3,6 +3,8 @@ package scan
 import (
 	"strings"
 	"testing"
+
+	"github.com/minhducnguyen189/dctri/internal/engine"
 )
 
 func TestRepository(t *testing.T) {
@@ -29,6 +31,19 @@ func TestValidRepository(t *testing.T) {
 	for _, repo := range []string{"", "nginx:1.27", "a b", "a\tb", "nginx@sha256:abc", strings.Repeat("a", 256)} {
 		if ValidRepository(repo) {
 			t.Errorf("ValidRepository(%q) = true, want false", repo)
+		}
+	}
+}
+
+func TestTagRef(t *testing.T) {
+	tag := func(repo, tag string) engine.ImageTag { return engine.ImageTag{Repository: repo, Tag: tag} }
+	for want, tags := range map[string][]engine.ImageTag{
+		"":           nil,
+		"nginx:1.9":  {tag("nginx", "1.27"), tag("nginx", "1.9")}, // natural order
+		"app:latest": {tag("nginx", "1"), tag("app", "latest")},
+	} {
+		if got := TagRef(tags); got != want {
+			t.Errorf("TagRef(%v) = %q, want %q", tags, got, want)
 		}
 	}
 }

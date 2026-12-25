@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="23">
+<meta name="doc:story" content="023">
+<meta name="doc:status" content="implemented">
+<title>Design: Execute scheduled scans (issue #23)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names mirror web/src/styles/_tokens.scss; component styles mirror the existing Angular components (copied from the issue-5 design). */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  /* CenteredCardLayout (existing) */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:600px;padding:20px}
+  #mockups .card{width:100%;max-width:440px;padding:26px 28px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  #mockups .link{color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+  /* FormField (existing) */
+  #mockups form{margin-top:16px}
+  #mockups .field{margin-bottom:14px}
+  #mockups .field label{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:5px}
+  #mockups .control{display:flex;align-items:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink)}
+  #mockups .control .val{flex:1;padding:0 12px;font-size:14px}
+  #mockups .control.focus{outline:3px solid var(--ink);outline-offset:2px}
+  #mockups .control.err{border:2px solid var(--red)}
+  #mockups .control.off{opacity:.6}
+  #mockups .reveal{align-self:stretch;display:flex;align-items:center;min-width:56px;justify-content:center;padding:0 12px;border-left:1.5px dashed var(--line);font-size:12.5px;font-weight:800;color:var(--muted)}
+  #mockups .errtext{display:flex;gap:5px;align-items:center;color:var(--red-t);font-size:12.5px;font-weight:800;margin-top:4px}
+  #mockups .errtext svg{flex:none}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;margin:0;padding:0 14px;background:var(--card);color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.text.busy{opacity:.7}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn.text .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  #mockups .foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:12px;border-top:1.5px dashed var(--line);color:var(--muted);font-size:12.5px}
+  /* AppShell (existing) */
+  #mockups .app{display:flex;min-height:600px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:700}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .content{padding:22px 26px;flex:1}
+  #mockups .content .banner{max-width:640px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+  /* Banner ok tone (existing) */
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)}
+  /* StatusChip (existing) */
+  #mockups .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:800;white-space:nowrap;background:var(--card);color:var(--ink);outline:1px dashed var(--stitch);outline-offset:-3px;margin-left:8px;vertical-align:middle}
+  #mockups .chip.warn{background:var(--yellow);color:var(--ink-fixed);outline-color:rgba(43,36,32,.4)}
+  /* Page header and table (existing, UsersPage) */
+  #mockups .head{display:flex;justify-content:space-between;align-items:center;max-width:760px;margin-bottom:6px}
+  #mockups .head h3{margin:0}
+  #mockups .btn.pri{width:auto;display:inline-flex;margin:0;padding:0 18px}
+  #mockups .tablewrap{max-width:760px;overflow-x:auto;margin-top:14px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;padding:10px 18px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups table{display:table;width:100%;border-collapse:collapse;font-size:14px;margin:0}
+  #mockups th,#mockups td{border:0;border-bottom:1.5px dashed var(--line);padding:0 8px;height:48px;text-align:left;vertical-align:middle;background:transparent;color:inherit;white-space:nowrap}
+  #mockups tr:last-child td{border-bottom:0}
+  #mockups th{color:var(--muted);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom-width:2px;height:38px}
+  #mockups td.date{font-variant-numeric:tabular-nums;color:var(--muted)}
+  #mockups .skel{display:inline-block;height:12px;border-radius:6px;background:var(--line);opacity:.45}
+  #mockups .content .banner .btn.text{margin-top:10px}
+  /* MatDialog with fabric overrides (existing) */
+  #mockups .scrim{position:relative;min-height:600px;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:100%;max-width:460px;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;color:var(--ink);border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog form{margin-top:14px}
+  #mockups .hint{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  #mockups .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+  #mockups .actions .btn{width:auto;margin:0;padding:0 18px}
+  /* Danger and compact buttons (existing) */
+  #mockups .btn.danger{background:var(--card);color:var(--red-t);outline:2px dashed var(--red);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.sm{width:auto;display:inline-flex;margin:0;min-height:36px;padding:0 12px;font-size:12.5px;border-radius:10px;outline-offset:-3px}
+  #mockups .btn.off{opacity:.45;box-shadow:none;outline-color:var(--line);color:var(--muted)}
+  #mockups .btn.danger.busy{opacity:.75}
+  #mockups .btn.danger .spin{border-color:rgba(194,59,47,.35);border-top-color:var(--red-t)}
+  #mockups td.act{text-align:right;width:1%}
+  #mockups .selfhint{font-size:12px;color:var(--muted);margin-right:8px}
+  #mockups .dialog h3{margin-bottom:8px}
+  /* new:SchedulesPage and dialogs (story 022). Existing tokens only. */
+  #mockups .head,#mockups .tablewrap{max-width:1040px}
+  #mockups .top{justify-content:space-between}
+  #mockups .host{display:flex;align-items:center;gap:8px} #mockups .host strong{color:var(--ink);font-weight:800}
+  #mockups .topr{display:flex;align-items:center;gap:14px}
+  #mockups td{height:60px;font-variant-numeric:tabular-nums} #mockups td .sub{display:block;font-size:12.5px;color:var(--muted)}
+  #mockups td.act .btn+.btn{margin-left:8px}
+  #mockups .off-row{color:var(--muted)}
+  #mockups .switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700}
+  #mockups .tog{position:relative;display:inline-block;flex:none;width:34px;height:18px;border-radius:9px;background:var(--gray);outline:1px dashed rgba(43,36,32,.35);outline-offset:-3px}
+  #mockups .tog::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  #mockups .tog.on{background:var(--green-t);outline-color:rgba(255,255,255,.6)} #mockups .tog.on::after{left:18px}
+  #mockups .card.empty{max-width:640px;padding:26px 24px;text-align:center;margin-top:14px} #mockups .card.empty h4{margin:0 0 4px;font-size:16px;font-weight:800} #mockups .card.empty .btn{margin-top:12px}
+  #mockups .control .caret{flex:none;margin-right:12px;color:var(--muted)}
+  #mockups .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #mockups .mono{font-family:var(--font-mono);font-size:13px}
+  #mockups .legend{display:flex;justify-content:space-between;font-size:13px;font-weight:800;margin-bottom:5px} #mockups .legend span{font-weight:400;font-size:12.5px;color:var(--muted)}
+  #mockups .picker{max-height:220px;overflow-y:auto;border:1.5px solid var(--line);border-radius:10px;background:var(--input);padding:2px 12px} #mockups .picker.err{border:2px solid var(--red)}
+  #mockups .field label.opt{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;font-size:14px;font-weight:700} #mockups .opt+.opt{border-top:1.5px dashed var(--line)} #mockups .opt .muted{margin-left:auto;font-weight:400;font-size:12.5px}
+  #mockups .opt input{width:18px;height:18px;margin:0;accent-color:var(--green-t);flex:none}
+  #mockups .dialog .banner.in{margin:0 0 10px}
+  #mockups .scrim{padding:28px 20px} #mockups .dialog{box-sizing:border-box}
+  /* Last run line, story 023. */
+  #mockups td{padding:7px 8px}
+  #mockups td .sub.fail{color:var(--red-t);font-weight:700;white-space:normal;max-width:170px;line-height:1.35}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Execute scheduled scans (issue #23)</h1>
+<p>Story: <a href="../stories/story-023-run-scheduled-scans.html">story-023-run-scheduled-scans</a> · Epic: <a href="../epics/epic-007-schedule-scans.html">epic-007-schedule-scans</a> · Builds on: <a href="issue-22-manage-scan-schedules.html">design #22</a></p>
+
+<h2>Summary</h2>
+<p>A background loop in <code>internal/schedule</code> checks once a minute for enabled schedules that have come due. For each one it lists the host's images, queues one scan per image in scope, and links the run to those scans. The outcome is calculated from the linked scans whenever the Schedules page is read, so the page can show live progress and a restart loses nothing.</p>
+
+<h2>Decisions</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>An image already has a queued or running scan</td><td>The run links to that scan and counts its result. The scan keeps its original trigger.</td><td>A run over 14 images always adds up to 14.</td></tr>
+    <tr><td>The container runtime is down when a schedule fires</td><td>Record a failed run with the reason. No retry; the next scheduled time is used.</td><td>The admin can see why nothing was scanned, and it matches the rule that missed runs aren't replayed.</td></tr>
+    <tr><td>Last run while a run is in progress</td><td>Show the new run's time and "Running: 5 of 14 done". The previous outcome is replaced as soon as the run is recorded.</td><td>The admin can see that a run is under way. Only one run has to be stored.</td></tr>
+    <tr><td>Timer</td><td>Check once a minute, just after the minute starts.</td><td>Edits, disables and deletes need no signal to the loop. Sleeping until the next run would need one, and copes badly with clock changes. The cron library's job runner would hold a second copy of the schedules; design #22 already ruled it out.</td></tr>
+    <tr><td>Outcome</td><td>Calculated on read from the linked scans, never stored.</td><td>Storing it needs a hook in the scan worker and recovery after a crash.</td></tr>
+    <tr><td>Runs kept</td><td>Only the latest run of each schedule.</td><td>No story asks for run history. The scans themselves stay in scan history.</td></tr>
+  </tbody>
+</table>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>AC 1: Given an enabled schedule's time arrives, then one scan per image in its scope is enqueued with trigger = <code>schedule</code> and a reference to the schedule (shown as "schedule: &lt;name&gt;"), and no user.</td><td><code>Runner.tick</code> finds due schedules with <code>Next</code>, the function behind the displayed next run. It calls <code>Queue.Enqueue</code> once per image ID with <code>TriggerSchedule</code>, no user, and the schedule's ID and name, which are stored in <code>scan_jobs.schedule_id</code> and <code>schedule_name</code>. The Scan queue and Scan history pages already show "schedule: nightly" through <code>triggeredByLabel</code>. An image that already has an active scan gets no new one (AC 4).</td></tr>
+    <tr><td>AC 2: Given the scope is "all tagged images", then the image list is resolved at run time (new images are included, removed ones skipped).</td><td>Every run calls <code>ListImages</code>, and <code>inScope</code> keeps the images with at least one tag. Selected repositories are resolved the same way. No image list is saved.</td></tr>
+    <tr><td>AC 3: Given the app was down at the scheduled time, when it starts, then missed runs are not replayed; the next future run is used.</td><td><code>Runner.Run</code> starts its window at the current time, and nothing reads <code>last_run_at</code> to catch up. A gap of more than 5 minutes while running, such as a suspended host, is treated the same way.</td></tr>
+    <tr><td>AC 4: Given a previous run's jobs are still queued, when the schedule fires again, then duplicate jobs for the same image are not created (story-010 dedup).</td><td><code>Enqueue</code> returns the image's active scan with <code>created == false</code>, and the unique index <code>scan_jobs_one_active</code> backs it. The new run links to the returned scan.</td></tr>
+    <tr><td>AC 5: Given a run completes, then the schedule's last-run time and outcome (N succeeded / M failed) are updated.</td><td><code>recordRun</code> stores the run's time and links. <code>store.list</code> counts the linked scans by status, so once the last scan ends the next read returns the final counts (<a href="#mockup-schedules-finished">finished</a>). An open page picks this up by polling.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li>No new route, dialog or component. Only the Last run cell of the existing <code>SchedulesPage</code> changes. It isn't a complex UI, so ui-ux-pro-max wasn't used. No Claude Design is linked to the story or epic.</li>
+  <li>The line under the run's time comes from a new <code>lastRunLabel</code> in <code>schedule-labels.ts</code>. The first matching row wins:
+    <table>
+      <thead><tr><th>Condition</th><th>Text</th></tr></thead>
+      <tbody>
+        <tr><td><code>error === 'runtime_unavailable'</code></td><td>Failed: container runtime unreachable</td></tr>
+        <tr><td><code>error === 'list_images'</code></td><td>Failed: couldn’t list images</td></tr>
+        <tr><td>any other non-empty <code>error</code></td><td>Failed: server error</td></tr>
+        <tr><td><code>pending &gt; 0</code></td><td>Running: 5 of 14 done</td></tr>
+        <tr><td>no scans at all</td><td>No images to scan</td></tr>
+        <tr><td>otherwise</td><td>13 ok / 1 failed</td></tr>
+      </tbody>
+    </table>
+  </li>
+  <li>A "Failed: …" line gets the class <code>fail</code>: <code>--red-t</code>, bold, wrapping at 170px so the table doesn't get wider. Table cells get 7px of vertical padding, so a three-line row isn’t cramped. The word "Failed" carries the meaning, not just the color. The other lines keep the muted <code>.sub</code> style. No new theme tokens.</li>
+  <li><strong>Refreshing during a run</strong>: <code>pollWhile</code> (existing, every 2 s, paused while the tab is hidden) reloads quietly while any schedule has <code>pending &gt; 0</code>, including alongside an error.</li>
+  <li><strong>Refreshing when a run is due</strong>: one timeout reloads the page 15 s after the soonest <code>nextRun</code>. Listing images can take up to 10 s, so the run is normally recorded by then. The delay is kept between 30 s and 1 h, so a browser clock that is ahead can't cause rapid reloads.</li>
+  <li>A quiet reload keeps the rows, banner and focus. If it fails, the old rows stay. It is skipped while a toggle is saving, and a create, edit, toggle or delete cancels one already in flight, so an old answer can't undo a change on screen.</li>
+  <li>Loading, empty, page error, toggle error and all dialogs stay as in design #22.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Schedules</td><td>run in progress</td><td><a href="#mockup-schedules-running">mockup-schedules-running</a></td><td>SchedulesPage, MatButton (reused)</td></tr>
+    <tr><td>Schedules</td><td>run finished</td><td><a href="#mockup-schedules-finished">mockup-schedules-finished</a></td><td>SchedulesPage, MatButton (reused)</td></tr>
+    <tr><td>Schedules</td><td>run could not queue scans</td><td><a href="#mockup-schedules-run-failed">mockup-schedules-run-failed</a></td><td>SchedulesPage, MatButton (reused)</td></tr>
+    <tr><td>Schedules</td><td>nothing in scope</td><td><a href="#mockup-schedules-no-images">mockup-schedules-no-images</a></td><td>SchedulesPage, MatButton (reused)</td></tr>
+  </tbody>
+</table>
+
+<h2>Architecture</h2>
+<h3>Files</h3>
+<ul>
+  <li><code>internal/db/migrations/0012_schedule_runs.sql</code> (new)</li>
+  <li><code>internal/schedule/run.go</code> (new): <code>Runner</code>, <code>due</code>, <code>inScope</code></li>
+  <li><code>internal/schedule/schedule.go</code>, <code>store.go</code>: the new <code>LastRun</code> fields, reading the counts, and <code>recordRun</code></li>
+  <li><code>internal/scan/job.go</code>, <code>store.go</code>: the schedule on <code>Request</code>, and the two extra columns in <code>enqueue</code></li>
+  <li><code>internal/scan/repository.go</code>: <code>TagRef(tags []engine.ImageTag) string</code>, moved from <code>scanRef</code> in <code>internal/httpapi/scans.go</code> so that both callers pick a tag the same way</li>
+  <li><code>internal/httpapi/schedules.go</code>: two more <code>lastRun</code> fields</li>
+  <li><code>cmd/dctri/main.go</code>: start the runner, and wait for it on shutdown before the database closes</li>
+  <li><code>web/src/app/core/schedules/</code> (model, service guard, fixtures) and <code>web/src/app/schedules/</code> (page, labels)</li>
+  <li><code>README.md</code>: replace "dctri doesn't run the schedules yet" with how runs behave</li>
+</ul>
+
+<h3>Runner</h3>
+<pre><code>// maxLate is how late a run may start. An older one counts as missed.
+const maxLate = 5 * time.Minute
+
+type Images interface {
+	ListImages(ctx context.Context) ([]engine.Image, error)
+}
+
+type Scans interface {
+	Enqueue(ctx context.Context, r scan.Request) (scan.Job, bool, error)
+}
+
+// Runner queues the scans of schedules as they come due.
+type Runner struct {
+	Schedules *Service
+	Images    Images
+	Scans     Scans
+	Logger    *slog.Logger // nil means slog.Default()
+}
+
+// Run checks once a minute until ctx is cancelled. Runs missed before it
+// started are not replayed.
+func (r *Runner) Run(ctx context.Context)
+
+// tick runs what came due in (last, now] and returns the next tick's last.
+func (r *Runner) tick(ctx context.Context, last time.Time) time.Time
+
+// due returns the latest run of in within (last, now].
+func due(in Input, last, now time.Time) (at time.Time, ok bool)
+
+// inScope returns the images sc covers, each with only its tags in scope,
+// sorted by reference.
+func inScope(sc Schedule, images []engine.Image) []engine.Image</code></pre>
+<p>Each <code>tick</code>:</p>
+<ol>
+  <li>Read the current time from <code>Service.now</code>, in the server's timezone, with <code>Round(0)</code> to drop Go's monotonic reading. Without that, a host suspend wouldn't show up in the difference.</li>
+  <li>Check the window:
+    <ul>
+      <li>More than <code>maxLate</code> since <code>last</code>: log a warning, run nothing, return now.</li>
+      <li>The clock went back by up to <code>maxLate</code>: run nothing and keep <code>last</code>, so a small correction can't run a schedule twice.</li>
+      <li>The clock went back further: log a warning, run nothing, return now.</li>
+    </ul>
+  </li>
+  <li>Read the schedules. If that fails, log it and return the old <code>last</code>, so the next minute tries again within <code>maxLate</code>.</li>
+  <li>For each enabled schedule, in name order, call <code>due</code>. If several of its times fall in the window, it runs once, for the latest.</li>
+  <li>Call <code>ListImages</code> on the first due schedule only, and share the answer or error with the others due in the same tick.</li>
+  <li>Queue one scan per image in scope, then call <code>recordRun</code> with the due time and the returned scan IDs. An image with several tags is scanned once, under <code>TagRef</code> of its in-scope tags, so it appears in the chosen repository's history.</li>
+  <li>Log "schedule run" with the name, due time, number of images and number of new scans.</li>
+</ol>
+<p>The run is recorded after its scans are queued, in one transaction, so the page never shows a partly built run.</p>
+
+<h3>Scan request</h3>
+<pre><code>type Request struct {
+	ImageID      string
+	ImageRef     string
+	Trigger      Trigger
+	UserID       *string
+	ScheduleID   string // required for schedule, "" for every other trigger
+	ScheduleName string // required for schedule, "" for every other trigger
+}</code></pre>
+<p><code>validate</code> enforces both rules with <code>ErrBadRequest</code>. <code>enqueue</code> stores an empty <code>ScheduleID</code> as NULL.</p>
+
+<h3>Last run</h3>
+<pre><code>type LastRun struct {
+	At                         time.Time // when the run was due
+	Error                      RunError  // "" unless scans could not be queued
+	Succeeded, Failed, Pending int       // the run's scans; Pending is queued or running
+}
+
+type RunError string
+
+const (
+	RunErrRuntime    RunError = "runtime_unavailable" // engine.ErrUnavailable
+	RunErrListImages RunError = "list_images"         // any other ListImages error
+	RunErrInternal   RunError = "internal"            // Enqueue failed
+)</code></pre>
+
+<h2>Data</h2>
+<h3>Migration 0012</h3>
+<pre><code>-- Scheduled runs (story 023).
+--
+-- Only a schedule's latest run is kept. Its counts are calculated from the
+-- linked scans, so the unused count columns of 0011 go. A later rebuild of
+-- scan_jobs must rebuild schedule_run_scans too (the pattern of 0009).
+
+ALTER TABLE schedules DROP COLUMN last_run_succeeded;
+ALTER TABLE schedules DROP COLUMN last_run_failed;
+ALTER TABLE schedules ADD COLUMN last_run_error TEXT NOT NULL DEFAULT ''
+  CHECK (last_run_error IN ('', 'runtime_unavailable', 'list_images', 'internal'));
+
+CREATE TABLE schedule_run_scans (
+  id          TEXT PRIMARY KEY CHECK (length(id) = 36),   -- UUIDv7
+  schedule_id TEXT NOT NULL REFERENCES schedules (id) ON DELETE CASCADE,
+  scan_id     TEXT NOT NULL REFERENCES scan_jobs (id) ON DELETE CASCADE,
+  UNIQUE (schedule_id, scan_id)
+);</code></pre>
+<p>No data is lost: nothing has ever written the dropped columns. The statements were tried after migrations 0001–0011 on SQLite 3.46.1, and applied without errors.</p>
+
+<h3>Queries</h3>
+<ul>
+  <li><code>recordRun(ctx, id, at, runErr, scanIDs)</code>, in one transaction: update <code>last_run_at</code> and <code>last_run_error</code>, delete the schedule's old links, insert the new ones. If no row was updated, return <code>ErrNotFound</code>. <code>updated_at</code> doesn't change, because the settings didn't.</li>
+  <li>Reading adds a third query beside <code>addRepositories</code>, run after the earlier rows are closed because the pool has one connection:
+<pre><code>SELECT r.schedule_id,
+       SUM(j.status = 'succeeded'),
+       SUM(j.status = 'failed'),
+       SUM(j.status IN ('queued', 'running'))
+FROM schedule_run_scans r JOIN scan_jobs j ON j.id = r.scan_id
+GROUP BY r.schedule_id</code></pre>
+  </li>
+</ul>
+
+<h3>API</h3>
+<p>No new endpoint. <code>lastRun</code> in <code>GET /api/schedules</code>, and in the POST and PUT responses, gains <code>pending</code> and <code>error</code>:</p>
+<pre><code>"lastRun": {"at": "2026-12-28T02:00:00+01:00", "succeeded": 4, "failed": 1, "pending": 9, "error": ""}</code></pre>
+<p>In TypeScript, <code>error</code> is <code>'' | 'runtime_unavailable' | 'list_images' | 'internal'</code>. The guard in <code>SchedulesService</code> checks that the counts are numbers and <code>error</code> is a string.</p>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr><td>Runtime unreachable (<code>engine.ErrUnavailable</code>)</td><td>Nothing is queued. Last run shows "Failed: container runtime unreachable" (<a href="#mockup-schedules-run-failed">run failed</a>). The reason is logged as a warning.</td></tr>
+    <tr><td><code>ListImages</code> fails any other way</td><td>"Failed: couldn’t list images". Logged as an error.</td></tr>
+    <tr><td><code>Enqueue</code> fails</td><td>The run stops queuing, and links what it had queued. "Failed: server error". Scans already queued still run.</td></tr>
+    <tr><td><code>recordRun</code> fails</td><td>Logged as an error. The scans still run and appear in history, but Last run keeps its old value.</td></tr>
+    <tr><td>Schedule deleted while its run is being queued</td><td>The foreign key rejects further scans, and <code>recordRun</code> returns <code>ErrNotFound</code>. Logged at info level. Scans already queued stay, with the schedule's name.</td></tr>
+    <tr><td>Schedule deleted, disabled or edited during a run</td><td>Its queued scans still run. After a disable or edit, Last run keeps following them.</td></tr>
+    <tr><td>Nothing in scope</td><td>The run is recorded with no scans: "No images to scan" (<a href="#mockup-schedules-no-images">no images</a>).</td></tr>
+    <tr><td>Image removed between queuing and scanning</td><td>Trivy fails, and the scan counts as failed (story 010).</td></tr>
+    <tr><td>The schedule fires while its previous run is unfinished</td><td>The new run replaces the old one in Last run. Images still queued or running are linked, not queued again. Images already finished are queued again.</td></tr>
+    <tr><td>Two schedules due in the same minute</td><td>They run in name order. An image in both gets one scan, marked with the first schedule's name and counted by both.</td></tr>
+    <tr><td>dctri restarts during a run</td><td>The interrupted scan becomes failed (story 010) and queued scans continue. The counts follow from the links.</td></tr>
+    <tr><td>dctri stops while a run is being queued</td><td>The run ends without being recorded. Scans already queued run after the restart.</td></tr>
+    <tr><td>Clock changes for daylight saving</td><td>Handled by <code>Next</code> as in design #22: a skipped time doesn't run, and a repeated one runs once for daily and weekly.</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<ul>
+  <li>Go, <code>internal/db</code>: <code>TestMigrate_0012_ScheduleRuns</code>: an existing schedule survives, an unknown error code is rejected, and deleting a schedule or a scan removes the link.</li>
+  <li>Go, <code>internal/scan</code>:
+    <ul>
+      <li><code>TestEnqueue_Schedule</code>: stores the ID and name, and no user.</li>
+      <li><code>TestEnqueue_ScheduleValidation</code>: a schedule trigger without a schedule, and a user trigger with one.</li>
+      <li><code>TestTagRef</code>: moved with the function.</li>
+      <li>Existing tests here and in <code>internal/evaluate</code> and <code>internal/httpapi</code> that enqueue with <code>TriggerSchedule</code> now need a stored schedule.</li>
+    </ul>
+  </li>
+  <li>Go, <code>internal/schedule</code>, with a fake clock and fake images, and the real scan queue on a temporary database:
+    <ul>
+      <li><code>TestTick_QueuesOneScanPerImage</code>: several tags, untagged images, trigger, schedule and no user (AC 1).</li>
+      <li><code>TestTick_ResolvesImagesAtRunTime</code>: an image added and one removed between two runs (AC 2).</li>
+      <li><code>TestTick_SelectedScope</code>: only the chosen repositories, and the ref comes from one of them.</li>
+      <li><code>TestTick_MissedRunsAreNotReplayed</code>: started after the scheduled time, and after a gap longer than 5 minutes (AC 3).</li>
+      <li><code>TestTick_ClockWentBack</code>: a small step doesn't run a schedule twice.</li>
+      <li><code>TestTick_NoDuplicates</code>: the second run links the queued scans and creates none (AC 4).</li>
+      <li><code>TestTick_CountsAnotherTriggersScan</code>: a user's queued scan is linked and stays theirs.</li>
+      <li><code>TestTick_SkipsDisabled</code>, <code>TestTick_RuntimeUnavailable</code>, <code>TestTick_ListImagesFails</code>, <code>TestTick_EnqueueFails</code>, <code>TestTick_NoImages</code>, <code>TestTick_DeletedDuringRun</code>.</li>
+      <li><code>TestTick_ListsImagesOnce</code>: two schedules due together.</li>
+      <li><code>TestLastRun_FollowsScans</code>: pending, then succeeded and failed as scans finish (AC 5).</li>
+      <li><code>TestDue_LatestInWindow</code>, <code>TestTick_StoppedDuringRun</code>, <code>TestTick_RetriesAfterStoreError</code>, <code>TestRun_StopsOnCancel</code>.</li>
+      <li><code>TestStore_UpdateKeepsLastRun</code>: updated to use links.</li>
+    </ul>
+  </li>
+  <li>Go, <code>internal/httpapi</code>: <code>TestSchedules_CreateAndList</code> covers <code>pending</code> and <code>error</code>.</li>
+  <li>Angular:
+    <ul>
+      <li><code>schedule-labels.spec.ts</code>: every row of the text table, and an error taking priority over pending scans.</li>
+      <li><code>schedules-page.spec.ts</code>: polls while a run is active and stops when it ends; reloads after a due run; a failed poll keeps the rows; no poll while a toggle saves; a late answer doesn't undo an edit or delete.</li>
+      <li><code>schedules.service.spec.ts</code>: rejects a <code>lastRun</code> without the new fields.</li>
+    </ul>
+  </li>
+  <li>Manual, on Docker and on Podman (done on Podman 5.7 with a stand-in for Trivy; Docker and real Trivy not yet checked):
+    <ul>
+      <li>Create a schedule with cron <code>*/5 * * * *</code> and keep the page open. The run appears, counts up and finishes, and Scan history shows "schedule: &lt;name&gt;".</li>
+      <li>Stop the runtime before the next run and check the failed text.</li>
+      <li>Stop dctri across a scheduled time, start it, and check that nothing is queued until the next one.</li>
+      <li>Compare each mockup with the running page, in light and dark.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>A "Run now" button, and cancelling a run.</li>
+  <li>A history of runs, or a link from Last run to its scans.</li>
+  <li>Retrying after the runtime was down, and replaying missed runs.</li>
+  <li>Notifications about new CVEs (a possible later epic).</li>
+  <li>Scanning untagged images on a schedule.</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each one leaves the project compiling and its tests green:</p>
+<ol>
+  <li>☑ Scan queue: <code>ScheduleID</code> and <code>ScheduleName</code> on <code>Request</code>, validation, <code>enqueue</code>, and <code>TagRef</code> moved from <code>httpapi</code>, with tests.</li>
+  <li>☑ Migration 0012, the new <code>LastRun</code>, reading the counts, <code>recordRun</code>, and the two API fields, with tests.</li>
+  <li>☑ <code>due</code>, <code>inScope</code> and <code>Runner</code>, with tests.</li>
+  <li>☑ <code>main.go</code>: start the runner after the interrupted scans are recovered, and wait for it on shutdown.</li>
+  <li>☑ Web: model, guard, fixtures, <code>lastRunLabel</code> and the Last run cell, with specs.</li>
+  <li>☑ Web: polling during a run, the reload when a run is due, and cancelling old reloads, with specs.</li>
+  <li>☑ README, the manual checks, and screenshots against the mockups.</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-schedules-running" data-screen="schedules" data-state="running" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — run in progress</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><strong>nightly</strong></td><td>Daily at 02:00</td><td>All tagged images</td><td>2026-12-29 02:00</td><td data-component="SchedulesPage:last-run">2026-12-28 02:00<span class="sub">Running: 5 of 14 done</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable nightly"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit nightly" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete nightly" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>office-hours</strong></td><td><code>0 9-17/4 * * MON-FRI</code></td><td>nginx, postgres and 3 more</td><td>2026-12-28 09:00</td><td data-component="SchedulesPage:last-run">2026-12-25 17:00<span class="sub">5 ok / 0 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable office-hours"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit office-hours" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete office-hours" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr class="off-row"><td><strong>weekly-db</strong></td><td>Weekly on Sunday at 03:30</td><td>postgres, redis</td><td>—</td><td data-component="SchedulesPage:last-run">—</td><td><span class="switch" role="switch" aria-checked="false" aria-label="Enable weekly-db"><span class="tog"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit weekly-db" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete weekly-db" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The time is when the run was due. “Done” counts succeeded and failed scans. The page refreshes every 2 seconds while any row is running.</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-finished" data-screen="schedules" data-state="finished" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — run finished</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><strong>nightly</strong></td><td>Daily at 02:00</td><td>All tagged images</td><td>2026-12-29 02:00</td><td data-component="SchedulesPage:last-run">2026-12-28 02:00<span class="sub">13 ok / 1 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable nightly"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit nightly" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete nightly" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>office-hours</strong></td><td><code>0 9-17/4 * * MON-FRI</code></td><td>nginx, postgres and 3 more</td><td>2026-12-28 09:00</td><td data-component="SchedulesPage:last-run">2026-12-25 17:00<span class="sub">5 ok / 0 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable office-hours"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit office-hours" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete office-hours" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr class="off-row"><td><strong>weekly-db</strong></td><td>Weekly on Sunday at 03:30</td><td>postgres, redis</td><td>—</td><td data-component="SchedulesPage:last-run">—</td><td><span class="switch" role="switch" aria-checked="false" aria-label="Enable weekly-db"><span class="tog"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit weekly-db" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete weekly-db" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Unchanged from story 022. The same row as above, after its last scan ended.</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-run-failed" data-screen="schedules" data-state="run-failed" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — run could not queue scans</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><strong>nightly</strong></td><td>Daily at 02:00</td><td>All tagged images</td><td>2026-12-29 02:00</td><td data-component="SchedulesPage:last-run">2026-12-28 02:00<span class="sub fail">Failed: container runtime unreachable</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable nightly"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit nightly" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete nightly" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>office-hours</strong></td><td><code>0 9-17/4 * * MON-FRI</code></td><td>nginx, postgres and 3 more</td><td>2026-12-28 09:00</td><td data-component="SchedulesPage:last-run">2026-12-25 17:00<span class="sub fail">Failed: couldn’t list images</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable office-hours"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit office-hours" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete office-hours" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>weekly-db</strong></td><td>Weekly on Sunday at 03:30</td><td>postgres, redis</td><td>2027-01-03 03:30</td><td data-component="SchedulesPage:last-run">2026-12-27 03:30<span class="sub fail">Failed: server error</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable weekly-db"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit weekly-db" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete weekly-db" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">One row per error code. The cause is in the server log. The next run is unaffected.</p>
+</figure>
+<figure class="mockup" id="mockup-schedules-no-images" data-screen="schedules" data-state="no-images" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Schedules — nothing in scope</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SchedulesPage"><div class="head"><h3>Schedules</h3><span class="btn pri" data-component="MatButton:filled"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New schedule</span></div><p class="muted">Times are in Europe/Berlin, the server’s timezone.</p><div class="tablewrap"><table><thead><tr><th scope="col">Name</th><th scope="col">When</th><th scope="col">Scope</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Enabled</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody><tr><td><strong>nightly</strong></td><td>Daily at 02:00</td><td>All tagged images</td><td>2026-12-29 02:00</td><td data-component="SchedulesPage:last-run">2026-12-28 02:00<span class="sub">13 ok / 1 failed</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable nightly"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit nightly" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete nightly" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr>
+<tr><td><strong>weekly-db</strong></td><td>Weekly on Sunday at 03:30</td><td>postgres, redis</td><td>2027-01-03 03:30</td><td data-component="SchedulesPage:last-run">2026-12-27 03:30<span class="sub">No images to scan</span></td><td><span class="switch" role="switch" aria-checked="true" aria-label="Enable weekly-db"><span class="tog on"></span></span></td><td class="act"><span class="btn text sm" aria-label="Edit weekly-db" data-component="MatButton:stitched.sm">Edit</span><span class="btn danger sm" aria-label="Delete weekly-db" data-component="MatButton:stitched.danger.sm">Delete</span></td></tr></tbody></table></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">weekly-db ran, but neither postgres nor redis was on the host.</p>
+</figure>
+</section>
+</body>
+</html>

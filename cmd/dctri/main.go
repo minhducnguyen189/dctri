@@ -126,6 +126,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	workerDone := make(chan struct{})
 	go func() { defer close(workerDone); worker.Run(ctx) }()
 
+	// Scheduled scans (story 023): runs missed while dctri was down are not
+	// replayed.
+	schedules := schedule.New(conn, cfg.Timezone, nil)
+	runner := &schedule.Runner{Schedules: schedules, Images: rt, Scans: scans, Logger: logger}
+	schedulesDone := make(chan struct{})
+	go func() { defer close(schedulesDone); runner.Run(ctx) }()
+
 	// Candidate evaluations (story 017): same restart rule as scans.
 	evals := evaluate.New(conn, scans, rt, nil)
 	evals.Logger, evals.ScanTimeout = logger, cfg.ScanTimeout
@@ -166,7 +173,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Activity:        actStore,
 			Pulls:           pulls,
 			Upgrades:        upgrades,
-			Schedules:       schedule.New(conn, cfg.Timezone, nil),
+			Schedules:       schedules,
 			SelfContainerID: self,
 			CookieSecure:    cfg.CookieSecure,
 			SPA:             web.Handler(web.Dist), Logger: logger,
@@ -199,6 +206,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	case <-evalsDone:
 	case <-shutdownCtx.Done():
 		logger.Warn("evaluator did not stop in time")
+	}
+	select {
+	case <-schedulesDone:
+	case <-shutdownCtx.Done():
+		logger.Warn("schedule runner did not stop in time")
 	}
 	pullsDone := make(chan struct{})
 	go func() { defer close(pullsDone); pulls.Wait() }()

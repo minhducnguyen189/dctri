@@ -4,6 +4,7 @@ import { Observable, catchError, map, of } from 'rxjs';
 
 import {
   DeleteScheduleResult,
+  LastRun,
   ListSchedulesResult,
   SaveScheduleResult,
   Schedule,
@@ -91,6 +92,16 @@ function failure(err: unknown): { kind: 'not-found' | 'server-error' | 'unreacha
   return { kind: 'server-error' };
 }
 
+function isLastRun(v: unknown): v is LastRun {
+  if (typeof v !== 'object' || v === null) return false;
+  const l = v as LastRun;
+  return (
+    typeof l.at === 'string' &&
+    [l.succeeded, l.failed, l.pending].every((n) => typeof n === 'number') &&
+    typeof l.error === 'string'
+  );
+}
+
 function isSchedule(v: unknown): v is Schedule {
   if (typeof v !== 'object' || v === null) return false;
   const s = v as Schedule;
@@ -105,6 +116,6 @@ function isSchedule(v: unknown): v is Schedule {
     Array.isArray(s.repositories) &&
     typeof s.enabled === 'boolean' &&
     (s.nextRun === null || typeof s.nextRun === 'string') &&
-    (s.lastRun === null || typeof s.lastRun?.at === 'string')
+    (s.lastRun === null || isLastRun(s.lastRun))
   );
 }

@@ -130,7 +130,12 @@ The admin manages scan schedules under **Schedules**: daily, weekly, or a 5-fiel
 - When the clocks go forward, a time inside the skipped hour doesn't run that day. When they go back, daily and weekly schedules run once; a cron expression can run twice.
 - Deleting a schedule keeps the scans it triggered, with its name.
 
-dctri doesn't run the schedules yet: that is [story 023](docs/stories/story-023-run-scheduled-scans.html).
+When a schedule is due, dctri lists the host's images and queues one scan for each image in scope:
+
+- An image that is already queued or being scanned isn't queued again; the run counts that scan.
+- **Last run** shows the progress, then how many scans succeeded and failed. If the container runtime can't be reached, the run fails with that reason and isn't retried.
+- Runs missed while dctri was down, or more than 5 minutes late, are skipped. The schedule continues with its next run.
+- Deleting, disabling or editing a schedule doesn't cancel scans it already queued.
 
 ## Upgrade tags
 
@@ -239,7 +244,7 @@ internal/db/          SQLite open + migrations (internal/db/migrations/NNNN_*.sq
 internal/engine/      container engine (Docker/Podman socket) probe
 internal/httpapi/     JSON API routes
 internal/registry/    public registry tag lists (Docker Hub, ghcr.io, quay.io)
-internal/schedule/    scan schedules: validation, storage, next run
+internal/schedule/    scan schedules: validation, storage, next run, running them
 internal/web/         embedded Angular build + SPA handler
 web/                  Angular app (Angular Material, fabric theme in src/styles/)
 docs/                 epics, stories and designs

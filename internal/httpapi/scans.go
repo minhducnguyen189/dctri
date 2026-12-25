@@ -10,7 +10,6 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/ids"
-	"github.com/minhducnguyen189/dctri/internal/natural"
 	"github.com/minhducnguyen189/dctri/internal/scan"
 )
 
@@ -192,7 +191,7 @@ func (h *scansHandler) create(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		job, created, err := h.deps.Scans.Enqueue(r.Context(), scan.Request{
-			ImageID: id, ImageRef: scanRef(img), Trigger: scan.TriggerUser, UserID: &user.ID,
+			ImageID: id, ImageRef: scan.TagRef(img.Tags), Trigger: scan.TriggerUser, UserID: &user.ID,
 		})
 		if err != nil {
 			h.internal(w, err)
@@ -403,18 +402,4 @@ func utcPtr(t *time.Time) *time.Time {
 	}
 	u := t.UTC()
 	return &u
-}
-
-// scanRef is the reference to scan: the image's first tag in natural
-// repository:tag order (the Images page's row order), or "" for an untagged
-// image, which the worker then scans by its hex id.
-func scanRef(img engine.Image) string {
-	best := ""
-	for _, t := range img.Tags {
-		ref := t.Repository + ":" + t.Tag
-		if best == "" || natural.Less(ref, best) {
-			best = ref
-		}
-	}
-	return best
 }

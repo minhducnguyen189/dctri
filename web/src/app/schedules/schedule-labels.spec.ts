@@ -1,5 +1,6 @@
 import { schedule, weekly } from '../core/schedules/schedules.fixtures';
-import { scopeLabel, serverTime, whenLabel } from './schedule-labels';
+import { LastRun } from '../core/schedules/schedules.model';
+import { lastRunLabel, scopeLabel, serverTime, whenLabel } from './schedule-labels';
 
 describe('schedule labels', () => {
   it('whenLabel: daily, weekly and cron', () => {
@@ -17,6 +18,18 @@ describe('schedule labels', () => {
     expect(repos('nginx')).toBe('nginx');
     expect(repos('nginx', 'postgres')).toBe('nginx, postgres');
     expect(repos('nginx', 'postgres', 'redis')).toBe('nginx, postgres and 1 more');
+  });
+
+  it('lastRunLabel: every outcome, and an error before pending scans', () => {
+    const label = (over: Partial<LastRun>) =>
+      lastRunLabel({ at: '', succeeded: 0, failed: 0, pending: 0, error: '', ...over });
+    expect(label({ error: 'runtime_unavailable' })).toBe('Failed: container runtime unreachable');
+    expect(label({ error: 'list_images' })).toBe('Failed: couldn’t list images');
+    expect(label({ error: 'internal', succeeded: 1, pending: 3 })).toBe('Failed: server error');
+    expect(label({ error: 'new_code' as LastRun['error'] })).toBe('Failed: server error');
+    expect(label({ succeeded: 4, failed: 1, pending: 9 })).toBe('Running: 5 of 14 done');
+    expect(label({})).toBe('No images to scan');
+    expect(label({ succeeded: 13, failed: 1 })).toBe('13 ok / 1 failed');
   });
 
   it('serverTime keeps the server’s clock, whatever the offset', () => {

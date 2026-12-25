@@ -1,5 +1,5 @@
-// Package schedule stores scan schedules, checks them, and works out when each
-// runs next (story 022). It has no timer: running them is story 023.
+// Package schedule stores scan schedules, checks them, works out when each
+// runs next (story 022), and queues their scans when they are due (story 023).
 package schedule
 
 import (
@@ -56,17 +56,28 @@ type Input struct {
 	Enabled      bool      `json:"enabled"`
 }
 
-// LastRun is the outcome of a schedule's latest run.
+// LastRun is the outcome of a schedule's latest run. The counts are
+// calculated from the run's scans, so they change until Pending is 0.
 type LastRun struct {
-	At                time.Time
-	Succeeded, Failed int
+	At                         time.Time // when the run was due
+	Error                      RunError  // "" unless scans could not be queued
+	Succeeded, Failed, Pending int       // the run's scans; Pending is queued or running
 }
+
+// RunError is why a run could not queue its scans.
+type RunError string
+
+const (
+	RunErrRuntime    RunError = "runtime_unavailable" // engine.ErrUnavailable
+	RunErrListImages RunError = "list_images"         // any other ListImages error
+	RunErrInternal   RunError = "internal"            // Enqueue failed
+)
 
 // Schedule is a stored schedule.
 type Schedule struct {
 	ID string // UUIDv7
 	Input
-	LastRun *LastRun   // nil until story 023 records one
+	LastRun *LastRun   // nil until it has run
 	NextRun *time.Time // in the server's timezone; nil when disabled
 }
 

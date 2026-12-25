@@ -4,12 +4,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Subject } from 'rxjs';
 
+import { SCAN_POLL_MS } from '../core/scans/scans.model';
 import { schedule, weekly } from '../core/schedules/schedules.fixtures';
 import { Schedule } from '../core/schedules/schedules.model';
 import { SCHEDULES_URL } from '../core/schedules/schedules.service';
 import { DeleteScheduleDialog, DeleteScheduleDialogResult } from './delete-schedule-dialog';
 import { ScheduleDialog, ScheduleDialogResult } from './schedule-dialog';
-import { SchedulesPage } from './schedules-page';
+import { DUE_RELOAD_MS, MIN_DUE_RELOAD_MS, SchedulesPage } from './schedules-page';
 
 describe('SchedulesPage', () => {
   let fixture: ComponentFixture<SchedulesPage>;
@@ -246,5 +247,115 @@ describe('SchedulesPage', () => {
     await settle();
     expect(names()).toEqual(['weekly-db']);
     expect(banner()).toBe('Schedule nightly was already deleted.');
+  });
+
+  it('a failed run is marked; the others are not', async () => {
+    const lastRun = { ...nightly.lastRun!, succeeded: 0, failed: 0 };
+    await flushList(schedule({ lastRun: { ...lastRun, error: 'runtime_unavailable' } }), {
+      ...db,
+      lastRun,
+    });
+    expect(rows().map((r) => r[4])).toEqual([
+      '2026-12-08 02:00 Failed: container runtime unreachable',
+      '2026-12-08 02:00 No images to scan',
+    ]);
+    expect([...el.querySelectorAll('.sub')].map((s) => s.classList.contains('fail'))).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  describe('live updates', () => {
+    const run = (done: number, pending: number): Schedule =>
+      schedule({ lastRun: { ...nightly.lastRun!, succeeded: done, failed: 0, pending } });
+    const last = () => rows()[0][4];
+
+    beforeEach(() => {
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      });
+      vi.setSystemTime(new Date('2026-12-08T12:00:00+01:00'));
+    });
+    afterEach(() => {
+      fixture.destroy();
+      vi.useRealTimers();
+    });
+
+    it('polls while a run is active, and stops when it ends (AC 5)', async () => {
+      await flushList(run(5, 9));
+      expect(last()).toBe('2026-12-08 02:00 Running: 5 of 14 done');
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      await flushList(run(6, 8));
+      expect(last()).toContain('Running: 6 of 14 done');
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      await flushList(run(14, 0));
+      expect(last()).toContain('14 ok / 0 failed');
+      vi.advanceTimersByTime(5 * SCAN_POLL_MS);
+      http.expectNone(SCHEDULES_URL);
+    });
+
+    it('a failed poll keeps the rows and tries again', async () => {
+      await flushList(run(5, 9));
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      await failList(500);
+      expect(last()).toContain('Running: 5 of 14 done');
+      expect(banner()).toBeNull();
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      await flushList(run(6, 8));
+      expect(last()).toContain('Running: 6 of 14 done');
+    });
+
+    it('reloads after a run is due, and again if it isn’t recorded yet', async () => {
+      const soon = schedule({ nextRun: '2026-12-08T12:01:00+01:00', lastRun: null });
+      await flushList(soon, office);
+      vi.advanceTimersByTime(60_000 + DUE_RELOAD_MS - 1);
+      http.expectNone(SCHEDULES_URL);
+      vi.advanceTimersByTime(1);
+      await failList(0);
+      vi.advanceTimersByTime(MIN_DUE_RELOAD_MS);
+      await flushList(run(0, 2), office);
+      expect(last()).toContain('Running: 0 of 2 done');
+    });
+
+    it('a browser clock that is ahead doesn’t cause rapid reloads', async () => {
+      const past = schedule({ nextRun: '2026-12-08T11:00:00+01:00' });
+      await flushList(past);
+      vi.advanceTimersByTime(MIN_DUE_RELOAD_MS - 1);
+      http.expectNone(SCHEDULES_URL);
+      vi.advanceTimersByTime(1);
+      await flushList(past);
+    });
+
+    it('doesn’t poll while a toggle is saving, and drops the poll in flight', async () => {
+      await flushList(run(5, 9));
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      const poll = http.expectOne(SCHEDULES_URL);
+      const put = await toggle('nightly');
+      expect(poll.cancelled).toBe(true);
+      vi.advanceTimersByTime(3 * SCAN_POLL_MS);
+      http.expectNone(SCHEDULES_URL);
+      put.flush({ schedule: { ...run(5, 9), enabled: false, nextRun: null } });
+      await settle();
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      await flushList({ ...run(6, 8), enabled: false, nextRun: null });
+      expect(toggleOf('nightly').checked).toBe(false);
+    });
+
+    it('a late answer doesn’t undo an edit or a delete', async () => {
+      await flushList(run(5, 9), office);
+      button('Edit nightly').click();
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      const first = http.expectOne(SCHEDULES_URL);
+      await close({ ...run(5, 9), name: 'renamed' });
+      expect(first.cancelled).toBe(true);
+
+      closed = new Subject();
+      button('Delete Office-hours').click();
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      const second = http.expectOne(SCHEDULES_URL);
+      await close('deleted');
+      expect(second.cancelled).toBe(true);
+      expect(names()).toEqual(['renamed']);
+    });
   });
 });

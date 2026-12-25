@@ -220,7 +220,8 @@ func TestList_DeletedUser_UsernameNull(t *testing.T) {
 	if active[0].Username == nil || *active[0].Username != "alice" {
 		t.Fatalf("alice's job username = %v", active[0].Username)
 	}
-	if active[1].Username != nil || active[1].Trigger != TriggerSchedule || active[1].ScheduleName != nil {
+	if active[1].Username != nil || active[1].Trigger != TriggerSchedule ||
+		active[1].ScheduleName == nil || *active[1].ScheduleName != "nightly" {
 		t.Fatalf("schedule job = %+v", active[1])
 	}
 }
@@ -229,17 +230,8 @@ func TestList_DeletedUser_UsernameNull(t *testing.T) {
 func TestView_ScheduleName(t *testing.T) {
 	q, _, conn := newTestQueue(t)
 	ctx := context.Background()
-	const schedID = "01900000-0000-7000-8000-000000000030"
-	at := testStart.UTC().Format(timeLayout)
-	if _, err := conn.Exec(`INSERT INTO schedules (id, name, frequency, time_of_day, scope, created_at, updated_at)
-		VALUES (?, 'nightly', 'daily', '02:00', 'all', ?, ?)`, schedID, at, at); err != nil {
-		t.Fatal(err)
-	}
 	j := mustEnqueue(t, q, scheduleReq(imageID("a")))
-	if _, err := conn.Exec(`UPDATE scan_jobs SET schedule_id = ?, schedule_name = 'nightly' WHERE id = ?`, schedID, j.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Exec(`DELETE FROM schedules WHERE id = ?`, schedID); err != nil {
+	if _, err := conn.Exec(`DELETE FROM schedules WHERE id = ?`, scheduleID); err != nil {
 		t.Fatal(err)
 	}
 	v, err := q.View(ctx, j.ID)

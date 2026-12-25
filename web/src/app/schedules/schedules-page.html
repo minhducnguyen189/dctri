@@ -158,7 +158,7 @@
                 <td>
                   @if (x.lastRun; as last) {
                     <time [attr.datetime]="last.at">{{ serverTime(last.at) }}</time>&ngsp;
-                    <span class="sub">{{ last.succeeded }} ok / {{ last.failed }} failed</span>
+                    <span class="sub" [class.fail]="last.error">{{ lastRunLabel(last) }}</span>
                   } @else {
                     —
                   }

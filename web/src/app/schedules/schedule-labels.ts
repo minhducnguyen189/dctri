@@ -1,4 +1,4 @@
-import { ScheduleInput } from '../core/schedules/schedules.model';
+import { LastRun, ScheduleInput } from '../core/schedules/schedules.model';
 
 /** Indexed by ScheduleInput.weekday. */
 export const WEEKDAYS = [
@@ -28,6 +28,24 @@ export function scopeLabel(s: ScheduleInput): string {
   if (s.scope === 'all') return 'All tagged images';
   const more = s.repositories.length - 2;
   return s.repositories.slice(0, 2).join(', ') + (more > 0 ? ` and ${more} more` : '');
+}
+
+/** The line under a run's time: "Running: 5 of 14 done", "13 ok / 1 failed", "Failed: …". */
+export function lastRunLabel(run: LastRun): string {
+  const { succeeded, failed, pending } = run;
+  switch (run.error) {
+    case '':
+      break;
+    case 'runtime_unavailable':
+      return 'Failed: container runtime unreachable';
+    case 'list_images':
+      return 'Failed: couldn’t list images';
+    default:
+      return 'Failed: server error';
+  }
+  const done = succeeded + failed;
+  if (pending > 0) return `Running: ${done} of ${done + pending} done`;
+  return done === 0 ? 'No images to scan' : `${succeeded} ok / ${failed} failed`;
 }
 
 /**
