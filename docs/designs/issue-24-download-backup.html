@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="24">
+<meta name="doc:story" content="024">
+<meta name="doc:status" content="implemented">
+<title>Design: Download a backup from the UI (issue #24)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names mirror web/src/styles/_tokens.scss; component styles mirror the existing Angular components (copied from the issue-5 design). */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;margin:0;padding:0 14px;background:var(--card);color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.text.busy{opacity:.7}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn.text .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  /* AppShell (existing) */
+  #mockups .app{display:flex;min-height:480px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:700}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .content{padding:22px 26px;flex:1}
+  #mockups .content .banner{max-width:640px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+  /* Banner ok tone (existing) */
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)}
+  #mockups .btn.pri{width:auto;display:inline-flex;margin:0;padding:0 18px}
+  #mockups .top{justify-content:space-between}
+  #mockups .host{display:flex;align-items:center;gap:8px} #mockups .host strong{color:var(--ink);font-weight:800}
+  #mockups .topr{display:flex;align-items:center;gap:14px}
+  #mockups *,#mockups *::before,#mockups *::after{box-sizing:border-box}
+  /* Settings tabs (existing, shared/tabs/_tabs.scss) */
+  #mockups .content h3{margin:0 0 12px}
+  #mockups .tabs{display:flex;gap:6px;max-width:640px;margin-bottom:16px;padding-bottom:10px;border-bottom:2px dashed var(--line)}
+  #mockups .tab{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  /* new:BackupSettingsPage. Existing tokens only. */
+  #mockups .card{max-width:640px;padding:18px 20px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .card h4{margin:0 0 4px;font-size:16px;font-weight:800;line-height:1.25}
+  #mockups .card p{margin:0}
+  #mockups .card .banner{margin:14px 0}
+  #mockups .result{margin:0 0 14px} #mockups .result code{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Download a backup from the UI (issue #24)</h1>
+<p>Story: <a href="../stories/story-024-download-backup.html">story-024-download-backup</a> · Epic: <a href="../epics/epic-008-back-up-and-restore.html">epic-008-back-up-and-restore</a></p>
+
+<h2>Summary</h2>
+<p>The admin gets a Settings → Backup tab with one button. <code>POST /api/backup</code> copies the live SQLite database with <code>VACUUM INTO</code>, empties the sign-in tables in the copy, and streams the copy and a <code>manifest.json</code> as a <code>.tar.gz</code>. The page fetches the file and hands it to the browser to save.</p>
+
+<h2>Decisions</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Who can download a backup</td><td>Only the admin: route guard, hidden tab, and <code>requireAdmin</code> on the API.</td><td>The story says administrator, and the file holds every user's password hash.</td></tr>
+    <tr><td>How to copy a database in use</td><td><code>VACUUM INTO</code> on a separate read-only connection, opened for each backup.</td><td>The app's pool has one connection, so using it would block every request during the copy. In WAL mode a second reader doesn't block the writer. Tested with the project's driver: an 87 MB copy took about 0.1 s while a write transaction was open, and passed <code>integrity_check</code>.</td></tr>
+    <tr><td>Which tables are emptied</td><td><code>sessions</code>, <code>login_failures</code> and <code>login_lockouts</code>. The tables stay, without rows.</td><td>The story excludes sessions. The other two are short-lived sign-in throttling, and restoring them could bring back an old lockout.</td></tr>
+    <tr><td>Fetch or plain link</td><td>Fetch the file as a blob, then save it.</td><td>A plain link can't show progress or errors on the page. The cost: the browser briefly holds the compressed file in memory.</td></tr>
+    <tr><td>GET or POST</td><td>POST.</td><td>The existing same-origin check covers writes, so another site can't make the admin's browser start a backup.</td></tr>
+    <tr><td>Timezone in the filename</td><td>The server's <code>TZ</code>. The manifest uses UTC.</td><td>Schedules already show times in <code>TZ</code>. The manifest is the exact record.</td></tr>
+    <tr><td>Activity log entry</td><td>None. The server log records who made each backup.</td><td>A new action needs a migration that rebuilds the <code>activity</code> table. Other admin actions, such as creating a user, aren't recorded there either.</td></tr>
+    <tr><td>"Restore from backup" card in the story's sketch</td><td>Left out until story 025.</td><td>It would do nothing yet.</td></tr>
+  </tbody>
+</table>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given I open Settings → Backup, when I click "Download backup", then a file <code>dctri-backup-&lt;YYYYMMDD-HHMMSS&gt;.tar.gz</code> downloads.</td><td>The server names the file in <code>Content-Disposition</code> with the Go layout <code>20060102-150405</code>. The page saves the blob under that name.</td></tr>
+    <tr><td>Given the backup file, when inspected, then it contains a consistent SQLite snapshot (users with password hashes, sessions excluded, scans, schedules, settings, activity log) and a <code>manifest.json</code> with app version, schema version, and creation time.</td><td><code>dctri.db</code> is a copy of the whole database, so every table is in it. <code>app_meta</code> is where app settings live. The three sign-in tables are emptied with <code>secure_delete</code> on, so their old rows can't be recovered from the file. The manifest has <code>appVersion</code>, <code>schemaVersion</code> and <code>createdAt</code>.</td></tr>
+    <tr><td>Given scans are running during backup, when the backup is taken, then it still succeeds and is internally consistent (SQLite online backup / <code>VACUUM INTO</code>).</td><td><code>VACUUM INTO</code> reads in one transaction, so the copy is the database at a single moment. Scans keep writing meanwhile. A test runs both at once.</td></tr>
+    <tr><td>Given the backup, when inspected, then it does <strong>not</strong> contain container images, container volumes, or the Trivy cache.</td><td>The archive writer adds exactly two entries and never walks a directory. A test checks the entry list.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li>New route <code>settings/backup</code>: lazy <code>BackupSettingsPage</code>, <code>adminGuard</code>, title <code>Backup · Settings · dctri</code>. <code>/settings</code> still opens Password.</li>
+  <li><code>SettingsPage</code> shows the Backup tab only when <code>AuthService.user()</code> is the admin. Other users see the Password tab alone, as today, and <code>/settings/backup</code> sends them to Images.</li>
+  <li>States: ready, preparing, downloaded, data volume full, server error, server unreachable. There is nothing to load, so no loading or empty state.</li>
+  <li>The result banner sits above the card, where Settings → Password puts its own. A new click removes it.</li>
+  <li>While preparing, the button has <code>aria-disabled="true"</code> and ignores clicks, but stays focusable, so keyboard focus isn't lost. A visually hidden <code>role="status"</code> element announces "Preparing backup…".</li>
+  <li>The success banner has <code>role="status"</code> and errors have <code>role="alert"</code>. Focus stays on the button, which is also how to retry.</li>
+  <li>The file size uses the existing <code>formatSize</code> (<code>images/image-rows.ts</code>), as on the Images page: decimal units, 3 significant digits, such as <code>640 kB</code> or <code>4.2 MB</code>.</li>
+  <li>Reused: <code>AppShell</code>, <code>SettingsPage</code>, <code>Banner</code>, <code>matButton="filled"</code>, and the felt card style other pages use. New: <code>BackupSettingsPage</code>. No new theme tokens.</li>
+  <li>ui-ux-pro-max queries: "loading button async feedback", "error message recovery" and "status message screen reader" (<code>ux</code>), "loading error state signal" (<code>angular</code>). They settled the busy button, a next step in every error, the live announcements, and local state in a signal.</li>
+  <li>No Claude Design is linked to the story or epic.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state.</p>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Settings → Backup</td><td>content</td><td><a href="#mockup-backup-content">mockup-backup-content</a></td><td>SettingsPage, Banner, MatButton, new:BackupSettingsPage. Refines the story's sketch, without the Restore card.</td></tr>
+    <tr><td>Settings → Backup</td><td>preparing</td><td><a href="#mockup-backup-preparing">mockup-backup-preparing</a></td><td>Same</td></tr>
+    <tr><td>Settings → Backup</td><td>done</td><td><a href="#mockup-backup-done">mockup-backup-done</a></td><td>Same, Banner (ok)</td></tr>
+    <tr><td>Settings → Backup</td><td>error: data volume full</td><td><a href="#mockup-backup-error-disk-full">mockup-backup-error-disk-full</a></td><td>Same, Banner (err)</td></tr>
+    <tr><td>Settings → Backup</td><td>error: server</td><td><a href="#mockup-backup-error-server">mockup-backup-error-server</a></td><td>Same, Banner (err)</td></tr>
+    <tr><td>Settings → Backup</td><td>error: unreachable</td><td><a href="#mockup-backup-error-unreachable">mockup-backup-error-unreachable</a></td><td>Same, Banner (err)</td></tr>
+  </tbody>
+</table>
+<p>Screenshots of the built page are in <code>docs/designs/ui/story-024/</code>. One visible difference: the red button has no dashed stitching. Angular Material's <code>.mdc-button</code> rule overrides the theme's outline on every filled button in the app, not only here, so it is left for a separate fix.</p>
+
+<h2>Architecture</h2>
+<h3>Files</h3>
+<ul>
+  <li><code>internal/db/snapshot.go</code> (new): <code>Snapshot</code></li>
+  <li><code>internal/backup/backup.go</code> (new): <code>Service</code>, <code>Backup</code>, <code>Manifest</code>, <code>ErrDiskFull</code></li>
+  <li><code>internal/httpapi/backup.go</code> (new): the handler and its <code>Backups</code> interface</li>
+  <li><code>internal/httpapi/server.go</code>: <code>Deps.Backups</code> and the admin-only route</li>
+  <li><code>cmd/dctri/main.go</code>: build the service and remove leftovers at startup</li>
+  <li><code>web/src/app/core/backup/backup.service.ts</code>, <code>backup.model.ts</code> (new)</li>
+  <li><code>web/src/app/settings/backup-settings-page.ts</code>, <code>.html</code>, <code>.scss</code> (new)</li>
+  <li><code>web/src/app/settings/settings-page.ts</code>, <code>.html</code>, <code>web/src/app/app.routes.ts</code>: tab and route</li>
+  <li><code>scripts/smoke.sh</code>, <code>README.md</code></li>
+</ul>
+
+<h3>Snapshot</h3>
+<pre><code>// Snapshot writes a consistent copy of the database at src to dst, which must
+// not exist, empties the tables in omit, and returns the copy's schema version.
+// It uses its own read-only connection, so the app keeps reading and writing.
+func Snapshot(ctx context.Context, src, dst string, omit ...string) (schemaVersion int, err error)</code></pre>
+<ol>
+  <li>Open <code>src</code> with <code>mode=ro</code> and the usual 5 s busy timeout, run <code>VACUUM INTO ?</code>, and close it.</li>
+  <li>Open <code>dst</code> with <code>secure_delete(1)</code> and one connection. Not through <code>db.Open</code>, which would switch the copy to WAL and leave extra files beside it.</li>
+  <li><code>DELETE FROM</code> each table in <code>omit</code>. The names are constants in <code>internal/backup</code>, never user input.</li>
+  <li>Read the version with <code>CurrentVersion</code> from the copy, so it always matches the data.</li>
+</ol>
+
+<h3>Backup service</h3>
+<pre><code>// ErrDiskFull means the data volume has no room for the snapshot.
+var ErrDiskFull = errors.New("not enough disk space")
+
+// Service makes backups, one at a time.
+type Service struct { /* db path, data dir, app version, location, now, slot */ }
+
+func New(dbPath, dataDir, appVersion string, loc *time.Location, now func() time.Time) *Service
+
+// RemoveLeftovers deletes working directories a crash left behind.
+// Call it at startup, before serving.
+func (s *Service) RemoveLeftovers() error
+
+// Create takes the snapshot. The caller must Close the result.
+func (s *Service) Create(ctx context.Context) (*Backup, error)
+
+// Backup is a finished snapshot, ready to be written as an archive.
+type Backup struct {
+	Filename string // dctri-backup-20261225-143005.tar.gz
+	Manifest Manifest
+	// unexported: working directory, release func
+}
+
+// Write streams the .tar.gz to w: manifest.json, then dctri.db.
+func (b *Backup) Write(w io.Writer) error
+
+// Close deletes the working directory and lets the next backup start.
+func (b *Backup) Close() error</code></pre>
+<ul>
+  <li>The working directory is <code>os.MkdirTemp(dataDir, "tmp-backup-*")</code>. Go creates it with mode 0700, which protects the copy inside.</li>
+  <li>It is in the data volume, not <code>/tmp</code>, so a large copy never fills the container's writable layer.</li>
+  <li>A second <code>Create</code> waits until the first backup is closed, or until its own context ends. This caps the extra disk use at one copy.</li>
+  <li><code>SQLITE_FULL</code> (primary code, <code>Code() &amp; 0xff</code>) and <code>syscall.ENOSPC</code> become <code>ErrDiskFull</code>. On any error <code>Create</code> removes the working directory itself.</li>
+  <li>The archive is compressed straight into the response, so it takes no disk space of its own.</li>
+</ul>
+
+<h3>Handler</h3>
+<ol>
+  <li>Call <code>Create</code> with the request's context. Until it returns nothing has been sent, so a failure can still be a normal JSON error.</li>
+  <li>Defer <code>Close</code>, set the headers, and call <code>Write</code>.</li>
+  <li>If <code>Write</code> fails, log it and <code>panic(http.ErrAbortHandler)</code>. This cuts the connection, so the browser sees a failed download. A plain return would end the response normally and pass off a truncated file as complete.</li>
+  <li>On success, log "backup downloaded" with username, filename and schema version.</li>
+</ol>
+
+<h3>Frontend</h3>
+<pre><code>export type BackupResult =
+  | { kind: 'ok'; filename: string; file: Blob }
+  | { kind: 'failed'; reason: 'disk-full' | 'server' | 'unreachable' };
+
+type State =
+  | { kind: 'ready' }
+  | { kind: 'preparing' }
+  | { kind: 'done'; filename: string; size: number }
+  | { kind: 'failed'; reason: 'disk-full' | 'server' | 'unreachable' };</code></pre>
+<ul>
+  <li><code>BackupService.download()</code> posts with <code>responseType: 'blob'</code> and <code>observe: 'response'</code>. Like the other services it never errors: every outcome is a <code>BackupResult</code>.</li>
+  <li>With <code>responseType: 'blob'</code>, error bodies are blobs too, so the service decides by status: 507 is <code>disk-full</code>; 0, 502, 503 and 504 are <code>unreachable</code>; anything else is <code>server</code>.</li>
+  <li>A 200 without <code>Content-Type: application/gzip</code> or without the expected filename in <code>Content-Disposition</code> is <code>unreachable</code>. A proxy's HTML page must not be saved as a backup.</li>
+  <li>The page saves the file with an object URL and a temporary <code>&lt;a download&gt;</code>, and revokes the URL a minute later, because some browsers read it after the click.</li>
+  <li>The request ends with the page (<code>takeUntilDestroyed</code>): leaving Settings → Backup cancels the backup.</li>
+  <li><code>authInterceptor</code> already handles a 401 by status and sends the user to sign in.</li>
+</ul>
+
+<h2>Data</h2>
+<p>No migration, and no change to the live database.</p>
+<h3>API</h3>
+<p><code>POST /api/backup</code>, no body, admin only.</p>
+<table>
+  <thead><tr><th>Status</th><th>Body</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>200</td><td>The archive. <code>Content-Type: application/gzip</code>, <code>Content-Disposition: attachment; filename="dctri-backup-20261225-143005.tar.gz"</code>, <code>Cache-Control: no-store</code>, <code>X-Content-Type-Options: nosniff</code></td><td>Success</td></tr>
+    <tr><td>401</td><td><code>{"error":"unauthenticated"}</code></td><td>No session (existing middleware)</td></tr>
+    <tr><td>403</td><td><code>{"error":"forbidden"}</code>, <code>{"error":"cross_origin"}</code></td><td>Not the admin; request from another site (existing middleware)</td></tr>
+    <tr><td>507</td><td><code>{"error":"disk_full"}</code></td><td><code>ErrDiskFull</code></td></tr>
+    <tr><td>500</td><td><code>{"error":"internal"}</code></td><td>Any other failure. The cause goes to the log only.</td></tr>
+  </tbody>
+</table>
+<h3>Archive</h3>
+<pre><code>dctri-backup-20261225-143005.tar.gz
+├── manifest.json
+└── dctri.db</code></pre>
+<pre><code>{
+  "format": 1,
+  "appVersion": "0.1.0",
+  "schemaVersion": 12,
+  "createdAt": "2026-12-25T13:30:05.000Z"
+}</code></pre>
+<ul>
+  <li>The manifest comes first, so restore can reject a wrong file before reading the database.</li>
+  <li><code>format</code> is the archive layout's version. It changes only if the entries change.</li>
+  <li>Both entries have mode 0600 and the creation time as their modification time.</li>
+  <li>No checksum field: gzip already carries one.</li>
+</ul>
+<h3>What story 025 needs to know</h3>
+<ul>
+  <li>The copy is faithful, so it can contain scans, evaluations and upgrades that were queued or running. Restore must mark these as failed before dctri starts on the restored data.</li>
+  <li>Upgrades matter most: <code>RecoverInterrupted</code> rolls back a running upgrade at startup, and on another host that would act on the wrong containers.</li>
+  <li>Compare <code>schemaVersion</code> to detect a newer backup. <code>appVersion</code> can be <code>dev</code>, so it is only for display.</li>
+</ul>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>What happens</th><th>What the admin sees</th></tr></thead>
+  <tbody>
+    <tr><td>Data volume too full for the copy</td><td>507, working directory removed</td><td>"Not enough disk space for the backup. …"</td></tr>
+    <tr><td>Snapshot fails for another reason</td><td>500, cause logged</td><td>"Couldn’t create the backup. …"</td></tr>
+    <tr><td>Server down, or the connection drops mid-download</td><td>The fetch fails and nothing is saved</td><td>"Couldn’t download the backup. …"</td></tr>
+    <tr><td>Admin leaves the page while preparing</td><td>The request is cancelled, the context stops the snapshot, and the working directory is removed</td><td>Nothing. The download doesn't happen.</td></tr>
+    <tr><td>Two tabs start a backup</td><td>The second waits for the first</td><td>"Preparing backup…" for longer in the second tab</td></tr>
+    <tr><td>dctri is killed during a backup</td><td><code>RemoveLeftovers</code> deletes the working directory at the next start. If that fails, it logs a warning and dctri starts anyway.</td><td>"Couldn’t download the backup. …"</td></tr>
+    <tr><td>Session expired</td><td>401</td><td>The sign-in page, then back to Settings → Backup (existing)</td></tr>
+    <tr><td>Container runtime down</td><td>No effect: a backup reads only the database</td><td>No runtime banner (<code>data.runtime</code> unset)</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<h3>Go</h3>
+<ul>
+  <li><code>internal/db</code>: <code>TestSnapshot_CopiesEveryTable</code>, <code>TestSnapshot_OmittedRowsLeaveNoTrace</code> (searches the file's bytes for a marker), <code>TestSnapshot_DuringOpenWriteTransaction</code> (succeeds, without the uncommitted row), <code>TestSnapshot_CancelledContext</code></li>
+  <li><code>internal/backup</code>:
+    <ul>
+      <li><code>TestCreate_ArchiveHasOnlyManifestAndDatabase</code> (AC 4), <code>TestCreate_Manifest</code>, <code>TestCreate_FilenameUsesServerTimezone</code></li>
+      <li><code>TestCreate_KeepsUsersScansSchedulesActivity</code>: password hashes present; sessions, login failures and lockouts empty (AC 2)</li>
+      <li><code>TestCreate_WhileScansAreWritten</code>: a goroutine adds scans with their vulnerabilities during the backup. The copy passes <code>integrity_check</code> and <code>foreign_key_check</code> (AC 3).</li>
+      <li><code>TestCreate_SecondWaitsForFirst</code>, <code>TestClose_RemovesWorkingDirectory</code>, <code>TestCreate_ErrorRemovesWorkingDirectory</code>, <code>TestRemoveLeftovers</code></li>
+      <li><code>TestDiskFull</code>: a real <code>SQLITE_FULL</code>, produced with <code>max_page_count</code>, and a wrapped <code>ENOSPC</code> both map to <code>ErrDiskFull</code></li>
+    </ul>
+  </li>
+  <li><code>internal/httpapi</code>: <code>TestBackup_AdminOnly</code>, <code>TestBackup_CrossOriginRefused</code>, <code>TestBackup_HeadersAndBody</code>, <code>TestBackup_DiskFull</code>, <code>TestBackup_InternalErrorHidesTheCause</code>, <code>TestBackup_WriteFailureAbortsTheResponse</code> (over a real test server, the client gets a read error)</li>
+</ul>
+<h3>Angular</h3>
+<ul>
+  <li><code>backup.service.spec.ts</code>: success, each status mapping, wrong content type, missing filename</li>
+  <li><code>backup-settings-page.spec.ts</code>: every mockup state with its exact copy, a second click while preparing sends nothing, the file is saved under the server's name, a new click clears the banner, leaving the page cancels the request</li>
+  <li><code>settings-page.spec.ts</code> (new) and <code>app.routes.spec.ts</code>: the tab and route for the admin; no tab and a redirect for other users</li>
+</ul>
+<h3>Smoke test and manual checks</h3>
+<ul>
+  <li><code>scripts/smoke.sh</code>: download a backup as the admin, check that <code>tar -tzf</code> lists exactly the two entries, and check that no <code>tmp-backup-*</code> is left in the data volume. This covers the real image and volume.</li>
+  <li>Manual: compare each state with its mockup in light and dark. Download in Chrome and Firefox while a scan is running, and open <code>dctri.db</code> with <code>sqlite3</code>.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Restoring a backup, and the Restore card (story 025)</li>
+  <li>Scheduled backups and remote targets such as S3 (epic)</li>
+  <li>Encrypting the file (epic)</li>
+  <li>A progress percentage, a list of past backups, and an activity log entry</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each leaves the project compiling:</p>
+<ol>
+  <li>☑ <code>db.Snapshot</code> with its tests</li>
+  <li>☑ <code>internal/backup</code>: service, manifest, archive, disk-full mapping, leftovers, with tests</li>
+  <li>☑ <code>POST /api/backup</code>: handler, admin-only route, wiring in <code>main.go</code>, with tests</li>
+  <li>☑ <code>BackupService</code> with specs</li>
+  <li>☑ <code>BackupSettingsPage</code>, the admin-only tab and the route, with specs, matching the mockups</li>
+  <li>☑ Smoke test step. README: a Backup section (what is and isn't in the file, store it safely), the Layout list, and the Users line that says only user management is admin-only</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-backup-content" data-screen="backup" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Settings → Backup — ready</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SettingsPage"><h3>Settings</h3><nav class="tabs" aria-label="Settings"><a class="tab">Password</a><a class="tab on" aria-current="page">Backup</a></nav>
+          <div data-component="new:BackupSettingsPage"><section class="card"><h4>Download backup</h4><p>Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy cache are not included.</p><div class="banner" data-component="Banner:warn">The file contains password hashes. Store it somewhere safe.</div><span class="btn pri" role="button" data-component="MatButton:filled">Download backup</span></section></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-backup-preparing" data-screen="backup" data-state="preparing" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Settings → Backup — preparing</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SettingsPage"><h3>Settings</h3><nav class="tabs" aria-label="Settings"><a class="tab">Password</a><a class="tab on" aria-current="page">Backup</a></nav>
+          <div data-component="new:BackupSettingsPage"><section class="card"><h4>Download backup</h4><p>Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy cache are not included.</p><div class="banner" data-component="Banner:warn">The file contains password hashes. Store it somewhere safe.</div><span class="btn pri busy" role="button" aria-disabled="true" data-component="MatButton:filled"><span class="spin" aria-hidden="true"></span>Preparing backup…</span></section></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Covers both the server’s work and the transfer. The button keeps focus and ignores clicks. Any earlier result banner is gone.</p>
+</figure>
+<figure class="mockup" id="mockup-backup-done" data-screen="backup" data-state="done" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Settings → Backup — downloaded</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SettingsPage"><h3>Settings</h3><nav class="tabs" aria-label="Settings"><a class="tab">Password</a><a class="tab on" aria-current="page">Backup</a></nav>
+          <div data-component="new:BackupSettingsPage"><div class="banner ok result" role="status" data-component="Banner:ok"><strong>Backup ready.</strong> Your browser is saving <code>dctri-backup-20261225-143005.tar.gz</code> (4.2 MB).</div><section class="card"><h4>Download backup</h4><p>Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy cache are not included.</p><div class="banner" data-component="Banner:warn">The file contains password hashes. Store it somewhere safe.</div><span class="btn pri" role="button" data-component="MatButton:filled">Download backup</span></section></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-backup-error-disk-full" data-screen="backup" data-state="error-disk-full" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Settings → Backup — data volume full</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SettingsPage"><h3>Settings</h3><nav class="tabs" aria-label="Settings"><a class="tab">Password</a><a class="tab on" aria-current="page">Backup</a></nav>
+          <div data-component="new:BackupSettingsPage"><div class="banner err result" role="alert" data-component="Banner:err"><strong>Not enough disk space for the backup.</strong> dctri needs free space in its data volume, about the size of its database. Free some space, then try again.</div><section class="card"><h4>Download backup</h4><p>Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy cache are not included.</p><div class="banner" data-component="Banner:warn">The file contains password hashes. Store it somewhere safe.</div><span class="btn pri" role="button" data-component="MatButton:filled">Download backup</span></section></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-backup-error-server" data-screen="backup" data-state="error-server" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Settings → Backup — server error</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SettingsPage"><h3>Settings</h3><nav class="tabs" aria-label="Settings"><a class="tab">Password</a><a class="tab on" aria-current="page">Backup</a></nav>
+          <div data-component="new:BackupSettingsPage"><div class="banner err result" role="alert" data-component="Banner:err"><strong>Couldn’t create the backup.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again.</div><section class="card"><h4>Download backup</h4><p>Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy cache are not included.</p><div class="banner" data-component="Banner:warn">The file contains password hashes. Store it somewhere safe.</div><span class="btn pri" role="button" data-component="MatButton:filled">Download backup</span></section></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-backup-error-unreachable" data-screen="backup" data-state="error-unreachable" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Settings → Backup — server unreachable</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SettingsPage"><h3>Settings</h3><nav class="tabs" aria-label="Settings"><a class="tab">Password</a><a class="tab on" aria-current="page">Backup</a></nav>
+          <div data-component="new:BackupSettingsPage"><div class="banner err result" role="alert" data-component="Banner:err"><strong>Couldn’t download the backup.</strong> The server didn’t respond or the connection dropped. Check that the dctri container is running with <code>docker compose ps</code>, then try again.</div><section class="card"><h4>Download backup</h4><p>Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy cache are not included.</p><div class="banner" data-component="Banner:warn">The file contains password hashes. Store it somewhere safe.</div><span class="btn pri" role="button" data-component="MatButton:filled">Download backup</span></section></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>
+</section>
+</body>
+</html>

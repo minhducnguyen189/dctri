@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+
+import { AuthService } from '../core/auth/auth.service';
 
 /**
  * Settings layout: heading, one link per section, and the section's page.
  * Sections are routes, so the strip is links (aria-current), not ARIA tabs.
- * Backup (epic 008) joins Password here.
+ * Backup (story 024) is only for the admin; its route has the guard.
  */
 @Component({
   selector: 'app-settings-page',
@@ -13,4 +15,6 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
 })
-export class SettingsPage {}
+export class SettingsPage {
+  protected readonly user = inject(AuthService).user;
+}

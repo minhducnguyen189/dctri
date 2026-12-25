@@ -3,5 +3,10 @@
   <a class="tab" routerLink="password" routerLinkActive="on" ariaCurrentWhenActive="page">
     Password
   </a>
+  @if (user()?.isAdmin) {
+    <a class="tab" routerLink="backup" routerLinkActive="on" ariaCurrentWhenActive="page">
+      Backup
+    </a>
+  }
 </nav>
 <router-outlet />

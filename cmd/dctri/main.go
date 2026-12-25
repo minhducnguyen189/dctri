@@ -22,6 +22,7 @@ import (
 
 	"github.com/minhducnguyen189/dctri/internal/activity"
 	"github.com/minhducnguyen189/dctri/internal/auth"
+	"github.com/minhducnguyen189/dctri/internal/backup"
 	"github.com/minhducnguyen189/dctri/internal/config"
 	"github.com/minhducnguyen189/dctri/internal/db"
 	"github.com/minhducnguyen189/dctri/internal/engine"
@@ -159,6 +160,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		logger.Warn("rolling back upgrades interrupted by the restart", "count", n)
 	}
 
+	// Backups (story 024): a snapshot lives in the data volume while it is
+	// downloaded, so a crash can leave one behind.
+	backups := backup.New(cfg.DBPath(), cfg.DataDir, version.Version, cfg.Timezone, nil)
+	if err := backups.RemoveLeftovers(); err != nil {
+		logger.Warn("could not remove unfinished backups", "err", err)
+	}
+
 	sessions := &auth.SessionStore{DB: conn}
 	limiter := &auth.LoginLimiter{DB: conn}
 	go cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter)
@@ -174,6 +182,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			Pulls:           pulls,
 			Upgrades:        upgrades,
 			Schedules:       schedules,
+			Backups:         backups,
 			SelfContainerID: self,
 			CookieSecure:    cfg.CookieSecure,
 			SPA:             web.Handler(web.Dist), Logger: logger,
