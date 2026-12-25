@@ -17,14 +17,28 @@ export interface ScheduleInput {
   enabled: boolean;
 }
 
+/** Why a run could not queue its scans; "" when it could. */
+export type RunError = '' | 'runtime_unavailable' | 'list_images' | 'internal';
+
+/** A schedule's latest run. The counts change until pending is 0. */
+export interface LastRun {
+  /** When the run was due: RFC 3339 with the server's offset. */
+  at: string;
+  succeeded: number;
+  failed: number;
+  /** Scans still queued or running. */
+  pending: number;
+  error: RunError;
+}
+
 /** A row of GET /api/schedules (admin only). */
 export interface Schedule extends ScheduleInput {
   /** UUIDv7. */
   id: string;
   /** RFC 3339 with the server's offset; null when disabled. */
   nextRun: string | null;
-  /** null until it has run. at: RFC 3339 with the server's offset. */
-  lastRun: { at: string; succeeded: number; failed: number } | null;
+  /** null until it has run. */
+  lastRun: LastRun | null;
 }
 
 export type ScheduleFieldErrors = Partial<Record<keyof ScheduleInput, string>>;

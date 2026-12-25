@@ -153,7 +153,7 @@ func TestRunJob_UntaggedImage_ScansByHexID(t *testing.T) {
 	r := &fakeRunner{db: freshDB(c), report: reportFor(t, imageID("a"))}
 	w := newWorker(q, r)
 	ctx := context.Background()
-	mustEnqueue(t, q, Request{ImageID: imageID("a"), Trigger: TriggerSchedule})
+	mustEnqueue(t, q, refReq(imageID("a"), ""))
 	claimed, _, _ := q.store.claimNext(ctx, c.now())
 	w.runJob(ctx, claimed)
 	if got := r.callList(); got[len(got)-1] != "scan "+strings.Repeat("a", 64) {
@@ -314,7 +314,7 @@ func TestWorker_RunsJobsOneAtATime(t *testing.T) {
 	for i, ref := range refs {
 		id := imageID(string(rune('a' + i)))
 		r.reports[ref] = reportFor(t, id)
-		jobs = append(jobs, mustEnqueue(t, q, Request{ImageID: id, ImageRef: ref, Trigger: TriggerSchedule}))
+		jobs = append(jobs, mustEnqueue(t, q, refReq(id, ref)))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

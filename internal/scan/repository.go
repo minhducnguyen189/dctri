@@ -3,6 +3,9 @@ package scan
 import (
 	"strings"
 	"unicode"
+
+	"github.com/minhducnguyen189/dctri/internal/engine"
+	"github.com/minhducnguyen189/dctri/internal/natural"
 )
 
 // maxRepositoryLen caps a repository name, in bytes.
@@ -31,4 +34,18 @@ func ValidRepository(repo string) bool {
 		return false
 	}
 	return Repository(repo) == repo
+}
+
+// TagRef is the reference to scan an image under: the first of its tags in
+// natural repository:tag order (the Images page's row order), or "" for an
+// untagged image, which the worker then scans by its hex id.
+func TagRef(tags []engine.ImageTag) string {
+	best := ""
+	for _, t := range tags {
+		ref := t.Repository + ":" + t.Tag
+		if best == "" || natural.Less(ref, best) {
+			best = ref
+		}
+	}
+	return best
 }

@@ -13,6 +13,9 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/db"
 )
 
+// scheduleID is the "nightly" schedule every test database holds.
+const scheduleID = "01900000-0000-7000-8000-000000000030"
+
 var testStart = time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
 
 // clock is a settable test clock.
@@ -31,6 +34,11 @@ func openDB(t *testing.T) *sql.DB {
 	if err := db.Migrate(ctx, conn, db.Migrations); err != nil {
 		t.Fatal(err)
 	}
+	at := testStart.Format(timeLayout)
+	if _, err := conn.Exec(`INSERT INTO schedules (id, name, frequency, time_of_day, scope, created_at, updated_at)
+		VALUES (?, 'nightly', 'daily', '02:00', 'all', ?, ?)`, scheduleID, at, at); err != nil {
+		t.Fatal(err)
+	}
 	return conn
 }
 
@@ -45,7 +53,7 @@ func newTestQueue(t *testing.T) (*Queue, *clock, *sql.DB) {
 func imageID(d string) string { return "sha256:" + strings.Repeat(d, 64) }
 
 func scheduleReq(id string) Request {
-	return Request{ImageID: id, ImageRef: "nginx:1.27", Trigger: TriggerSchedule}
+	return refReq(id, "nginx:1.27")
 }
 
 func createUser(t *testing.T, conn *sql.DB, name string) string {
@@ -159,9 +167,38 @@ func TestEnqueue_Validation(t *testing.T) {
 		"upgrade without user":   {ImageID: imageID("a"), Trigger: TriggerUpgrade},
 		"candidate without user": {ImageID: imageID("a"), Trigger: TriggerCandidate},
 		"pull without user":      {ImageID: imageID("a"), Trigger: TriggerPull},
-		"schedule with a user":   {ImageID: imageID("a"), Trigger: TriggerSchedule, UserID: &bob},
+		"schedule with a user": {ImageID: imageID("a"), Trigger: TriggerSchedule, UserID: &bob,
+			ScheduleID: scheduleID, ScheduleName: "nightly"},
 		"empty request":          {},
 		"sha256 with non-hex id": {ImageID: "sha256:" + strings.Repeat("g", 64), Trigger: TriggerSchedule},
+	} {
+		if _, _, err := q.Enqueue(context.Background(), r); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("%s: err = %v, want ErrBadRequest", name, err)
+		}
+	}
+}
+
+func TestEnqueue_Schedule(t *testing.T) {
+	q, _, conn := newTestQueue(t)
+	j := mustEnqueue(t, q, scheduleReq(imageID("a")))
+	var id, name string
+	if err := conn.QueryRow(`SELECT schedule_id, schedule_name FROM scan_jobs WHERE id = ?`, j.ID).Scan(&id, &name); err != nil {
+		t.Fatal(err)
+	}
+	if id != scheduleID || name != "nightly" || j.Trigger != TriggerSchedule || j.TriggeredByUserID != nil {
+		t.Fatalf("schedule = %q %q, job = %+v", id, name, j)
+	}
+}
+
+func TestEnqueue_ScheduleValidation(t *testing.T) {
+	q, _, conn := newTestQueue(t)
+	bob := createUser(t, conn, "bob")
+	for name, r := range map[string]Request{
+		"no schedule":      {ImageID: imageID("a"), Trigger: TriggerSchedule},
+		"no name":          {ImageID: imageID("a"), Trigger: TriggerSchedule, ScheduleID: scheduleID},
+		"no id":            {ImageID: imageID("a"), Trigger: TriggerSchedule, ScheduleName: "nightly"},
+		"user with an id":  {ImageID: imageID("a"), Trigger: TriggerUser, UserID: &bob, ScheduleID: scheduleID},
+		"user with a name": {ImageID: imageID("a"), Trigger: TriggerUser, UserID: &bob, ScheduleName: "nightly"},
 	} {
 		if _, _, err := q.Enqueue(context.Background(), r); !errors.Is(err, ErrBadRequest) {
 			t.Errorf("%s: err = %v, want ErrBadRequest", name, err)

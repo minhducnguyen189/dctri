@@ -24,9 +24,11 @@ type Schedules interface {
 const maxScheduleBody = 64 << 10
 
 type lastRunJSON struct {
-	At        string `json:"at"` // RFC 3339 with the server's offset
-	Succeeded int    `json:"succeeded"`
-	Failed    int    `json:"failed"`
+	At        string            `json:"at"` // RFC 3339 with the server's offset
+	Succeeded int               `json:"succeeded"`
+	Failed    int               `json:"failed"`
+	Pending   int               `json:"pending"` // scans still queued or running
+	Error     schedule.RunError `json:"error"`   // "" unless scans could not be queued
 }
 
 type scheduleJSON struct {
@@ -161,8 +163,10 @@ func toScheduleJSON(s schedule.Schedule) scheduleJSON {
 		next := s.NextRun.Format(time.RFC3339)
 		out.NextRun = &next
 	}
-	if s.LastRun != nil {
-		out.LastRun = &lastRunJSON{At: s.LastRun.At.Format(time.RFC3339), Succeeded: s.LastRun.Succeeded, Failed: s.LastRun.Failed}
+	if l := s.LastRun; l != nil {
+		out.LastRun = &lastRunJSON{
+			At: l.At.Format(time.RFC3339), Succeeded: l.Succeeded, Failed: l.Failed, Pending: l.Pending, Error: l.Error,
+		}
 	}
 	return out
 }

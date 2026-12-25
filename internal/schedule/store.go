@@ -18,8 +18,8 @@ const timeLayout = "2006-01-02T15:04:05.000Z"
 
 func format(t time.Time) string { return t.UTC().Format(timeLayout) }
 
-// store reads and writes schedules and schedule_repositories. It knows
-// nothing about the next run.
+// store reads and writes schedules, schedule_repositories and
+// schedule_run_scans. It knows nothing about the next run.
 type store struct{ db *sql.DB }
 
 type querier interface {
@@ -27,21 +27,28 @@ type querier interface {
 }
 
 const selectSchedules = `SELECT id, name, frequency, time_of_day, weekday, cron_expr, scope, enabled,
-	last_run_at, last_run_succeeded, last_run_failed FROM schedules`
+	last_run_at, last_run_error FROM schedules`
 
 // list returns every schedule by name, ignoring case.
 func (s *store) list(ctx context.Context) ([]Schedule, error) {
 	return query(ctx, s.db, "list schedules", selectSchedules+` ORDER BY name`)
 }
 
-// query reads schedules, then their repositories. The first result set is
-// closed before the second query: the pool has a single connection.
+// query reads schedules, then their repositories and last run's counts. Each
+// result set is closed before the next query: the pool has a single connection.
 func query(ctx context.Context, q querier, what, stmt string, args ...any) ([]Schedule, error) {
 	list, err := scanSchedules(ctx, q, stmt, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
-	if err := addRepositories(ctx, q, list); err != nil {
+	byID := make(map[string]*Schedule, len(list))
+	for i := range list {
+		byID[list[i].ID] = &list[i]
+	}
+	if err := addRepositories(ctx, q, byID); err != nil {
+		return nil, fmt.Errorf("%s: %w", what, err)
+	}
+	if err := addRunCounts(ctx, q, byID); err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return list, nil
@@ -62,7 +69,7 @@ func scanSchedules(ctx context.Context, q querier, stmt string, args ...any) ([]
 			last    LastRun
 		)
 		if err := rows.Scan(&sc.ID, &sc.Name, &sc.Frequency, &sc.Time, &weekday, &sc.Cron, &sc.Scope, &sc.Enabled,
-			&lastAt, &last.Succeeded, &last.Failed); err != nil {
+			&lastAt, &last.Error); err != nil {
 			return nil, err
 		}
 		if weekday.Valid {
@@ -80,11 +87,7 @@ func scanSchedules(ctx context.Context, q querier, stmt string, args ...any) ([]
 	return list, rows.Err()
 }
 
-func addRepositories(ctx context.Context, q querier, list []Schedule) error {
-	byID := make(map[string]*Schedule, len(list))
-	for i := range list {
-		byID[list[i].ID] = &list[i]
-	}
+func addRepositories(ctx context.Context, q querier, byID map[string]*Schedule) error {
 	rows, err := q.QueryContext(ctx, `SELECT schedule_id, repository FROM schedule_repositories ORDER BY repository`)
 	if err != nil {
 		return err
@@ -100,6 +103,69 @@ func addRepositories(ctx context.Context, q querier, list []Schedule) error {
 		}
 	}
 	return rows.Err()
+}
+
+// addRunCounts counts each last run's scans by status.
+func addRunCounts(ctx context.Context, q querier, byID map[string]*Schedule) error {
+	rows, err := q.QueryContext(ctx, `
+		SELECT r.schedule_id,
+		       SUM(j.status = 'succeeded'),
+		       SUM(j.status = 'failed'),
+		       SUM(j.status IN ('queued', 'running'))
+		FROM schedule_run_scans r JOIN scan_jobs j ON j.id = r.scan_id
+		GROUP BY r.schedule_id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var succeeded, failed, pending int
+		if err := rows.Scan(&id, &succeeded, &failed, &pending); err != nil {
+			return err
+		}
+		if sc := byID[id]; sc != nil && sc.LastRun != nil {
+			sc.LastRun.Succeeded, sc.LastRun.Failed, sc.LastRun.Pending = succeeded, failed, pending
+		}
+	}
+	return rows.Err()
+}
+
+// recordRun replaces the schedule's last run with the one due at, which
+// queued or joined scanIDs. ErrNotFound when the schedule was deleted.
+func (s *store) recordRun(ctx context.Context, id string, at time.Time, runErr RunError, scanIDs []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("record schedule run: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
+
+	res, err := tx.ExecContext(ctx, `UPDATE schedules SET last_run_at = ?, last_run_error = ? WHERE id = ?`, format(at), runErr, id)
+	if err != nil {
+		return fmt.Errorf("record schedule run: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("record schedule run: %w", err)
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM schedule_run_scans WHERE schedule_id = ?`, id); err != nil {
+		return fmt.Errorf("record schedule run: %w", err)
+	}
+	for _, scanID := range scanIDs {
+		rowID, err := ids.New()
+		if err != nil {
+			return fmt.Errorf("record schedule run: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schedule_run_scans (id, schedule_id, scan_id) VALUES (?, ?, ?)`,
+			rowID, id, scanID); err != nil {
+			return fmt.Errorf("record schedule run: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("record schedule run: %w", err)
+	}
+	return nil
 }
 
 // create stores a valid in. A name another schedule has returns ErrNameTaken;

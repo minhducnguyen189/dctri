@@ -15,6 +15,9 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/scan"
 )
 
+// scheduleID is a stored schedule for scans nobody triggered.
+const scheduleID = "01900000-0000-7000-8000-000000000030"
+
 var testNow = time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 
 func imageID(d string) string { return "sha256:" + strings.Repeat(d, 64) }
@@ -107,6 +110,10 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := conn.Exec(`INSERT INTO schedules (id, name, frequency, time_of_day, scope, created_at, updated_at)
+		VALUES (?, 'nightly', 'daily', '02:00', 'all', ?, ?)`, scheduleID, testNow.Format(timeLayout), testNow.Format(timeLayout)); err != nil {
+		t.Fatal(err)
+	}
 	e := &env{db: conn, user: u.ID, now: testNow}
 	clock := func() time.Time { return e.now }
 	e.scans = &scans{Queue: scan.NewQueue(&scan.Store{DB: conn}, clock), db: conn, fail: map[string]string{}}
@@ -147,7 +154,8 @@ func (e *env) runNext(t *testing.T) View {
 // seedScan stores a succeeded scan of the current image that finished at.
 func (e *env) seedScan(t *testing.T, at time.Time) string {
 	t.Helper()
-	j, _, err := e.scans.Queue.Enqueue(context.Background(), scan.Request{ImageID: currentID, ImageRef: "nginx:1.25.3", Trigger: scan.TriggerSchedule})
+	j, _, err := e.scans.Queue.Enqueue(context.Background(), scan.Request{ImageID: currentID, ImageRef: "nginx:1.25.3", Trigger: scan.TriggerSchedule,
+		ScheduleID: scheduleID, ScheduleName: "nightly"})
 	if err != nil {
 		t.Fatal(err)
 	}

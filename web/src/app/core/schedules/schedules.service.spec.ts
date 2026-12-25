@@ -78,6 +78,17 @@ describe('SchedulesService', () => {
     ).toEqual(unreachable);
   });
 
+  it('list: a last run without pending or error → unreachable', async () => {
+    const { pending: _p, ...noPending } = nightly.lastRun!;
+    const { error: _e, ...noError } = nightly.lastRun!;
+    for (const lastRun of [noPending, noError]) {
+      expect(await list(200, { timezone: 'UTC', schedules: [{ ...nightly, lastRun }] })).toEqual({
+        kind: 'failed',
+        reason: 'unreachable',
+      });
+    }
+  });
+
   it('create and update: the saved schedule', async () => {
     expect(await create(201, { schedule: nightly })).toEqual({ kind: 'ok', schedule: nightly });
     expect(await update(200, { schedule: nightly })).toEqual({ kind: 'ok', schedule: nightly });

@@ -127,14 +127,20 @@ func TestStore_NotFound(t *testing.T) {
 func TestStore_UpdateKeepsLastRun(t *testing.T) {
 	s, conn := newService(t)
 	sc := mustCreate(t, s, daily("02:00"))
-	if _, err := conn.Exec(`UPDATE schedules SET last_run_at = '2026-12-08T01:00:00.000Z', last_run_succeeded = 13, last_run_failed = 1`); err != nil {
+	const scanID = "01900000-0000-7000-8000-000000000001"
+	if _, err := conn.Exec(`INSERT INTO scan_jobs (id, image_id, image_ref, status, trigger, queued_at)
+		VALUES (?, 'sha256:01', 'nginx:1', 'succeeded', 'schedule', '2026-12-08T01:00:00.000Z')`, scanID); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 8, 1, 0, 0, 0, time.UTC)
+	if err := s.store.recordRun(context.Background(), sc.ID, at, RunErrInternal, []string{scanID}); err != nil {
 		t.Fatal(err)
 	}
 	up, err := s.Update(context.Background(), sc.ID, daily("04:00"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if up.LastRun == nil || up.LastRun.Succeeded != 13 || up.LastRun.Failed != 1 ||
+	if up.LastRun == nil || up.LastRun.Succeeded != 1 || up.LastRun.Error != RunErrInternal ||
 		up.LastRun.At.Format(time.RFC3339) != "2026-12-08T02:00:00+01:00" {
 		t.Fatalf("last run = %+v", up.LastRun)
 	}

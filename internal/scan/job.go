@@ -66,6 +66,9 @@ type Request struct {
 	ImageRef string  // "nginx:1.27"; "" when the image is untagged
 	Trigger  Trigger // user, schedule, upgrade, candidate or pull
 	UserID   *string // required for user, upgrade, candidate and pull; nil for schedule
+
+	ScheduleID   string // required for schedule, "" for every other trigger
+	ScheduleName string // required for schedule, "" for every other trigger
 }
 
 func (r Request) validate() error {
@@ -78,9 +81,15 @@ func (r Request) validate() error {
 		if r.UserID == nil || *r.UserID == "" {
 			return fmt.Errorf("%w: trigger %q needs a user", ErrBadRequest, r.Trigger)
 		}
+		if r.ScheduleID != "" || r.ScheduleName != "" {
+			return fmt.Errorf("%w: trigger %q must not have a schedule", ErrBadRequest, r.Trigger)
+		}
 	case TriggerSchedule:
 		if r.UserID != nil {
 			return fmt.Errorf("%w: trigger %q must not have a user", ErrBadRequest, r.Trigger)
+		}
+		if r.ScheduleID == "" || r.ScheduleName == "" {
+			return fmt.Errorf("%w: trigger %q needs a schedule", ErrBadRequest, r.Trigger)
 		}
 	default:
 		return fmt.Errorf("%w: unknown trigger %q", ErrBadRequest, r.Trigger)

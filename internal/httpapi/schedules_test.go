@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -79,12 +80,22 @@ func TestSchedules_CreateAndList(t *testing.T) {
 		t.Fatalf("empty list = %d %s", rec.Code, got)
 	}
 	s := createSchedule(t, e, admin, dailyBody)
-	if _, err := e.conn.Exec(`UPDATE schedules SET last_run_at = '2026-12-08T01:00:00.000Z', last_run_succeeded = 13, last_run_failed = 1`); err != nil {
+	if _, err := e.conn.Exec(`UPDATE schedules SET last_run_at = '2026-12-08T01:00:00.000Z', last_run_error = 'internal'`); err != nil {
 		t.Fatal(err)
+	}
+	for i, status := range []string{"succeeded", "succeeded", "failed", "queued"} {
+		scanID := fmt.Sprintf("01900000-0000-7000-8000-00000000010%d", i)
+		if _, err := e.conn.Exec(`INSERT INTO scan_jobs (id, image_id, image_ref, status, trigger, queued_at)
+			VALUES (?, ?, 'nginx:1', ?, 'schedule', '2026-12-08T01:00:00.000Z')`, scanID, fmt.Sprint("sha256:", i), status); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.conn.Exec(`INSERT INTO schedule_run_scans (id, schedule_id, scan_id) VALUES (?, ?, ?)`, scanID, s.ID, scanID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	want := `{"timezone":"Europe/Berlin","schedules":[{"id":"` + s.ID + `","name":"nightly","frequency":"daily","time":"02:00",` +
 		`"weekday":null,"cron":"","scope":"all","repositories":[],"enabled":true,"nextRun":"2026-12-09T02:00:00+01:00",` +
-		`"lastRun":{"at":"2026-12-08T02:00:00+01:00","succeeded":13,"failed":1}}]}`
+		`"lastRun":{"at":"2026-12-08T02:00:00+01:00","succeeded":2,"failed":1,"pending":1,"error":"internal"}}]}`
 	if got := strings.TrimSpace(e.do(http.MethodGet, "/api/schedules", "", admin).Body.String()); got != want {
 		t.Fatalf("list = %s\nwant   %s", got, want)
 	}

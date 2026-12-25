@@ -253,13 +253,20 @@ func TestScansList_DeletedUser(t *testing.T) {
 
 func TestScansList_ScheduleJob(t *testing.T) {
 	e := newScanServer(t)
+	const id, at = "01900000-0000-7000-8000-000000000030", "2026-12-12T09:00:00.000Z"
+	if _, err := e.conn.Exec(`INSERT INTO schedules (id, name, frequency, time_of_day, scope, created_at, updated_at)
+		VALUES (?, 'nightly', 'daily', '02:00', 'all', ?, ?)`, id, at, at); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := e.scans.Enqueue(context.Background(), scan.Request{
 		ImageID: hexID("b"), ImageRef: "redis:7.2", Trigger: scan.TriggerSchedule,
+		ScheduleID: id, ScheduleName: "nightly",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	l := e.getScans(t, e.adminToken(t))
-	if len(l.Active) != 1 || l.Active[0].Trigger != "schedule" || l.Active[0].TriggeredBy != nil || l.Active[0].ScheduleName != nil {
+	if len(l.Active) != 1 || l.Active[0].Trigger != "schedule" || l.Active[0].TriggeredBy != nil ||
+		l.Active[0].ScheduleName == nil || *l.Active[0].ScheduleName != "nightly" {
 		t.Fatalf("active = %+v", l.Active)
 	}
 }

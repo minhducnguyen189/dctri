@@ -13,7 +13,7 @@ export function schedule(over: Partial<Schedule> = {}): Schedule {
     repositories: [],
     enabled: true,
     nextRun: '2026-12-09T02:00:00+01:00',
-    lastRun: { at: '2026-12-08T02:00:00+01:00', succeeded: 13, failed: 1 },
+    lastRun: { at: '2026-12-08T02:00:00+01:00', succeeded: 13, failed: 1, pending: 0, error: '' },
     ...over,
   };
 }
