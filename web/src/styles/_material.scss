@@ -36,7 +36,9 @@ html {
   filled-horizontal-padding: 18px,
 ));
 
-.mat-mdc-unelevated-button {
+// Three classes, because Material's styles load after these: its .mdc-button
+// and .mdc-button:active rules would otherwise remove the outline.
+.mdc-button.mat-mdc-button-base.mat-mdc-unelevated-button {
   outline: 1.5px dashed rgba(255, 255, 255, 0.7);
   outline-offset: -4px;
   box-shadow: 0 2px 0 rgba(43, 36, 32, 0.18), 0 3px 8px rgba(43, 36, 32, 0.12);
@@ -44,6 +46,10 @@ html {
   &.cdk-keyboard-focused {
     outline: 3px solid var(--ink);
     outline-offset: 2px;
+  }
+
+  &:disabled {
+    outline-color: var(--line);
   }
 }
 
