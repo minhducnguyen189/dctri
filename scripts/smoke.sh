@@ -17,6 +17,7 @@
 #   session, logout, login (401 then 200) →
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
+#   backup (named .tar.gz with only the manifest and the database, no snapshot left behind) →
 #   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable,
 #   /api/runtime, /api/images and /api/containers 503 runtime_unavailable once signed in.
@@ -87,9 +88,10 @@ remove_app() {
 }
 
 JAR=$(mktemp)
+BACKUP_DIR=$(mktemp -d)
 cleanup() {
   step "cleanup"
-  rm -f "$JAR"
+  rm -rf "$JAR" "$BACKUP_DIR"
   "$ENGINE" rm -f "${PROJECT}-nosock" "${PROJECT}-victim" >/dev/null 2>&1 || true
   remove_app
   compose down -v >/dev/null 2>&1 || true
@@ -319,6 +321,16 @@ CODE=$(user_code DELETE "/api/users/$ADMIN_ID")
 rm -f "$USER_JAR"
 echo "users: list 200 → create 201 → duplicate 409 → new user restricted 403 → password changed 204 → non-admin 403"
 echo "delete: non-admin 403 → self 409 → delete 204 → their session 401 → again 404"
+
+step "backup"
+curl -fsS -b "$JAR" -X POST -OJ --output-dir "$BACKUP_DIR" "$BASE/api/backup" || fail "POST /api/backup failed"
+BACKUP=$(ls "$BACKUP_DIR")
+[[ $BACKUP =~ ^dctri-backup-[0-9]{8}-[0-9]{6}\.tar\.gz$ ]] || fail "backup is named '$BACKUP'"
+ENTRIES=$(tar -tzf "$BACKUP_DIR/$BACKUP") || fail "$BACKUP is not a readable archive"
+[[ $ENTRIES == $'manifest.json\ndctri.db' ]] || fail "backup holds: $ENTRIES"
+LEFT=$("$ENGINE" run --rm -v "${PROJECT}_dctri-data:/d:ro" docker.io/library/alpine:3 find /d -name 'tmp-backup-*')
+[[ -z $LEFT ]] || fail "backup left $LEFT in the data volume"
+echo "backup: $BACKUP with manifest.json and dctri.db, nothing left in the volume"
 
 step "Trivy binary"
 "$ENGINE" run --rm --entrypoint /usr/local/bin/trivy "$DCTRI_IMAGE" --version | grep -q "Version: ${TRIVY_VERSION}" \

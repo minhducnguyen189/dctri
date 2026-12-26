@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="024">
 <meta name="doc:epic" content="008">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="24">
 <title>Story 024: Download a backup from the UI</title>
 <style>
@@ -92,10 +92,10 @@
 <p>As an administrator, I want to download a backup of the app's data with one click, so that I can recover if the host or volume is lost.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given I open Settings → Backup, when I click "Download backup", then a file <code>dctri-backup-&lt;YYYYMMDD-HHMMSS&gt;.tar.gz</code> downloads.</li>
-  <li>☐ Given the backup file, when inspected, then it contains a consistent SQLite snapshot (users with password hashes, sessions excluded, scans, schedules, settings, activity log) and a <code>manifest.json</code> with app version, schema version, and creation time.</li>
-  <li>☐ Given scans are running during backup, when the backup is taken, then it still succeeds and is internally consistent (SQLite online backup / <code>VACUUM INTO</code>).</li>
-  <li>☐ Given the backup, when inspected, then it does <strong>not</strong> contain container images, container volumes, or the Trivy cache.</li>
+  <li>☑ Given I open Settings → Backup, when I click "Download backup", then a file <code>dctri-backup-&lt;YYYYMMDD-HHMMSS&gt;.tar.gz</code> downloads.</li>
+  <li>☑ Given the backup file, when inspected, then it contains a consistent SQLite snapshot (users with password hashes, sessions excluded, scans, schedules, settings, activity log) and a <code>manifest.json</code> with app version, schema version, and creation time.</li>
+  <li>☑ Given scans are running during backup, when the backup is taken, then it still succeeds and is internally consistent (SQLite online backup / <code>VACUUM INTO</code>).</li>
+  <li>☑ Given the backup, when inspected, then it does <strong>not</strong> contain container images, container volumes, or the Trivy cache.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-001, story-003</p>

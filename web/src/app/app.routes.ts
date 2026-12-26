@@ -130,6 +130,13 @@ export const routes: Routes = [
                   import('./settings/password-settings-page').then((m) => m.PasswordSettingsPage),
                 title: 'Password · Settings · dctri',
               },
+              {
+                path: 'backup',
+                loadComponent: () =>
+                  import('./settings/backup-settings-page').then((m) => m.BackupSettingsPage),
+                canActivate: [adminGuard],
+                title: 'Backup · Settings · dctri',
+              },
             ],
           },
         ],

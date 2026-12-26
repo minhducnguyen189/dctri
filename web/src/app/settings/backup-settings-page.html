@@ -1,0 +1,56 @@
+@let s = state();
+@switch (s.kind) {
+  @case ('done') {
+    <app-banner tone="ok" role="status" class="result">
+      <strong>Backup ready.</strong> Your browser is saving <code>{{ s.filename }}</code> ({{
+        formatSize(s.size)
+      }}).
+    </app-banner>
+  }
+  @case ('failed') {
+    <app-banner tone="err" role="alert" class="result">
+      @switch (s.reason) {
+        @case ('disk-full') {
+          <strong>Not enough disk space for the backup.</strong>
+          dctri needs free space in its data volume, about the size of its database. Free some
+          space, then try again.
+        }
+        @case ('server') {
+          <strong>Couldn’t create the backup.</strong>
+          Something went wrong on the server. Check the logs with
+          <code>docker compose logs dctri</code>, then try again.
+        }
+        @case ('unreachable') {
+          <strong>Couldn’t download the backup.</strong>
+          The server didn’t respond or the connection dropped. Check that the dctri container is
+          running with <code>docker compose ps</code>, then try again.
+        }
+      }
+    </app-banner>
+  }
+}
+<section class="card" aria-labelledby="backup-heading">
+  <h2 id="backup-heading">Download backup</h2>
+  <p>
+    Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy
+    cache are not included.
+  </p>
+  <app-banner>The file contains password hashes. Store it somewhere safe.</app-banner>
+  <button
+    matButton="filled"
+    type="button"
+    class="download"
+    [class.busy]="preparing()"
+    [attr.aria-disabled]="preparing() ? 'true' : null"
+    (click)="download()"
+  >
+    @if (preparing()) {
+      <span class="spin" aria-hidden="true"></span>
+      Preparing backup…
+    } @else {
+      Download backup
+    }
+  </button>
+</section>
+<!-- Always present, so screen readers announce the change. -->
+<p class="sr-only" role="status">{{ preparing() ? 'Preparing backup…' : '' }}</p>

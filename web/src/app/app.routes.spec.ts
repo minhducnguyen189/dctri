@@ -60,6 +60,22 @@ describe('app routes: settings', () => {
     expect(document.title).toBe('Password · Settings · dctri');
   });
 
+  it('/settings/backup opens Settings → Backup for the admin (story 024)', async () => {
+    const h = await harness({ ...alice, username: 'admin', isAdmin: true });
+    await h.navigateByUrl('/settings/backup');
+    expect(TestBed.inject(Router).url).toBe('/settings/backup');
+    const el = h.routeNativeElement!;
+    expect(el.querySelector('app-backup-settings-page')).toBeTruthy();
+    expect(el.querySelector('.tab.on')?.textContent?.trim()).toBe('Backup');
+    expect(document.title).toBe('Backup · Settings · dctri');
+  });
+
+  it('/settings/backup sends other users to Images (story 024)', async () => {
+    const h = await harness(alice);
+    await h.navigateByUrl('/settings/backup');
+    expect(TestBed.inject(Router).url).toBe('/images');
+  });
+
   it('a flagged user opening /settings goes to /change-password first', async () => {
     const h = await harness(bob);
     await h.navigateByUrl('/settings');

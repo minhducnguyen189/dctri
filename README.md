@@ -206,7 +206,20 @@ The admin manages accounts under **Users** in the sidebar (other users don't see
 
 **Delete** on a user's row removes the account after a confirmation. They are signed out everywhere at once: their next request is refused and the app sends them to the sign-in page. Scans and other actions they triggered stay in history, shown as "(deleted user)". The admin can't delete their own account, so the Delete button on that row is disabled (the API answers `409`). The username becomes free again and can be used for a new account, which starts with no history.
 
-Every account except the admin has full access to the rest of the app. Only user management is admin-only; the API answers `403` to anyone else.
+Every account except the admin has full access to the rest of the app. Only user management, [schedules](#schedules) and [backups](#backup) are admin-only; the API answers `403` to anyone else.
+
+## Backup
+
+The admin downloads a backup under **Settings → Backup** (other users don't see the tab). The file, `dctri-backup-<YYYYMMDD-HHMMSS>.tar.gz` (time in `TZ`), holds:
+
+- `dctri.db`: a snapshot of the database with users, scan history, schedules, settings and the activity log. Sign-in sessions and failed sign-in attempts are left out.
+- `manifest.json`: app version, schema version and creation time (UTC).
+
+Container images, volumes and the Trivy cache are not included. **The file contains password hashes and is not encrypted, so store it somewhere safe.**
+
+Backups work while scans are running. While one downloads, the `dctri-data` volume needs free space of about the size of the database. Every backup is noted in the container log.
+
+From a script, sign in for a session cookie and send `POST /api/backup`.
 
 ## Troubleshooting
 
@@ -233,12 +246,13 @@ make smoke         # compose end-to-end test against localhost/dctri:dev
 
 For UI work, run `make run` and, in another shell, `cd web && npx ng serve`. The dev server proxies `/api` to `localhost:8080`.
 
-`scripts/smoke.sh <docker|podman> [--no-socket]` runs the end-to-end checks: healthy container, UI served, runtime detected, pinned Trivy present, and data kept across a recreate.
+`scripts/smoke.sh <docker|podman> [--no-socket]` runs the end-to-end checks: healthy container, UI served, runtime detected, pinned Trivy present, a backup downloaded, and data kept across a recreate.
 
 ### Layout
 
 ```text
 cmd/dctri/            entrypoint: serve, healthcheck, version
+internal/backup/      the downloadable backup: snapshot, manifest, archive
 internal/config/      environment configuration
 internal/db/          SQLite open + migrations (internal/db/migrations/NNNN_*.sql)
 internal/engine/      container engine (Docker/Podman socket) probe
