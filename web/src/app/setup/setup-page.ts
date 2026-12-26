@@ -9,6 +9,7 @@ import { SetupService } from '../core/setup/setup.service';
 import { Banner } from '../shared/banner/banner';
 import { CenteredCardLayout } from '../shared/centered-card-layout/centered-card-layout';
 import { FieldControl, FormField } from '../shared/form-field/form-field';
+import { RestoreLauncher } from '../shared/restore-dialog/restore-launcher';
 import { ACCOUNT_MESSAGES } from '../shared/form-field/account-messages';
 import { codePointLength, passwordsMatch, usernameValidator } from '../shared/form-field/account-validators';
 
@@ -36,6 +37,7 @@ export class SetupPage {
   private readonly setup = inject(SetupService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly launcher = inject(RestoreLauncher);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly form = new FormGroup(
@@ -60,6 +62,11 @@ export class SetupPage {
 
   toggleReveal(field: 'password' | 'confirm'): void {
     this.reveal.update((r) => ({ ...r, [field]: !r[field] }));
+  }
+
+  /** Use a backup instead of creating an admin (story 025). */
+  restore(): void {
+    void this.launcher.open('setup');
   }
 
   submit(): void {

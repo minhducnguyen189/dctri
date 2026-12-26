@@ -14,6 +14,7 @@ import { BackupFailure } from '../core/backup/backup.model';
 import { BackupService } from '../core/backup/backup.service';
 import { formatSize } from '../images/image-rows';
 import { Banner } from '../shared/banner/banner';
+import { RestoreLauncher } from '../shared/restore-dialog/restore-launcher';
 
 type State =
   | { kind: 'ready' }
@@ -24,7 +25,7 @@ type State =
 /** Some browsers read the object URL only after the click that starts the download. */
 const REVOKE_AFTER_MS = 60_000;
 
-/** Settings → Backup: the admin downloads dctri's data as one file. */
+/** Settings → Backup: the admin downloads dctri's data as one file, or restores one. */
 @Component({
   selector: 'app-backup-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +37,7 @@ export class BackupSettingsPage {
   private readonly backups = inject(BackupService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
+  private readonly launcher = inject(RestoreLauncher);
 
   protected readonly state = signal<State>({ kind: 'ready' });
   protected readonly preparing = computed(() => this.state().kind === 'preparing');
@@ -56,6 +58,10 @@ export class BackupSettingsPage {
         this.save(r.file, r.filename);
         this.state.set({ kind: 'done', filename: r.filename, size: r.file.size });
       });
+  }
+
+  restore(): void {
+    void this.launcher.open('settings');
   }
 
   private save(file: Blob, filename: string): void {

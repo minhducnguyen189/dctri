@@ -115,3 +115,13 @@ func CurrentVersion(ctx context.Context, conn *sql.DB) (int, error) {
 	}
 	return int(v.Int64), nil
 }
+
+// LatestVersion returns the highest migration version in src: the newest
+// schema this build knows.
+func LatestVersion(src fs.FS) (int, error) {
+	list, err := listMigrations(src)
+	if err != nil || len(list) == 0 {
+		return 0, err
+	}
+	return list[len(list)-1].version, nil
+}

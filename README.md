@@ -28,13 +28,15 @@ podman compose -f compose.podman.yaml up -d
 
 A fresh install has no users, so every page redirects to `/setup`, where you create the admin account (password at least 12 characters). You are signed in straight away. The admin is the only account that can manage other users.
 
-Until that account exists, **whoever opens the page first becomes admin**. Create it right after `compose up`. On a host reachable from an untrusted network, bind the port to localhost until then (`DCTRI_PORT=127.0.0.1:8080` in `.env`, then reach it with an SSH tunnel), and switch back afterwards.
+Until that account exists, **whoever opens the page first becomes admin**. The same goes for [restoring a backup](#restore) there. Create the account right after `compose up`. On a host reachable from an untrusted network, bind the port to localhost until then (`DCTRI_PORT=127.0.0.1:8080` in `.env`, then reach it with an SSH tunnel), and switch back afterwards.
+
+Moving from another host? Choose **Restore from backup** under the form instead of creating an account, and sign in with an account from the backup. See [Restore](#restore).
 
 Once the admin exists, `/setup` redirects to the sign-in page and `POST /api/setup` answers `409`.
 
 ## Signing in
 
-Every page except sign-in and the status page (`/status`) needs an account, and so does every API endpoint except `/api/health`, `/api/setup` and `/api/login`. A session lasts 7 days from your last visit and survives container restarts. **Log out** in the top bar ends it on the server.
+Every page except sign-in and the status page (`/status`) needs an account, and so does every API endpoint except `/api/health`, `/api/setup`, `/api/login` and, until the first account exists, `/api/setup/restore`. A session lasts 7 days from your last visit and survives container restarts. **Log out** in the top bar ends it on the server.
 
 After 10 failed sign-ins for one username within 15 minutes, that username is locked for 15 minutes, even with the right password. Other usernames are unaffected.
 
@@ -221,6 +223,24 @@ Backups work while scans are running. While one downloads, the `dctri-data` volu
 
 From a script, sign in for a session cookie and send `POST /api/backup`.
 
+### Restore
+
+The admin restores a backup under **Settings → Backup → Restore from backup…**. On a fresh install, use **Restore from backup** on the first-run page. dctri checks the uploaded file first and changes nothing until you type `RESTORE`.
+
+- **Everything is replaced**: users, scan history, schedules, settings and the activity log. Everyone is signed out, and sign-in uses the accounts and passwords from the backup. Download a backup first if you want to keep the current data. Containers and images are not touched.
+- dctri restarts on the restored data by itself, without restarting the container. Running scans are cancelled. Scans, evaluations and upgrades that were unfinished when the backup was made are marked failed. While a container upgrade runs, the restore is refused.
+- If anything goes wrong, dctri goes back to the data it had.
+- Backups from older versions are upgraded. A backup from a newer version with a newer database is refused: upgrade dctri first.
+- The `dctri-data` volume needs free space of about twice the size of the backup's database.
+- Behind a reverse proxy, allow uploads of the backup's size (nginx: `client_max_body_size`) and a response time of a few minutes.
+
+From a script, upload the file, then confirm with the `id` in the answer. An upload is kept for 30 minutes. On a fresh install, use `/api/setup/restore` and no cookie.
+
+```bash
+curl -b cookies.txt -H 'Content-Type: application/gzip' --data-binary @dctri-backup-….tar.gz http://localhost:8080/api/restore
+curl -b cookies.txt -X POST http://localhost:8080/api/restore/<id>
+```
+
 ## Troubleshooting
 
 - **"Container runtime not reachable" (Images page or status page)**: the socket is not mounted, or the path is wrong. The container log says which paths were tried and why each failed. Check the table above. On SELinux hosts (Fedora, RHEL) keep `security_opt: [label=disable]` from `compose.podman.yaml`; without it access is denied.
@@ -246,13 +266,13 @@ make smoke         # compose end-to-end test against localhost/dctri:dev
 
 For UI work, run `make run` and, in another shell, `cd web && npx ng serve`. The dev server proxies `/api` to `localhost:8080`.
 
-`scripts/smoke.sh <docker|podman> [--no-socket]` runs the end-to-end checks: healthy container, UI served, runtime detected, pinned Trivy present, a backup downloaded, and data kept across a recreate.
+`scripts/smoke.sh <docker|podman> [--no-socket]` runs the end-to-end checks: healthy container, UI served, runtime detected, pinned Trivy present, a backup downloaded and restored on a fresh install, and data kept across a recreate.
 
 ### Layout
 
 ```text
-cmd/dctri/            entrypoint: serve, healthcheck, version
-internal/backup/      the downloadable backup: snapshot, manifest, archive
+cmd/dctri/            entrypoint: serve, healthcheck, version; the swap during a restore
+internal/backup/      the downloadable backup: snapshot, manifest, archive; checking an uploaded one
 internal/config/      environment configuration
 internal/db/          SQLite open + migrations (internal/db/migrations/NNNN_*.sql)
 internal/engine/      container engine (Docker/Podman socket) probe

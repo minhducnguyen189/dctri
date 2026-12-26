@@ -18,6 +18,8 @@
 #   create user (201, duplicate 409) → forced password change → non-admin 403 →
 #   delete user (non-admin 403, self 409, 204, their session 401, again 404) →
 #   backup (named .tar.gz with only the manifest and the database, no snapshot left behind) →
+#   restore it into a second dctri on empty volumes, during first-run setup (sign in with the old
+#   password, nothing left behind, a file that is no backup 422, a second restore 409) →
 #   recreate → installed_at unchanged, session kept, Trivy cache dir kept → trivy --version.
 # --no-socket: plain run without the socket mount → healthy, runtime unavailable,
 #   /api/runtime, /api/images and /api/containers 503 runtime_unavailable once signed in.
@@ -92,7 +94,8 @@ BACKUP_DIR=$(mktemp -d)
 cleanup() {
   step "cleanup"
   rm -rf "$JAR" "$BACKUP_DIR"
-  "$ENGINE" rm -f "${PROJECT}-nosock" "${PROJECT}-victim" >/dev/null 2>&1 || true
+  "$ENGINE" rm -f "${PROJECT}-nosock" "${PROJECT}-victim" "${PROJECT}-fresh" >/dev/null 2>&1 || true
+  "$ENGINE" volume rm "${PROJECT}-fresh-data" >/dev/null 2>&1 || true
   remove_app
   compose down -v >/dev/null 2>&1 || true
 }
@@ -331,6 +334,33 @@ ENTRIES=$(tar -tzf "$BACKUP_DIR/$BACKUP") || fail "$BACKUP is not a readable arc
 LEFT=$("$ENGINE" run --rm -v "${PROJECT}_dctri-data:/d:ro" docker.io/library/alpine:3 find /d -name 'tmp-backup-*')
 [[ -z $LEFT ]] || fail "backup left $LEFT in the data volume"
 echo "backup: $BACKUP with manifest.json and dctri.db, nothing left in the volume"
+
+step "restore on a fresh install"
+FRESH_PORT=$((DCTRI_PORT + 2))
+FRESH="http://127.0.0.1:$FRESH_PORT"
+"$ENGINE" run -d --name "${PROJECT}-fresh" -p "127.0.0.1:$FRESH_PORT:8080" -v "${PROJECT}-fresh-data:/data" "$DCTRI_IMAGE" >/dev/null
+for _ in $(seq 1 30); do curl -fsS "$FRESH/api/health" >/dev/null 2>&1 && break; sleep 1; done
+[[ $(curl -fsS "$FRESH/api/setup") == *'"required":true'* ]] || fail "the second dctri is not a fresh install"
+restore() { # <path> [file]: answers with the body and the status code
+  local args=(-sS -w ' %{http_code}' -X POST)
+  [[ -n ${2:-} ]] && args+=(-H 'Content-Type: application/gzip' --data-binary "@$2")
+  curl "${args[@]}" "$FRESH/api/setup/restore$1"
+}
+OUT=$(restore "" scripts/smoke.sh)
+[[ $OUT == *'"not_a_backup"'*' 422' ]] || fail "uploading a script as a backup: $OUT"
+OUT=$(restore "" "$BACKUP_DIR/$BACKUP")
+[[ $OUT == *'"appVersion"'*' 200' ]] || fail "uploading the backup: $OUT"
+OUT=$(restore "/$(json_field id <<<"$OUT")")
+[[ $OUT == ' 204' ]] || fail "restoring the backup: $OUT"
+[[ $(curl -fsS "$FRESH/api/setup") == *'"required":false'* ]] || fail "setup still required after the restore"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$LOGIN_OK" "$FRESH/api/login")
+[[ $CODE == 200 ]] || fail "signing in with the backed-up password returned $CODE"
+OUT=$(restore "" "$BACKUP_DIR/$BACKUP")
+[[ $OUT == *'"already_set_up"'*' 409' ]] || fail "restoring again without signing in: $OUT"
+LEFT=$("$ENGINE" run --rm -v "${PROJECT}-fresh-data:/d:ro" docker.io/library/alpine:3 find /d -name 'tmp-*' -o -name '*.previous')
+[[ -z $LEFT ]] || fail "the restore left $LEFT in the data volume"
+"$ENGINE" rm -f "${PROJECT}-fresh" >/dev/null
+echo "restore: wrong file 422 → backup 200 → restored 204 → old password works; again 409; nothing left in the volume"
 
 step "Trivy binary"
 "$ENGINE" run --rm --entrypoint /usr/local/bin/trivy "$DCTRI_IMAGE" --version | grep -q "Version: ${TRIVY_VERSION}" \

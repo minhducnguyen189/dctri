@@ -28,6 +28,7 @@ type Deps struct {
 	Upgrades    Upgrades         // upgrade.Service in production
 	Schedules   Schedules        // schedule.Service in production
 	Backups     Backups          // backup.Service in production
+	Restores    Restores         // the supervisor in cmd/dctri
 	// SelfContainerID is dctri's own container (selfid.Detect), "" when
 	// unknown. It is marked in the list and refused by the action routes.
 	SelfContainerID string
@@ -39,7 +40,8 @@ type Deps struct {
 }
 
 // NewServer returns the root handler. Only health, setup and login are
-// reachable without a session; every other /api route sits behind
+// reachable without a session, plus restoring a backup until the first account
+// exists; every other /api route sits behind
 // requireSession, and a user who still has their initial password is limited
 // to session, logout and password change. User and schedule management and
 // backups are admin-only.
@@ -56,6 +58,9 @@ func NewServer(d Deps) http.Handler {
 	setup := &setupHandler{deps: d}
 	mux.HandleFunc("GET /api/setup", setup.status)
 	mux.HandleFunc("POST /api/setup", setup.create)
+	rs := &restoreHandler{deps: d}
+	mux.HandleFunc("POST /api/setup/restore", rs.freshOnly(rs.upload))
+	mux.HandleFunc("POST /api/setup/restore/{id}", rs.freshOnly(rs.apply(true)))
 	login := &loginHandler{deps: d}
 	mux.HandleFunc("POST /api/login", login.login)
 
@@ -116,6 +121,9 @@ func NewServer(d Deps) http.Handler {
 	// Only the admin downloads backups: they hold password hashes (story 024).
 	bk := &backupHandler{deps: d}
 	protected.Handle("POST /api/backup", requireAdmin(http.HandlerFunc(bk.download)))
+	// Restoring replaces every account (story 025).
+	protected.Handle("POST /api/restore", requireAdmin(http.HandlerFunc(rs.upload)))
+	protected.Handle("POST /api/restore/{id}", requireAdmin(rs.apply(false)))
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

@@ -1,0 +1,237 @@
+@let s = state();
+<h2 id="restore-title">Restore backup</h2>
+
+<!-- Outside the states, so the picker survives a change of state. -->
+<input
+  #picker
+  type="file"
+  hidden
+  accept=".gz,application/gzip"
+  aria-label="Backup file"
+  (change)="chosen(picker)"
+/>
+
+@if (s.kind === 'choose') {
+  <p>
+    Choose a <code>dctri-backup-….tar.gz</code> file. dctri checks it first; nothing changes until
+    you confirm.
+  </p>
+}
+
+@if (
+  s.kind === 'uploading' || s.kind === 'checking' || s.kind === 'confirm' || s.kind === 'restoring'
+) {
+  <p>
+    File: <code class="file">{{ filename() }}</code>
+  </p>
+}
+
+@if (s.kind === 'uploading') {
+  <div
+    class="bar"
+    role="progressbar"
+    aria-label="Upload"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    [attr.aria-valuenow]="s.percent"
+  >
+    <div class="fill" [style.width.%]="s.percent"></div>
+  </div>
+  <p class="progress">
+    <span>Uploading…</span><span>{{ s.percent }}%</span>
+  </p>
+}
+
+@if (s.kind === 'checking') {
+  <p class="working"><span class="spin" aria-hidden="true"></span>Checking the backup…</p>
+}
+
+@if (s.kind === 'confirm' || s.kind === 'restoring') {
+  <p class="muted">
+    dctri {{ s.backup.appVersion }}
+    @if (s.backup.createdAt; as at) {
+      · created <time [attr.datetime]="at">{{ at | date: 'yyyy-MM-dd HH:mm' }}</time>
+    }
+  </p>
+  @if (source === 'settings') {
+    <app-banner tone="err">
+      <strong>All current users, scans, schedules and settings will be replaced.</strong> Everyone
+      will be signed out, and running scans are cancelled. To keep the current data, download a
+      backup first.
+    </app-banner>
+  } @else {
+    <app-banner tone="info">
+      dctri will use the users, scans, schedules and settings in this backup. You’ll sign in with an
+      account from it.
+    </app-banner>
+  }
+  <form (submit)="$event.preventDefault(); confirm()" novalidate>
+    <app-form-field label="Type RESTORE to confirm" fieldId="restore-confirm">
+      <input
+        appFieldControl
+        type="text"
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        [value]="typed()"
+        [readOnly]="s.kind === 'restoring'"
+        (input)="typed.set($any($event.target).value)"
+      />
+    </app-form-field>
+    @if (s.kind === 'restoring') {
+      <p class="muted">This can take a minute. Keep this page open.</p>
+    }
+    <div class="actions" [attr.aria-busy]="s.kind === 'restoring' ? 'true' : null">
+      <button
+        matButton
+        type="button"
+        class="stitched cancel"
+        [disabled]="s.kind === 'restoring'"
+        disabledInteractive
+        (click)="cancel()"
+      >
+        Cancel
+      </button>
+      <button
+        matButton
+        type="submit"
+        class="stitched danger confirm"
+        [class.busy]="s.kind === 'restoring'"
+        [disabled]="s.kind === 'restoring' || !matches()"
+        disabledInteractive
+      >
+        @if (s.kind === 'restoring') {
+          <span class="spin" aria-hidden="true"></span>
+          Restoring…
+        } @else {
+          Restore
+        }
+      </button>
+    </div>
+  </form>
+}
+
+@if (s.kind === 'rejected') {
+  <app-banner tone="err" role="alert">
+    @switch (s.reason) {
+      @case ('newer') {
+        <strong
+          >This backup was made by dctri {{ s.appVersion }}, newer than this install ({{
+            s.currentVersion
+          }}).</strong
+        >
+        Upgrade dctri first. Nothing was changed.
+      }
+      @case ('not-a-backup') {
+        <strong>This isn’t a dctri backup.</strong> Choose a <code>dctri-backup-….tar.gz</code> file
+        downloaded from Settings → Backup. Nothing was changed.
+      }
+      @case ('corrupted') {
+        <strong>This backup is damaged.</strong> Its contents are incomplete or can’t be read. Try
+        another copy of the file. Nothing was changed.
+      }
+    }
+  </app-banner>
+}
+
+@if (s.kind === 'failed') {
+  <app-banner tone="err" role="alert">
+    @switch (s.reason) {
+      @case ('disk-full') {
+        <strong>Not enough disk space to restore.</strong> dctri needs free space in its data
+        volume, about twice the size of the backup’s database. Free some space, then try again.
+        Nothing was changed.
+      }
+      @case ('unreachable') {
+        <strong>Couldn’t upload the backup.</strong> The server didn’t respond or the connection
+        dropped. Check that the dctri container is running with <code>docker compose ps</code>, then
+        try again. Nothing was changed.
+      }
+      @case ('server') {
+        <strong>Couldn’t check the backup.</strong> Something went wrong on the server. Check the
+        logs with <code>docker compose logs dctri</code>, then try again. Nothing was changed.
+      }
+      @case ('upgrade-running') {
+        <strong>A container upgrade is running.</strong> Wait until it finishes, then try again.
+        Nothing was changed.
+      }
+      @case ('busy') {
+        <strong>Another restore is running.</strong> Wait a minute, then try again.
+      }
+      @case ('expired') {
+        <strong>This upload has expired.</strong> Uploaded backups are kept for 30 minutes, and a
+        newer upload replaces them. Choose the file again. Nothing was changed.
+      }
+      @case ('not-restored') {
+        <strong>Couldn’t restore the backup. Your data is unchanged.</strong> Scans that were
+        running have stopped. Check the logs with <code>docker compose logs dctri</code>, then try
+        again.
+      }
+    }
+  </app-banner>
+}
+
+@if (s.kind === 'lost') {
+  <app-banner tone="err" role="alert">
+    <strong>Lost contact with dctri during the restore.</strong> It may still have finished. Reload
+    the page: if it worked, you’ll be asked to sign in.
+  </app-banner>
+}
+
+<!-- One button for both, so it keeps the focus from one to the other. -->
+@if (s.kind === 'uploading' || s.kind === 'checking') {
+  <div class="actions">
+    <button matButton type="button" class="stitched cancel" (click)="cancel()">Cancel</button>
+  </div>
+}
+
+@switch (s.kind) {
+  @case ('choose') {
+    <div class="actions">
+      <button matButton type="button" class="stitched cancel" (click)="cancel()">Cancel</button>
+      <button matButton="filled" type="button" class="next" (click)="picker.click()">
+        Choose file
+      </button>
+    </div>
+  }
+  @case ('rejected') {
+    <div class="actions">
+      <button matButton type="button" class="stitched cancel" (click)="cancel()">Close</button>
+      <button matButton type="button" class="stitched next" (click)="picker.click()">
+        Choose another file
+      </button>
+    </div>
+  }
+  @case ('failed') {
+    <div class="actions">
+      <button matButton type="button" class="stitched cancel" (click)="cancel()">Close</button>
+      @if (s.retry; as retry) {
+        <button matButton type="button" class="stitched next" (click)="retry()">Try again</button>
+      } @else {
+        <button matButton type="button" class="stitched next" (click)="picker.click()">
+          Choose another file
+        </button>
+      }
+    </div>
+  }
+  @case ('lost') {
+    <div class="actions">
+      <button matButton="filled" type="button" class="next" (click)="reload()">Reload page</button>
+    </div>
+  }
+}
+
+<!-- Always present, so screen readers announce the change; without the percentage. -->
+<p class="sr-only" role="status">
+  @switch (s.kind) {
+    @case ('uploading') {
+      Uploading…
+    }
+    @case ('checking') {
+      Checking the backup…
+    }
+    @case ('restoring') {
+      Restoring… This can take a minute. Keep this page open.
+    }
+  }
+</p>

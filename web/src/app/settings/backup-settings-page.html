@@ -52,5 +52,15 @@
     }
   </button>
 </section>
+<section class="card" aria-labelledby="restore-heading">
+  <h2 id="restore-heading">Restore from backup</h2>
+  <p>
+    Replace all of dctri’s data with a backup file, for example after moving to a new host. You can
+    check the file before anything changes.
+  </p>
+  <button matButton type="button" class="stitched restore" (click)="restore()">
+    Restore from backup…
+  </button>
+</section>
 <!-- Always present, so screen readers announce the change. -->
 <p class="sr-only" role="status">{{ preparing() ? 'Preparing backup…' : '' }}</p>

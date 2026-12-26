@@ -219,6 +219,17 @@ func (s *Store) recoverRunning(ctx context.Context, now time.Time) (int64, error
 	return n, nil
 }
 
+// CloseUnfinished fails every queued and running job in conn, a restored
+// backup that isn't in use yet (story 025): the images may not be on this host.
+func CloseUnfinished(ctx context.Context, conn *sql.DB, now time.Time) error {
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE scan_jobs SET status = 'failed', error = 'unfinished when the backup was made', finished_at = ?
+		WHERE status IN ('queued', 'running')`, format(now)); err != nil {
+		return fmt.Errorf("close unfinished scans: %w", err)
+	}
+	return nil
+}
+
 // Get returns one job, or ErrNotFound.
 func (s *Store) Get(ctx context.Context, id string) (Job, error) {
 	j, err := scanJob(s.DB.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM scan_jobs WHERE id = ?`, id))

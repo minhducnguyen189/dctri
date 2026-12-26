@@ -14,28 +14,14 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
 	_ "time/tzdata" // zone names for TZ, whatever the base image holds
 
-	"github.com/minhducnguyen189/dctri/internal/activity"
-	"github.com/minhducnguyen189/dctri/internal/auth"
-	"github.com/minhducnguyen189/dctri/internal/backup"
 	"github.com/minhducnguyen189/dctri/internal/config"
-	"github.com/minhducnguyen189/dctri/internal/db"
-	"github.com/minhducnguyen189/dctri/internal/engine"
-	"github.com/minhducnguyen189/dctri/internal/evaluate"
-	"github.com/minhducnguyen189/dctri/internal/httpapi"
-	"github.com/minhducnguyen189/dctri/internal/pull"
-	"github.com/minhducnguyen189/dctri/internal/registry"
-	"github.com/minhducnguyen189/dctri/internal/scan"
-	"github.com/minhducnguyen189/dctri/internal/schedule"
 	"github.com/minhducnguyen189/dctri/internal/selfid"
-	"github.com/minhducnguyen189/dctri/internal/upgrade"
 	"github.com/minhducnguyen189/dctri/internal/version"
-	"github.com/minhducnguyen189/dctri/internal/web"
 )
 
 const (
@@ -82,120 +68,20 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err := os.MkdirAll(cfg.TrivyCacheDir, 0o750); err != nil {
 		return fmt.Errorf("create trivy cache dir %s: %w", cfg.TrivyCacheDir, err)
 	}
-
-	conn, err := db.Open(ctx, cfg.DBPath())
-	if err != nil {
+	sup := newSupervisor(ctx, cfg, logger)
+	if err := sup.start(); err != nil {
 		return err
 	}
-	defer conn.Close()
-	if err := db.Migrate(ctx, conn, db.Migrations); err != nil {
-		return err
-	}
-	schema, _ := db.CurrentVersion(ctx, conn)
-	logger.Info("database ready", "path", cfg.DBPath(), "schema_version", schema)
 
-	rt := engine.New(cfg.RuntimeSocket)
-	defer rt.Close()
-	if info, err := rt.Info(ctx); err != nil {
-		logger.Warn("container runtime unavailable; the UI still works", "socket", socketSetting(cfg.RuntimeSocket), "reason", err.Error())
-	} else {
-		logger.Info("container runtime connected", "runtime", info.Kind, "version", info.Version, "api_version", info.APIVersion, "socket", info.Socket)
-	}
-
-	self := detectSelf(cfg.ContainerID)
-	if self == "" {
-		logger.Info("dctri container not detected; every container can be stopped from the UI (set DCTRI_CONTAINER_ID if dctri runs in one)")
-	} else {
-		logger.Info("dctri container detected", "id", self[:12])
-	}
-
-	// Scans: jobs a stop or crash left running are failed before the worker
-	// starts, so it only ever sees queued jobs.
-	scans := scan.NewQueue(&scan.Store{DB: conn}, nil)
-	if n, err := scans.RecoverInterrupted(ctx); err != nil {
-		return err
-	} else if n > 0 {
-		logger.Warn("scans interrupted by the restart marked failed", "count", n)
-	}
-	if _, err := exec.LookPath("trivy"); err != nil {
-		logger.Warn("trivy not found on PATH; scans will fail until it is installed")
-	}
-	worker := &scan.Worker{
-		Queue: scans, Engine: rt, Logger: logger, Timeout: cfg.ScanTimeout,
-		Runner: &scan.TrivyRunner{CacheDir: cfg.TrivyCacheDir},
-	}
-	workerDone := make(chan struct{})
-	go func() { defer close(workerDone); worker.Run(ctx) }()
-
-	// Scheduled scans (story 023): runs missed while dctri was down are not
-	// replayed.
-	schedules := schedule.New(conn, cfg.Timezone, nil)
-	runner := &schedule.Runner{Schedules: schedules, Images: rt, Scans: scans, Logger: logger}
-	schedulesDone := make(chan struct{})
-	go func() { defer close(schedulesDone); runner.Run(ctx) }()
-
-	// Candidate evaluations (story 017): same restart rule as scans.
-	evals := evaluate.New(conn, scans, rt, nil)
-	evals.Logger, evals.ScanTimeout = logger, cfg.ScanTimeout
-	if n, err := evals.RecoverInterrupted(ctx); err != nil {
-		return err
-	} else if n > 0 {
-		logger.Warn("evaluations interrupted by the restart marked failed", "count", n)
-	}
-	evalsDone := make(chan struct{})
-	go func() { defer close(evalsDone); evals.Run(ctx) }()
-
-	// Pulls from the Upgrade tab (story 020): in memory, cancelled with ctx.
-	actStore := &activity.Store{DB: conn}
-	pulls := pull.New(ctx, rt, scans, actStore, nil)
-	pulls.Logger = logger
-
-	// Container upgrades (story 021): those a stop or crash left running are
-	// rolled back before the server accepts new ones.
-	upgrades := upgrade.New(ctx, conn, rt, scans, actStore, nil)
-	upgrades.Logger = logger
-	if n, err := upgrades.RecoverInterrupted(ctx); err != nil {
-		return err
-	} else if n > 0 {
-		logger.Warn("rolling back upgrades interrupted by the restart", "count", n)
-	}
-
-	// Backups (story 024): a snapshot lives in the data volume while it is
-	// downloaded, so a crash can leave one behind.
-	backups := backup.New(cfg.DBPath(), cfg.DataDir, version.Version, cfg.Timezone, nil)
-	if err := backups.RemoveLeftovers(); err != nil {
-		logger.Warn("could not remove unfinished backups", "err", err)
-	}
-
-	sessions := &auth.SessionStore{DB: conn}
-	limiter := &auth.LoginLimiter{DB: conn}
-	go cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter)
-
-	srv := &http.Server{
-		Addr: cfg.Addr,
-		Handler: httpapi.NewServer(httpapi.Deps{
-			DB: conn, Engine: rt, Version: version.Version,
-			Users: &auth.UserStore{DB: conn}, Sessions: sessions, Limiter: limiter, Scans: scans,
-			Registry:        registry.New("dctri/" + version.Version),
-			Evaluations:     evals,
-			Activity:        actStore,
-			Pulls:           pulls,
-			Upgrades:        upgrades,
-			Schedules:       schedules,
-			Backups:         backups,
-			SelfContainerID: self,
-			CookieSecure:    cfg.CookieSecure,
-			SPA:             web.Handler(web.Dist), Logger: logger,
-		}),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-
+	srv := &http.Server{Addr: cfg.Addr, Handler: sup.gate, ReadHeaderTimeout: 5 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 
+	var failed error
 	select {
 	case err := <-errc:
-		return fmt.Errorf("listen on %s: %w", cfg.Addr, err)
+		failed = fmt.Errorf("listen on %s: %w", cfg.Addr, err)
+	case failed = <-sup.fatal:
 	case <-ctx.Done():
 	}
 
@@ -203,39 +89,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("shutdown: %w", err)
+		failed = errors.Join(failed, fmt.Errorf("shutdown: %w", err))
 	}
-	// The worker stops its Trivy on ctx; wait so the database closes after it.
-	select {
-	case <-workerDone:
-	case <-shutdownCtx.Done():
-		logger.Warn("scan worker did not stop in time")
-	}
-	select {
-	case <-evalsDone:
-	case <-shutdownCtx.Done():
-		logger.Warn("evaluator did not stop in time")
-	}
-	select {
-	case <-schedulesDone:
-	case <-shutdownCtx.Done():
-		logger.Warn("schedule runner did not stop in time")
-	}
-	pullsDone := make(chan struct{})
-	go func() { defer close(pullsDone); pulls.Wait() }()
-	select {
-	case <-pullsDone:
-	case <-shutdownCtx.Done():
-		logger.Warn("pulls did not stop in time")
-	}
-	upgradesDone := make(chan struct{})
-	go func() { defer close(upgradesDone); upgrades.Wait() }()
-	select {
-	case <-upgradesDone:
-	case <-shutdownCtx.Done():
-		logger.Warn("upgrades did not stop in time")
-	}
-	return nil
+	return errors.Join(failed, sup.shutdown(shutdownCtx))
 }
 
 // socketSetting describes DCTRI_RUNTIME_SOCKET for logs.

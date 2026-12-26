@@ -5,6 +5,10 @@
     <app-banner tone="info" role="status">You’ve been signed out.</app-banner>
   } @else if (notice() === 'expired') {
     <app-banner tone="info" role="status">Your session has expired. Sign in again.</app-banner>
+  } @else if (notice() === 'restored') {
+    <app-banner tone="ok" role="status">
+      <strong>Backup restored.</strong> Sign in with an account from the backup.
+    </app-banner>
   }
 
   @let s = state();

@@ -201,6 +201,17 @@ func (s *store) recoverRunning(ctx context.Context, now time.Time) (int64, error
 	return res.RowsAffected()
 }
 
+// CloseUnfinished fails every queued and running evaluation in conn, a
+// restored backup that isn't in use yet (story 025).
+func CloseUnfinished(ctx context.Context, conn *sql.DB, now time.Time) error {
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE candidate_evaluations SET status = 'failed', error_code = ?, error = 'unfinished when the backup was made', finished_at = ?
+		WHERE status IN ('queued', 'running')`, CodeInterrupted, format(now)); err != nil {
+		return fmt.Errorf("close unfinished evaluations: %w", err)
+	}
+	return nil
+}
+
 // get returns one evaluation and its user's name, or ErrNotFound.
 func (s *store) get(ctx context.Context, id string) (Evaluation, *string, error) {
 	var username sql.NullString

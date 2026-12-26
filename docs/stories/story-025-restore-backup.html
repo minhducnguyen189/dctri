@@ -6,7 +6,7 @@
 <meta name="doc:type" content="story">
 <meta name="doc:story" content="025">
 <meta name="doc:epic" content="008">
-<meta name="doc:status" content="todo">
+<meta name="doc:status" content="done">
 <meta name="doc:issue" content="25">
 <title>Story 025: Restore a backup from the UI</title>
 <style>
@@ -92,11 +92,11 @@
 <p>As an administrator, I want to upload a backup file to restore the app's data, so that I can move to a new host or recover after data loss.</p>
 <h2>Acceptance criteria</h2>
 <ul>
-  <li>☐ Given I upload a valid backup and confirm by typing <code>RESTORE</code>, then all current app data is replaced with the backup's, all sessions are invalidated, and I'm redirected to login.</li>
-  <li>☐ Given a backup from an older schema version, when restored, then migrations run and the restore succeeds.</li>
-  <li>☐ Given a backup from a newer app version, a corrupted file, or a non-backup file, when uploaded, then it is rejected with a clear reason and current data is untouched.</li>
-  <li>☐ Given the restore fails midway, then the previous data is still intact (restore into a temp file, swap atomically).</li>
-  <li>☐ Given a fresh install that is still on the <code>/setup</code> page, when I choose "Restore from backup" there, then I can restore without creating an admin first.</li>
+  <li>☑ Given I upload a valid backup and confirm by typing <code>RESTORE</code>, then all current app data is replaced with the backup's, all sessions are invalidated, and I'm redirected to login.</li>
+  <li>☑ Given a backup from an older schema version, when restored, then migrations run and the restore succeeds.</li>
+  <li>☑ Given a backup from a newer app version, a corrupted file, or a non-backup file, when uploaded, then it is rejected with a clear reason and current data is untouched.</li>
+  <li>☑ Given the restore fails midway, then the previous data is still intact (restore into a temp file, swap atomically).</li>
+  <li>☑ Given a fresh install that is still on the <code>/setup</code> page, when I choose "Restore from backup" there, then I can restore without creating an admin first.</li>
 </ul>
 <h2>Dependencies</h2>
 <p><strong>Depends on:</strong> story-024, story-002</p>

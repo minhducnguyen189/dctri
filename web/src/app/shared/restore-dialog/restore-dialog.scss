@@ -1,0 +1,111 @@
+@use '../form-field/form-controls';
+
+:host {
+  display: block;
+  padding: 24px 26px;
+  color: var(--ink);
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+p {
+  margin: 6px 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.file {
+  overflow-wrap: anywhere;
+}
+
+app-banner {
+  margin: 12px 0 0;
+}
+
+form {
+  margin-top: 16px;
+}
+
+.field-control {
+  font-family: var(--font-mono);
+}
+
+.bar {
+  height: 10px;
+  margin: 14px 0 6px;
+  border-radius: 5px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--green);
+}
+
+.progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+}
+
+.working {
+  display: flex;
+  align-items: center;
+  margin-top: 14px;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+
+  // Faded, in the button's own colour.
+  [aria-disabled='true'] {
+    --mat-button-text-disabled-label-text-color: var(--ink);
+
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .danger[aria-disabled='true'] {
+    --mat-button-text-disabled-label-text-color: var(--red-t);
+  }
+
+  .busy {
+    opacity: 0.75;
+    cursor: progress;
+  }
+}
+
+.spin {
+  flex: none;
+  border-color: var(--line);
+  border-top-color: var(--ink);
+
+  .danger & {
+    border-top-color: var(--red-t);
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
