@@ -39,6 +39,14 @@
   }
 }
 
+.card + .card {
+  margin-top: 16px;
+}
+
+.restore {
+  margin-top: 14px;
+}
+
 .download.busy {
   opacity: 0.75;
   cursor: progress;

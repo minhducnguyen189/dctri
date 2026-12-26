@@ -26,7 +26,7 @@ export type LoginPageState =
   | { kind: 'locked'; minutes: number }
   | { kind: 'error'; reason: 'unreachable' | 'server' };
 
-export type LoginNotice = 'signed-out' | 'expired' | null;
+export type LoginNotice = 'signed-out' | 'expired' | 'restored' | null;
 
 const requiredTrimmed = (c: AbstractControl): ValidationErrors | null =>
   String(c.value ?? '').trim() === '' ? { required: true } : null;
@@ -141,7 +141,7 @@ export class LoginPage implements AfterViewInit {
 }
 
 function toNotice(reason: string | null): LoginNotice {
-  return reason === 'signed-out' || reason === 'expired' ? reason : null;
+  return reason === 'signed-out' || reason === 'expired' || reason === 'restored' ? reason : null;
 }
 
 function messageFor(field: Field, c: AbstractControl): string | null {

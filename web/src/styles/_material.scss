@@ -111,7 +111,8 @@ html {
   supporting-text-color: var(--ink),
 ));
 
-.mat-mdc-dialog-surface {
+// Specific, because Material’s own rule loads later, with the first dialog.
+.mat-mdc-dialog-container .mat-mdc-dialog-surface {
   background-image: var(--felt);
   background-size: 3px 3px;
   outline: 1.5px dashed var(--stitch);

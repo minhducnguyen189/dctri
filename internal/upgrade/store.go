@@ -137,6 +137,29 @@ func (s *store) busy(ctx context.Context, containerID string) (bool, error) {
 	return busy, nil
 }
 
+// anyRunning reports whether any upgrade is running.
+func (s *store) anyRunning(ctx context.Context) (bool, error) {
+	var running bool
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM container_upgrades WHERE status = 'running')`).Scan(&running); err != nil {
+		return false, fmt.Errorf("check running upgrades: %w", err)
+	}
+	return running, nil
+}
+
+// CloseUnfinished ends every running upgrade in conn, a restored backup that
+// isn't in use yet (story 025). RecoverInterrupted would otherwise roll them
+// back, on a host where these containers may be others or gone.
+func CloseUnfinished(ctx context.Context, conn *sql.DB, now time.Time) error {
+	if _, err := conn.ExecContext(ctx, `
+		UPDATE container_upgrades SET status = 'rollback_failed', error = 'Unfinished when the backup was made.',
+			rollback_error = 'dctri didn’t roll it back after the restore.', finished_at = ?
+		WHERE status = 'running'`, format(now)); err != nil {
+		return fmt.Errorf("close unfinished upgrades: %w", err)
+	}
+	return nil
+}
+
 func (s *store) get(ctx context.Context, id string) (Upgrade, error) {
 	u, err := scanUpgrade(s.db.QueryRowContext(ctx, fmt.Sprintf(selectUpgrade, `u.log_tail`)+`WHERE u.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {

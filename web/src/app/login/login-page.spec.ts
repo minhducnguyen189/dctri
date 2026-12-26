@@ -48,7 +48,7 @@ describe('LoginPage', () => {
     [...el.querySelectorAll('app-banner')].map((b) => ({
       text: b.textContent?.replace(/\s+/g, ' ').trim(),
       role: b.getAttribute('role'),
-      tone: b.classList.contains('err') ? 'err' : b.classList.contains('info') ? 'info' : 'warn',
+      tone: ['err', 'info', 'ok'].find((t) => b.classList.contains(t)) ?? 'warn',
     }));
 
   async function type(f: string, value: string) {
@@ -204,6 +204,13 @@ describe('LoginPage', () => {
     expect(banners()).toEqual([{ text, role: 'status', tone: 'info' }]);
     await submit();
     expect(banners()).toEqual([]);
+  });
+
+  it('?reason=restored says which accounts work now', async () => {
+    await create({ reason: 'restored' });
+    expect(banners()).toEqual([
+      { text: 'Backup restored. Sign in with an account from the backup.', role: 'status', tone: 'ok' },
+    ]);
   });
 
   it('ignores an unknown reason', async () => {

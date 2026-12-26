@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:issue" content="25">
+<meta name="doc:story" content="025">
+<meta name="doc:status" content="implemented">
+<title>Design: Restore a backup from the UI (issue #25)</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+  /* Mockups. Token names mirror web/src/styles/_tokens.scss; component styles mirror the existing Angular components (copied from the issue-24 design). */
+  #mockups{--red:#C23B2F;--red-t:#A8322A;--green:#4E8A4A;--green-t:#417A3D;--yellow:#E2B348;--denim:#3D5A80;--gray:#CFC5B5;--on-dark:#FFFFFF;--ink-fixed:#2B2420;
+    --bg:#E8DFCF;--ink:#2B2420;--muted:#6B5A48;--card:#F7F1E4;--input:#FBF7EE;--stitch:rgba(43,36,32,.38);--line:rgba(107,90,72,.5);--code:rgba(107,90,72,.14);--frame:#2B2420;
+    --warn-bg:#F1DDA6;--warn-st:#9C7420;--err-bg:#F3CCC6;--err-st:#C23B2F;--ok-bg:#D3E5CC;--ok-st:#417A3D;--info-bg:#D2DDEB;--info-st:#3D5A80;
+    --nav:#3D5A80;--nav-ink:#F7F1E4;--nav-muted:#D9E1EC;--nav-stitch:rgba(247,241,228,.55);
+    --tex:repeating-linear-gradient(0deg,rgba(90,70,50,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(90,70,50,.06) 0 1px,transparent 1px 3px);
+    --nav-tex:repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(60,40,20,.05) 1px,transparent 1.2px);
+    --radius-md:14px;--space-2:8px;--space-4:16px;
+    --font-body:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Segoe UI",system-ui,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-family:var(--font-body);font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme:dark){#mockups{
+    --bg:#1F2C42;--ink:#F2EBDD;--muted:#B9C3D3;--card:#2B3B57;--input:#22314B;--stitch:rgba(226,179,72,.75);--line:rgba(226,179,72,.4);--code:rgba(226,179,72,.14);--frame:#0E1524;--red-t:#F08A7E;
+    --warn-bg:#4A3B17;--warn-st:#E2B348;--err-bg:#4D2226;--err-st:#F08A7E;--ok-bg:#22402A;--ok-st:#8BC683;--info-bg:#233A5C;--info-st:#8FB0DA;
+    --nav:#18233A;--nav-ink:#F2EBDD;--nav-muted:#B9C3D3;--nav-stitch:rgba(226,179,72,.7);
+    --tex:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,rgba(0,0,0,.18) 0 1px,transparent 1px 5px);
+    --felt:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px)}}
+  #mockups .mockup{margin:2rem 0;width:min(1280px,calc(100vw - 32px));margin-left:calc(50% - min(640px,50vw - 16px))}
+  #mockups figcaption{font-weight:700;margin-bottom:.5rem}
+  #mockups .frame{border:6px solid var(--frame);border-radius:22px;overflow:hidden;background-color:var(--bg);background-image:var(--tex);color:var(--ink)}
+  #mockups .frame-desktop{width:1280px;max-width:100%}
+  #mockups .brand{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:18px;font-weight:800}
+  #mockups .brand svg{color:var(--red)}
+  #mockups h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25;border:0;padding:0;color:var(--ink)}
+  #mockups p{margin:6px 0}
+  #mockups .muted{color:var(--muted)} #mockups .small{font-size:12.5px}
+  #mockups code{font-family:var(--font-mono);background:var(--code);color:var(--ink);padding:1px 5px;border-radius:5px;font-size:12px}
+  /* Material filled button, fabric overrides (existing) */
+  #mockups .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:6px;border-radius:12px;background:var(--red);color:var(--on-dark);font-size:14px;font-weight:800;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-4px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 3px 8px rgba(43,36,32,.12)}
+  #mockups .btn.busy{opacity:.75}
+  #mockups .btn.text{width:auto;display:inline-flex;margin:0;padding:0 14px;background:var(--card);color:var(--ink);outline:1.5px dashed var(--stitch);box-shadow:0 2px 0 rgba(43,36,32,.12)}
+  #mockups .btn.text.busy{opacity:.7}
+  #mockups .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.45);border-top-color:#fff}
+  #mockups .btn.text .spin{border-color:var(--line);border-top-color:var(--ink)}
+  /* Banner (existing) */
+  #mockups .banner{margin:14px 0 0;padding:12px 14px;border-radius:12px;font-size:13.5px;color:var(--ink);background:var(--warn-bg);outline:1.5px dashed var(--warn-st);outline-offset:-5px}
+  #mockups .banner.err{background:var(--err-bg);outline-color:var(--err-st)}
+  #mockups .banner.info{background:var(--info-bg);outline-color:var(--info-st)}
+  /* AppShell (existing) */
+  #mockups .app{display:flex;min-height:480px}
+  #mockups .side{width:200px;flex:none;background-color:var(--nav);background-image:var(--nav-tex);color:var(--nav-ink);padding:var(--space-4) 12px;box-shadow:inset -6px 0 0 -4px var(--nav-stitch)}
+  #mockups .side .brand{margin:0 6px 18px;color:var(--nav-ink)} #mockups .side .brand svg{color:var(--yellow)}
+  #mockups .nav{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;color:var(--nav-muted);margin-bottom:4px;font-weight:700}
+  #mockups .nav.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+  #mockups .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  #mockups .top{display:flex;justify-content:flex-end;align-items:center;gap:14px;min-height:64px;padding:0 22px;border-bottom:2px dashed var(--line);color:var(--muted);font-weight:700}
+  #mockups .who{display:flex;align-items:center;gap:6px;color:var(--ink)}
+  #mockups .content{padding:22px 26px;flex:1}
+  #mockups .content .banner{max-width:640px}
+  #mockups .note{font-size:12px;color:var(--muted);margin:.4rem 0 0}
+  /* Banner ok tone (existing) */
+  #mockups .banner.ok{background:var(--ok-bg);outline-color:var(--ok-st)}
+  #mockups .btn.pri{width:auto;display:inline-flex;margin:0;padding:0 18px}
+  #mockups .top{justify-content:space-between}
+  #mockups .host{display:flex;align-items:center;gap:8px} #mockups .host strong{color:var(--ink);font-weight:800}
+  #mockups .topr{display:flex;align-items:center;gap:14px}
+  #mockups *,#mockups *::before,#mockups *::after{box-sizing:border-box}
+  /* Settings tabs (existing, shared/tabs/_tabs.scss) */
+  #mockups .content h3{margin:0 0 12px}
+  #mockups .tabs{display:flex;gap:6px;max-width:640px;margin-bottom:16px;padding-bottom:10px;border-bottom:2px dashed var(--line)}
+  #mockups .tab{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:var(--muted);font-weight:700}
+  #mockups .tab.on{background:var(--yellow);color:var(--ink-fixed);font-weight:800;outline:1.5px dashed rgba(43,36,32,.45);outline-offset:-4px}
+  /* BackupSettingsPage (existing). Existing tokens only. */
+  #mockups .card{max-width:640px;padding:18px 20px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.12),0 8px 18px rgba(43,36,32,.16)}
+  #mockups .card h4{margin:0 0 4px;font-size:16px;font-weight:800;line-height:1.25}
+  #mockups .card p{margin:0}
+  #mockups .card .banner{margin:14px 0}
+  #mockups .result{margin:0 0 14px} #mockups .result code{overflow-wrap:anywhere}
+  /* Dialog (existing: MatDialog overrides, RemoveContainerDialog) */
+  #mockups .overlay{display:flex;align-items:center;justify-content:center;min-height:520px;padding:20px;background:rgba(43,36,32,.55)}
+  #mockups .dialog{width:480px;max-width:100%;padding:24px 26px;background-color:var(--card);background-image:var(--felt);background-size:3px 3px;border-radius:var(--radius-md);outline:1.5px dashed var(--stitch);outline-offset:-7px;box-shadow:0 2px 0 rgba(43,36,32,.18),0 16px 40px rgba(0,0,0,.35)}
+  #mockups .dialog h3{margin:0 0 8px} #mockups .dialog .banner{margin:12px 0 0}
+  #mockups .actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:18px}
+  #mockups .btn.danger{color:var(--red-t);outline:2px dashed var(--red)} #mockups .btn.danger .spin{border-color:var(--line);border-top-color:var(--red-t)}
+  #mockups .btn.off{opacity:.5}
+  /* FormField (existing) */
+  #mockups .field{margin:16px 0 0} #mockups .field label{display:block;margin-bottom:5px;font-size:13px;font-weight:800}
+  #mockups .control{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--input)}
+  #mockups .control.mono{font-family:var(--font-mono)} #mockups .control.focus{outline:3px solid var(--ink);outline-offset:2px}
+  #mockups .control .reveal{color:var(--muted);font-size:12.5px;font-weight:800} #mockups .hint{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  /* CenteredCardLayout (existing) */
+  #mockups .center{display:flex;align-items:center;justify-content:center;min-height:560px;padding:20px}
+  #mockups .center .card{width:100%;max-width:440px;padding:26px 28px} #mockups .center .btn.pri{display:flex;width:100%;margin-top:20px}
+  /* new:RestoreDialog and the setup link. Existing tokens only. */
+  #mockups .card + .card{margin-top:16px} #mockups .card .btn.text{margin-top:14px}
+  #mockups .bar{height:10px;margin:14px 0 6px;border-radius:5px;background:var(--line);overflow:hidden} #mockups .bar i{display:block;height:100%;background:var(--green)}
+  #mockups .prog{display:flex;justify-content:space-between;gap:12px;font-weight:700} #mockups .work{display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:700}
+  #mockups .work .spin{flex:none;border-color:var(--line);border-top-color:var(--ink)}
+  #mockups .file{overflow-wrap:anywhere} #mockups .link{font-weight:800;text-decoration:underline;color:var(--ink)}
+  #mockups .setupfoot{margin-top:12px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;min-height:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>Design: Restore a backup from the UI (issue #25)</h1>
+<p>Story: <a href="../stories/story-025-restore-backup.html">story-025-restore-backup</a> · Epic: <a href="../epics/epic-008-back-up-and-restore.html">epic-008-back-up-and-restore</a> · Builds on: <a href="issue-24-download-backup.html">issue-24-download-backup</a></p>
+
+<h2>Summary</h2>
+<p>The admin uploads a backup under Settings → Backup, or anyone does on the setup page of a fresh install. dctri unpacks, checks and migrates it in a temporary folder, then shows what it is and asks for <code>RESTORE</code>. On confirmation dctri stops its services inside the running process, swaps the database file with one atomic rename and starts again on the restored data.</p>
+<p>Implementation must branch from <code>main</code>, which has story 024 (PR #57). Older branches lack <code>internal/backup</code>.</p>
+
+<h2>Decisions</h2>
+<table>
+  <thead><tr><th>Question</th><th>Decision</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>How to replace the database of a running app</td><td>Restart inside the process: the port stays open, services stop through the existing shutdown path, the file is renamed, everything starts again.</td><td>It works however dctri was started, and can go back to the old file. SQLite's restore API would need pause-and-reset code in five services. Exiting relies on a container restart policy.</td></tr>
+    <tr><td>What is "too new"</td><td>A schema version or archive format newer than this install knows. The app version is only shown.</td><td>The app version can be <code>dev</code>, and a newer app with the same schema restores fine. This narrows the story's "newer app version".</td></tr>
+    <tr><td>A container upgrade is running</td><td>Refuse the restore until it finishes.</td><td>Restoring erases its record, so dctri could not roll it back and the container could stay stopped.</td></tr>
+    <tr><td>The previous database</td><td>Deleted once dctri has started on the restored data. The dialog suggests downloading a backup first.</td><td>No old password hashes or extra disk use are left behind.</td></tr>
+    <tr><td>One request or two</td><td>Two: upload, then confirm.</td><td>The confirm dialog shows the backup's version and date, and a bad file is rejected before the admin types anything.</td></tr>
+    <tr><td>Unfinished jobs inside the backup</td><td>Closed before the swap: scans and evaluations as failed, upgrades as not restored.</td><td>On another host they would scan missing images or roll back the wrong containers.</td></tr>
+    <tr><td>Restoring on a fresh install without signing in</td><td>Allowed only while no account exists.</td><td>The same trust as setup itself: whoever reaches the page first can already become the admin.</td></tr>
+    <tr><td>Triggers and views in an uploaded database</td><td>Rejected.</td><td>dctri never creates any, and a crafted trigger would run on dctri's own writes. The full schema text is not compared, because SQLite versions may write it differently and a good backup must never be refused.</td></tr>
+  </tbody>
+</table>
+
+<h2>Acceptance criteria mapping</h2>
+<table>
+  <thead><tr><th>Criterion (from issue)</th><th>How the design satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Given I upload a valid backup and confirm by typing <code>RESTORE</code>, then all current app data is replaced with the backup's, all sessions are invalidated, and I'm redirected to login.</td><td>The whole database file is replaced. <code>sessions</code> is emptied in the staged copy, so every old cookie gets a 401. The page goes to <code>/login?reason=restored</code>. The Restore button stays disabled until the field is exactly <code>RESTORE</code>.</td></tr>
+    <tr><td>Given a backup from an older schema version, when restored, then migrations run and the restore succeeds.</td><td><code>db.Migrate</code> runs on the staged copy during the upload, so a failing migration never touches live data.</td></tr>
+    <tr><td>Given a backup from a newer app version, a corrupted file, or a non-backup file, when uploaded, then it is rejected with a clear reason and current data is untouched.</td><td>422 with <code>newer_version</code>, <code>corrupted</code> or <code>not_a_backup</code>, each with its own message. The upload only writes to its temporary folder. "Newer" is decided by schema version and format (see Decisions).</td></tr>
+    <tr><td>Given the restore fails midway, then the previous data is still intact (restore into a temp file, swap atomically).</td><td>The staged file replaces the live one with <code>rename(2)</code>. A hard link keeps the previous file until dctri has started on the new one. On any earlier error dctri starts again on the previous file.</td></tr>
+    <tr><td>Given a fresh install that is still on the <code>/setup</code> page, when I choose "Restore from backup" there, then I can restore without creating an admin first.</td><td>The link opens the same dialog, using <code>/api/setup/restore</code>. Those routes need no session and answer 409 once an account exists.</td></tr>
+  </tbody>
+</table>
+
+<h2>UI / UX</h2>
+<ul>
+  <li>No new routes. <code>RestoreDialog</code> (new, <code>MatDialog</code>, 480px wide) opens from a second card on Settings → Backup and from a link button under the setup form. Both load it lazily, so the setup page's initial bundle doesn't grow.</li>
+  <li>Dialog states: choose, uploading, checking, confirm, restoring, rejected, failed, connection lost. Choosing a file starts the upload at once.</li>
+  <li>Upload progress is a <code>progress</code> element with the percentage as text. At 100% it changes to "Checking the backup…".</li>
+  <li>Cancel, Esc and leaving the page cancel an upload. While restoring, the dialog can't be closed (<code>disableClose</code>).</li>
+  <li>Focus: the Choose file button on opening, the confirm field once the file is accepted, "Choose another file" or the retry button after an error. On closing, focus returns to the control that opened the dialog.</li>
+  <li>Progress texts have <code>role="status"</code>, errors <code>role="alert"</code>. Buttons are at least 44px high.</li>
+  <li>The confirm field is exact: upper case, nothing trimmed. Enter submits only when it matches.</li>
+  <li>The backup's time is shown in the browser's timezone as <code>yyyy-MM-dd HH:mm</code>, as in Scan history.</li>
+  <li>After success: <code>AuthService.signedOut()</code>, <code>SetupService.markDone()</code>, then <code>/login?reason=restored</code>, which shows a new notice.</li>
+  <li>Reused: <code>SettingsPage</code>, <code>BackupSettingsPage</code>, <code>SetupPage</code>, <code>LoginPage</code>, <code>Banner</code>, <code>FormField</code>, <code>FieldControl</code>, <code>MatButton</code> (filled, stitched, danger). New: <code>RestoreDialog</code>. No new theme tokens.</li>
+  <li>ui-ux-pro-max queries (<code>ux</code>): "destructive action confirmation", "file upload progress feedback", "modal focus management", "error recovery message". They settled the typed confirmation, progress for each step, visible focus in the dialog, and a next step in every error. "file upload dialog" (<code>angular</code>) had no match, so the dialog follows <code>RemoveContainerDialog</code>.</li>
+  <li>No Claude Design is linked to the story or epic.</li>
+</ul>
+
+<h2>UI mockups</h2>
+<p>Rendered below the document body. Each mockup is the build target for its screen and state.</p>
+<p>Screenshots of the built page are in <code>docs/designs/ui/story-025/</code>. Found while building:</p>
+<ul>
+  <li>The dashed stitching and shadow of dialogs, which the theme defines, were missing on every dialog in the app: Angular Material's own rule loads later. The theme's rule in <code>_material.scss</code> is now more specific, so all dialogs show them.</li>
+  <li>While restoring, the confirm field keeps its focus ring and shows its text faded, as every read-only field in the app does. The mockup draws it plain.</li>
+  <li>The sign-in and setup pages keep their existing footer and spacing, which the mockups simplify.</li>
+</ul>
+<table>
+  <thead><tr><th>Screen</th><th>State</th><th>Mockup</th><th>Components (reused / new)</th></tr></thead>
+  <tbody>
+    <tr><td>Settings → Backup</td><td>content</td><td><a href="#mockup-backup-restore-card">mockup-backup-restore-card</a></td><td>SettingsPage, BackupSettingsPage, Banner, MatButton</td></tr>
+    <tr><td>Restore backup dialog</td><td>choose</td><td><a href="#mockup-restore-choose">mockup-restore-choose</a></td><td>new:RestoreDialog, MatButton</td></tr>
+    <tr><td>Restore backup dialog</td><td>uploading</td><td><a href="#mockup-restore-uploading">mockup-restore-uploading</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>checking</td><td><a href="#mockup-restore-checking">mockup-restore-checking</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>confirm-empty</td><td><a href="#mockup-restore-confirm-empty">mockup-restore-confirm-empty</a></td><td>Same, Banner (err), FormField, FieldControl</td></tr>
+    <tr><td>Restore backup dialog</td><td>confirm</td><td><a href="#mockup-restore-confirm">mockup-restore-confirm</a></td><td>Same. Refines the story’s sketch.</td></tr>
+    <tr><td>Restore backup dialog</td><td>confirm-setup</td><td><a href="#mockup-restore-confirm-setup">mockup-restore-confirm-setup</a></td><td>Same, Banner (info): a fresh install has nothing to lose</td></tr>
+    <tr><td>Restore backup dialog</td><td>restoring</td><td><a href="#mockup-restore-restoring">mockup-restore-restoring</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>rejected-newer</td><td><a href="#mockup-restore-rejected">mockup-restore-rejected</a></td><td>Same, Banner (err). Refines the story’s sketch.</td></tr>
+    <tr><td>Restore backup dialog</td><td>rejected-not-a-backup</td><td><a href="#mockup-restore-rejected-not-a-backup">mockup-restore-rejected-not-a-backup</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>rejected-corrupted</td><td><a href="#mockup-restore-rejected-corrupted">mockup-restore-rejected-corrupted</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>error-disk-full</td><td><a href="#mockup-restore-error-disk-full">mockup-restore-error-disk-full</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>error-unreachable</td><td><a href="#mockup-restore-error-upload">mockup-restore-error-upload</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>error-server</td><td><a href="#mockup-restore-error-server">mockup-restore-error-server</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>error-upgrade-running</td><td><a href="#mockup-restore-error-upgrade">mockup-restore-error-upgrade</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>error-busy</td><td><a href="#mockup-restore-error-busy">mockup-restore-error-busy</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>error-expired</td><td><a href="#mockup-restore-error-expired">mockup-restore-error-expired</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>error-not-restored</td><td><a href="#mockup-restore-error-failed">mockup-restore-error-failed</a></td><td>Same</td></tr>
+    <tr><td>Restore backup dialog</td><td>lost</td><td><a href="#mockup-restore-lost">mockup-restore-lost</a></td><td>Same</td></tr>
+    <tr><td>First-run setup</td><td>restore-link</td><td><a href="#mockup-setup-restore-link">mockup-setup-restore-link</a></td><td>SetupPage, a button styled as a link. Refines the story’s sketch.</td></tr>
+    <tr><td>Sign in</td><td>restored</td><td><a href="#mockup-login-restored">mockup-login-restored</a></td><td>LoginPage, Banner (ok)</td></tr>
+  </tbody>
+</table>
+<p>Changes from the story's sketches: the rejected dialog gains "Choose another file" next to Close, the confirm dialog gains the hint to download a backup first, and the Restore card on Settings → Backup is filled in (story 024 left it out).</p>
+
+<h2>Architecture</h2>
+<h3>Files</h3>
+<ul>
+  <li><code>internal/backup/restore.go</code> (new): <code>Restorer</code>, reading and checking the archive, the staged upload</li>
+  <li><code>internal/db/replace.go</code> (new): <code>Replace</code> and <code>Replacement</code>. <code>internal/db/migrate.go</code>: <code>LatestVersion</code></li>
+  <li><code>internal/scan</code>, <code>internal/evaluate</code>, <code>internal/upgrade</code>: <code>CloseUnfinished</code> in each store file. <code>upgrade.Service</code> gains <code>AnyRunning</code></li>
+  <li><code>internal/httpapi/restore.go</code> (new): upload and apply handlers. <code>server.go</code>: <code>Deps.Restores</code> and four routes</li>
+  <li><code>cmd/dctri/app.go</code> (new): <code>startApp</code> and <code>app.stop</code>, moved out of <code>serve</code></li>
+  <li><code>cmd/dctri/gate.go</code>, <code>cmd/dctri/supervisor.go</code> (new): request gate, and the swap. <code>main.go</code>: <code>serve</code> keeps the listener</li>
+  <li><code>web/src/app/core/backup/restore.service.ts</code>, <code>restore.model.ts</code> (new)</li>
+  <li><code>web/src/app/shared/restore-dialog/restore-dialog.ts</code>, <code>.html</code>, <code>.scss</code> (new)</li>
+  <li><code>web/src/app/settings/backup-settings-page.*</code>, <code>setup/setup-page.*</code>, <code>login/login-page.*</code>: card, link and notice</li>
+  <li><code>scripts/smoke.sh</code>, <code>README.md</code></li>
+</ul>
+
+<h3>Upload: read, check, prepare</h3>
+<pre><code>// Reasons a file is refused. The live data is untouched.
+var (
+	ErrNotABackup = errors.New("not a dctri backup")
+	ErrCorrupted  = errors.New("backup is damaged")
+)
+
+// NewerError: the backup needs a newer dctri.
+type NewerError struct{ AppVersion string }
+
+// Staged is an uploaded backup that is ready to be restored.
+type Staged struct {
+	ID       string // UUIDv7
+	Manifest Manifest
+	// unexported: working directory, expiry
+}
+
+// Prepare changes the staged database before it can go live.
+type Prepare func(ctx context.Context, conn *sql.DB) error
+
+func NewRestorer(dataDir string, now func() time.Time, prepare ...Prepare) *Restorer
+
+// Stage unpacks r, checks and migrates it. The newest upload replaces an earlier one.
+func (r *Restorer) Stage(ctx context.Context, body io.Reader) (Staged, error)
+
+// Take hands over the staged backup for the swap; Return puts it back after a refusal.
+func (r *Restorer) Take(id string) (*StagedFile, error) // ErrNoStaged: unknown or expired
+func (r *Restorer) Return(f *StagedFile)</code></pre>
+<ol>
+  <li>Create <code>tmp-restore-*</code> in the data volume with <code>os.MkdirTemp</code> (mode 0700).</li>
+  <li>Read gzip, then tar. The first entry must be <code>manifest.json</code> (at most 64 KiB) with a <code>format</code>, and the second <code>dctri.db</code>. Anything else, or a third entry, is <code>ErrNotABackup</code>. Only these two fixed names are ever written, so archive paths are never used.</li>
+  <li>A format or schema version above <code>Format</code> or <code>db.LatestVersion</code> is a <code>NewerError</code>. This is decided before the database is unpacked.</li>
+  <li>Unpack the database and read to the end of the stream, so the gzip checksum is verified. A read error after the manifest is <code>ErrCorrupted</code>.</li>
+  <li>Open the copy. <code>integrity_check</code> and <code>foreign_key_check</code> must pass, there must be no trigger or view, and <code>CurrentVersion</code> must equal the manifest's. Otherwise <code>ErrCorrupted</code>.</li>
+  <li>Run <code>db.Migrate</code>, then the <code>Prepare</code> functions, then empty <code>sessions</code>, <code>login_failures</code> and <code>login_lockouts</code>. Exactly one admin must exist, otherwise <code>ErrCorrupted</code>.</li>
+  <li>Close it, check that no <code>-wal</code> file is left, and <code>fsync</code> the file.</li>
+</ol>
+<ul>
+  <li><code>SQLITE_FULL</code> and <code>ENOSPC</code> become <code>ErrDiskFull</code>, as in story 024. Every error removes the working directory.</li>
+  <li>A staged backup expires after 30 minutes: a timer deletes it. <code>RemoveLeftovers</code> also clears <code>tmp-restore-*</code> at process start.</li>
+  <li>The <code>Restorer</code> belongs to the supervisor, not to the app, so it survives a swap that was undone.</li>
+  <li>The <code>Prepare</code> functions are passed in by <code>cmd/dctri</code>, so each package keeps its own SQL and <code>internal/backup</code> doesn't import them.</li>
+</ul>
+<table>
+  <thead><tr><th>Prepare function</th><th>Rows</th><th>Becomes</th></tr></thead>
+  <tbody>
+    <tr><td><code>scan.CloseUnfinished</code></td><td>queued, running</td><td>failed, error "unfinished when the backup was made"</td></tr>
+    <tr><td><code>evaluate.CloseUnfinished</code></td><td>queued, running</td><td>failed, code <code>interrupted</code>, the same error</td></tr>
+    <tr><td><code>upgrade.CloseUnfinished</code></td><td>running</td><td><code>rollback_failed</code>, error "Unfinished when the backup was made.", rollback error "dctri didn’t roll it back after the restore."</td></tr>
+  </tbody>
+</table>
+
+<h3>Swap</h3>
+<pre><code>// app is everything that runs on one open database.
+type app struct {
+	handler  http.Handler
+	conn     *sql.DB
+	upgrades *upgrade.Service
+	cancel   context.CancelFunc // stops the services
+	// done channels of the worker, evaluator, scheduler, pulls and upgrades
+}
+
+func startApp(ctx context.Context, cfg config.Config, logger *slog.Logger, restores httpapi.Restores) (*app, error)
+func (a *app) stop(ctx context.Context) error // cancel, wait for the services, close the database
+
+// Restores is what the restore endpoints use; the supervisor implements it.
+type Restores interface {
+	Stage(ctx context.Context, body io.Reader) (backup.Staged, error)
+	// Apply swaps the staged backup in. fresh: refuse once an account exists.
+	Apply(ctx context.Context, id string, fresh bool) error
+}</code></pre>
+<p><code>Apply</code> runs without the request's cancellation, so a closed browser tab can't stop it halfway:</p>
+<ol>
+  <li>Close the gate. New <code>/api/</code> requests get 503 <code>restoring</code>; a second <code>Apply</code> gets the same. Static files are still served.</li>
+  <li>Wait up to 10 s for the other requests, then cancel their contexts and wait up to 5 s more.</li>
+  <li><code>Take</code> the staged backup. Refuse with <code>ErrUpgradeRunning</code> if an upgrade is running, or <code>ErrAlreadySetUp</code> if <code>fresh</code> and an account exists. A refusal returns the staged backup and opens the gate; nothing was stopped.</li>
+  <li><code>app.stop</code>: cancels scans, evaluations and pulls and waits up to 10 s. Before closing the database, check once more for a running upgrade; if there is one, go to step 8.</li>
+  <li>Close the database. If <code>dctri.db-wal</code> still exists, something holds the file open: go to step 8.</li>
+  <li><code>db.Replace</code>: hard-link <code>dctri.db</code> to <code>dctri.db.previous</code>, rename the staged file to <code>dctri.db</code>, <code>fsync</code> the directory.</li>
+  <li><code>startApp</code> on the restored data, point the gate at its handler, open the gate, delete <code>dctri.db.previous</code>. Done.</li>
+  <li>On failure in steps 4 to 7: rename <code>dctri.db.previous</code> back if the swap had happened, start the app on it, open the gate and return <code>ErrRestoreFailed</code>.</li>
+</ol>
+<pre><code>// Replace puts the closed database at staged in place of the closed one at live.
+// The old file stays as live + ".previous" until Commit or Undo.
+func Replace(live, staged string) (*Replacement, error)
+func (r *Replacement) Undo() error   // atomic, back to the old file
+func (r *Replacement) Commit() error // deletes the old file</code></pre>
+<ul>
+  <li>Tested with the project's driver: closing the only connection removes the <code>-wal</code> and <code>-shm</code> files, and a copy migrated from schema 9 to 12 opened correctly after the rename, with the previous file still readable.</li>
+  <li>If step 8 can't start the old data either, <code>serve</code> returns the error and the process exits. The old file is already back in place.</li>
+  <li>A supervisor mutex covers <code>Apply</code> and shutdown. On SIGTERM during a swap, <code>serve</code> waits for <code>Apply</code>, then stops whichever app is current. If <code>startApp</code> failed only because dctri is shutting down, the swap stands and is not undone.</li>
+  <li>At process start, a leftover <code>dctri.db.previous</code> is deleted after a successful start. If the start fails, it is kept and the log names it. It is never put back automatically then, because its age is unknown.</li>
+  <li>The gate derives each request's context from its own, so it can cancel them. It counts requests, excluding the <code>Apply</code> request itself.</li>
+</ul>
+
+<h3>Handlers</h3>
+<ul>
+  <li>Upload: requires <code>Content-Type: application/gzip</code> (415 otherwise) and streams the raw body to <code>Stage</code>. A read deadline of 30 minutes is set with <code>http.ResponseController</code>.</li>
+  <li>The <code>/api/setup/restore</code> pair first checks <code>Users.Any</code> and answers 409 <code>already_set_up</code>. The <code>/api/restore</code> pair sits behind <code>requireAdmin</code>. All four are writes, so the same-origin check covers them.</li>
+  <li>On success, clear the session cookie and answer 204. Log "backup restored" with who did it ("setup" on a fresh install), the backup's app version, schema version and creation time.</li>
+</ul>
+
+<h3>Frontend</h3>
+<pre><code>export type RestoreSource = 'settings' | 'setup'; // picks the URL and the confirm text
+
+export type UploadEvent =
+  | { kind: 'progress'; percent: number }
+  | { kind: 'ready'; id: string; appVersion: string; createdAt: string }
+  | { kind: 'rejected'; reason: 'not-a-backup' | 'corrupted' }
+  | { kind: 'rejected'; reason: 'newer'; appVersion: string; currentVersion: string }
+  | { kind: 'already-set-up' }
+  | { kind: 'failed'; reason: 'disk-full' | 'server' | 'unreachable' };
+
+export type ApplyResult =
+  | { kind: 'restored' }
+  | { kind: 'already-set-up' }
+  | { kind: 'failed'; reason: 'upgrade-running' | 'expired' | 'not-restored' | 'busy' }
+  | { kind: 'lost' }; // no answer: it may have worked
+
+type State =
+  | { kind: 'choose' }
+  | { kind: 'uploading'; file: string; percent: number }
+  | { kind: 'checking'; file: string }
+  | { kind: 'confirm'; file: string; id: string; appVersion: string; createdAt: string }
+  | { kind: 'restoring' }
+  | { kind: 'rejected'; … }
+  | { kind: 'failed'; … }
+  | { kind: 'lost' };</code></pre>
+<ul>
+  <li><code>RestoreService</code> never errors, like the other services. The upload uses <code>reportUploadProgress</code>, which needs <code>withXhr()</code> in <code>app.config.ts</code>: <code>fetch</code> reports no upload progress. For <code>apply</code>, status 0, 502, 504, and a 503 without <code>restoring</code> in its body are <code>lost</code>, because the swap may have finished.</li>
+  <li>The dialog closes with <code>'restored'</code> or <code>'already-set-up'</code>; the page that opened it navigates. <code>already-set-up</code> goes to <code>/login</code>, as the setup form does.</li>
+  <li>After <code>upgrade-running</code> or <code>busy</code>, Try again calls <code>apply</code> with the same id. After <code>expired</code> or <code>not-restored</code>, the admin chooses the file again.</li>
+  <li>Other open tabs need no change: during the swap their calls get 503, and afterwards a 401 sends them to sign in.</li>
+</ul>
+
+<h2>Data</h2>
+<p>No migration. <code>CloseUnfinished</code> uses existing statuses and columns.</p>
+<h3>API</h3>
+<p><code>POST /api/restore</code> (admin) and <code>POST /api/setup/restore</code> (no account exists): the body is the archive.</p>
+<table>
+  <thead><tr><th>Status</th><th>Body</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>200</td><td><code>{"id":"0198…","appVersion":"1.0.0","createdAt":"2026-12-08T10:15:00.000Z"}</code></td><td>Checked and ready to restore</td></tr>
+    <tr><td>409</td><td><code>{"error":"already_set_up"}</code></td><td>Setup route, an account exists</td></tr>
+    <tr><td>415</td><td><code>{"error":"unsupported_media_type"}</code></td><td>Not <code>application/gzip</code></td></tr>
+    <tr><td>422</td><td><code>{"error":"not_a_backup"}</code>, <code>{"error":"corrupted"}</code>, <code>{"error":"newer_version","appVersion":"1.3.0","currentVersion":"1.0.0"}</code></td><td>Rejected file</td></tr>
+    <tr><td>503</td><td><code>{"error":"restoring"}</code></td><td>Another restore is swapping data</td></tr>
+    <tr><td>507</td><td><code>{"error":"disk_full"}</code></td><td>No room in the data volume</td></tr>
+    <tr><td>500</td><td><code>{"error":"internal"}</code></td><td>Anything else; the cause is only logged</td></tr>
+  </tbody>
+</table>
+<p><code>POST /api/restore/{id}</code> and <code>POST /api/setup/restore/{id}</code>: no body.</p>
+<table>
+  <thead><tr><th>Status</th><th>Body</th><th>When</th></tr></thead>
+  <tbody>
+    <tr><td>204</td><td>None; clears the session cookie</td><td>Restored, and dctri runs on the new data</td></tr>
+    <tr><td>404</td><td><code>{"error":"restore_not_found"}</code></td><td>Unknown, replaced or expired upload</td></tr>
+    <tr><td>409</td><td><code>{"error":"upgrade_running"}</code>, <code>{"error":"already_set_up"}</code></td><td>Refused; nothing was stopped</td></tr>
+    <tr><td>503</td><td><code>{"error":"restoring"}</code></td><td>Another restore is swapping data</td></tr>
+    <tr><td>500</td><td><code>{"error":"restore_failed"}</code></td><td>Undone; dctri runs on the previous data</td></tr>
+  </tbody>
+</table>
+<p>401 and 403 come from the existing middleware on the admin routes.</p>
+
+<h2>Edge cases &amp; failure modes</h2>
+<table>
+  <thead><tr><th>Case</th><th>What happens</th><th>What the user sees</th></tr></thead>
+  <tbody>
+    <tr><td>Wrong, damaged or newer file</td><td>422, temporary folder removed</td><td>The reason, and "Choose another file"</td></tr>
+    <tr><td>Data volume too full</td><td>507, temporary folder removed</td><td>"Not enough disk space to restore. …"</td></tr>
+    <tr><td>Connection drops during the upload</td><td>Temporary folder removed</td><td>"Couldn’t upload the backup. …"</td></tr>
+    <tr><td>Connection drops during the swap</td><td>The swap finishes anyway</td><td>"Lost contact with dctri during the restore. …" and Reload page</td></tr>
+    <tr><td>Upgrade running</td><td>409 before anything stops, or the old data starts again if it began at the last moment</td><td>"A container upgrade is running. …"</td></tr>
+    <tr><td>Swap or start fails</td><td>Previous file put back, 500, cause logged. Scans that were running are marked "interrupted by restart".</td><td>"Couldn’t restore the backup. Your data is unchanged. …"</td></tr>
+    <tr><td>dctri is killed before the rename</td><td>Next start uses the previous data</td><td>Connection lost, then the app as before</td></tr>
+    <tr><td>dctri is killed after the rename</td><td>Next start uses the restored data and deletes the previous file</td><td>Connection lost, then the sign-in page</td></tr>
+    <tr><td>Confirm left open for over 30 minutes</td><td>404</td><td>"This upload has expired. …"</td></tr>
+    <tr><td>Someone creates the admin while a setup restore is open</td><td>409, checked again with the gate closed</td><td>The sign-in page</td></tr>
+    <tr><td>Two uploads at once</td><td>Each has its own folder; the last to finish is the one that can be restored</td><td>The other dialog gets "This upload has expired. …"</td></tr>
+    <tr><td>Container healthcheck during the swap</td><td>503 for a few seconds. Docker needs 3 failures 30 s apart to mark it unhealthy.</td><td>Nothing</td></tr>
+    <tr><td>Reverse proxy limits the upload size</td><td>The proxy answers 413</td><td>"Couldn’t upload the backup. …" The README names the proxy setting.</td></tr>
+    <tr><td>Restored schedules on a new host</td><td>They run there as configured</td><td>The schedules, as in the backup</td></tr>
+  </tbody>
+</table>
+
+<h2>Testing plan</h2>
+<h3>Go</h3>
+<ul>
+  <li><code>internal/backup</code>: <code>TestStage_RoundTripFromCreate</code>, <code>TestStage_OlderSchemaIsMigrated</code> (AC 2), <code>TestStage_Rejects</code> (table: plain text, gzip without tar, wrong first entry, extra entry, truncated file, flipped byte, damaged database, manifest and database versions differ, trigger, view, no admin), <code>TestStage_Newer</code> (schema and format, AC 3), <code>TestStage_EmptiesSignInTables</code>, <code>TestStage_UploadBreaksOff</code>, <code>TestStage_NewUploadReplacesOld</code>, <code>TestStage_Expires</code>, <code>TestStage_DiskFull</code></li>
+  <li><code>internal/db</code>: <code>TestReplace_CommitDeletesPrevious</code>, <code>TestReplace_UndoRestoresPrevious</code>, <code>TestReplace_FailedLinkChangesNothing</code>, <code>TestLatestVersion</code></li>
+  <li><code>internal/scan</code>, <code>evaluate</code>, <code>upgrade</code>: <code>TestCloseUnfinished</code> in each: finished rows stay as they are, and nothing is left to recover</li>
+  <li><code>cmd/dctri</code>:
+    <ul>
+      <li><code>TestApply_ReplacesDataAndEndsSessions</code> (AC 1), <code>TestApply_FreshInstall</code> (AC 5)</li>
+      <li><code>TestApply_FailureKeepsPreviousData</code>: a failure injected at stop, WAL check, link, rename and start. After each, the old user can still use their session (AC 4).</li>
+      <li><code>TestApply_RefusedWhileUpgradeRuns</code>, <code>TestApply_FreshRefusedOnceAdminExists</code>: the staged backup is still usable, and the services never stopped</li>
+      <li><code>TestApply_CancelsRunningScan</code>, <code>TestApply_ClientGoneStillFinishes</code>, <code>TestApply_SecondGetsRestoring</code>, <code>TestApply_ShutdownDuringSwap</code></li>
+      <li><code>TestGate_DrainsThenCancels</code>, <code>TestGate_ServesStaticFilesWhileClosed</code></li>
+    </ul>
+  </li>
+  <li><code>internal/httpapi</code>: each status and body in the API tables, <code>TestRestore_AdminOnly</code>, <code>TestRestore_CrossOriginRefused</code>, <code>TestSetupRestore_RefusedOnceSetUp</code></li>
+</ul>
+<h3>Angular</h3>
+<ul>
+  <li><code>restore.service.spec.ts</code>: progress, ready, every status mapping, both URL pairs</li>
+  <li><code>restore-dialog.spec.ts</code>: every mockup state with its exact copy, <code>restore</code> and <code>RESTORE </code> don't enable the button, cancelling aborts the upload, the dialog can't be closed while restoring, focus after each change</li>
+  <li><code>backup-settings-page.spec.ts</code>, <code>setup-page.spec.ts</code>, <code>login-page.spec.ts</code>: card, link, both close results, the restored notice</li>
+</ul>
+<h3>Smoke test and manual checks</h3>
+<ul>
+  <li><code>scripts/smoke.sh</code>: start a fresh container on empty volumes, restore the backup made earlier in the run through <code>/api/setup/restore</code>, sign in with the old admin password, and check that <code>tmp-restore-*</code> and <code>dctri.db.previous</code> are gone</li>
+  <li>Manual: compare each state with its mockup in light and dark. Restore while a scan runs. Back up on Docker and restore on Podman.</li>
+</ul>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Restoring only part of a backup, or merging it with current data</li>
+  <li>Undoing a finished restore, or keeping the previous database</li>
+  <li>Restoring from a URL, S3 or the command line, and encrypted backups</li>
+  <li>An activity log entry: the server log records each restore, as for backups</li>
+</ul>
+
+<h2>Task breakdown</h2>
+<p>Ordered, buildable steps. Each leaves the project compiling:</p>
+<ol>
+  <li>☑ <code>db.LatestVersion</code> and <code>db.Replace</code> with tests</li>
+  <li>☑ <code>CloseUnfinished</code> in <code>scan</code>, <code>evaluate</code> and <code>upgrade</code>, and <code>upgrade.AnyRunning</code>, with tests</li>
+  <li>☑ <code>backup.Restorer</code>: unpack, checks, migration, expiry, leftovers, with tests</li>
+  <li>☑ Split <code>serve</code> into <code>startApp</code> and <code>app.stop</code>, with no change in behavior</li>
+  <li>☑ Gate and supervisor with <code>Apply</code>, including every failure test</li>
+  <li>☑ The four restore routes and handlers, wired in <code>main.go</code>, with tests</li>
+  <li>☑ <code>RestoreService</code> with specs</li>
+  <li>☑ <code>RestoreDialog</code> with specs, matching the mockups</li>
+  <li>☑ Restore card on Settings → Backup, link on the setup page, notice on the sign-in page, with specs</li>
+  <li>☑ Smoke test step. README: a Restore section (what is replaced, new hosts, proxy upload limits, disk space, scripting), the setup section and the Layout list</li>
+</ol>
+</main>
+<section id="mockups">
+<h2>UI mockups</h2>
+<figure class="mockup" id="mockup-backup-restore-card" data-screen="backup" data-state="content" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Settings → Backup — with the Restore card</figcaption>
+  <div class="frame frame-desktop">
+    <div class="app" data-component="AppShell">
+      <nav class="side" aria-label="Main"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>Images</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V4h8v3M3 12h18"/></svg>Containers</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Scans</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Schedules</a><a class="nav"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c3 .1 5.5 1.8 5.5 4.9"/></svg>Users</a><a class="nav on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</a></nav>
+      <div class="main">
+        <div class="top"><span class="host"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Host: <strong>Podman 5.4.2</strong></span><span class="topr"><span class="who"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>admin</span><span class="btn text" data-component="MatButton:stitched">Log out</span></span></div>
+        <div class="content" data-component="SettingsPage"><h3>Settings</h3><nav class="tabs" aria-label="Settings"><a class="tab">Password</a><a class="tab on" aria-current="page">Backup</a></nav>
+          <div data-component="BackupSettingsPage"><section class="card"><h4>Download backup</h4><p>Users, scan history, schedules and settings in one file. Container images, volumes and the Trivy cache are not included.</p><div class="banner" data-component="Banner:warn">The file contains password hashes. Store it somewhere safe.</div><span class="btn pri" role="button" data-component="MatButton:filled">Download backup</span></section><section class="card"><h4>Restore from backup</h4><p>Replace all of dctri’s data with a backup file, for example after moving to a new host. You can check the file before anything changes.</p><span class="btn text " role="button" data-component="MatButton:stitched">Restore from backup…</span></section></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="mockup" id="mockup-restore-choose" data-screen="restore" data-state="choose" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — choose a file</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><p>Choose a <code>dctri-backup-….tar.gz</code> file. dctri checks it first; nothing changes until you confirm.</p><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Cancel</span><span class="btn pri" role="button" data-component="MatButton:filled">Choose file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-uploading" data-screen="restore" data-state="uploading" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — uploading</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><p>File: <code class="file">dctri-backup-20261208-101500.tar.gz</code></p><div class="bar" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" aria-label="Upload"><i style="width:62%"></i></div><p class="prog" role="status"><span>Uploading…</span><span>62%</span></p><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Cancel</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-checking" data-screen="restore" data-state="checking" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — checking</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><p>File: <code class="file">dctri-backup-20261208-101500.tar.gz</code></p><p class="work" role="status"><span class="spin"></span>Checking the backup…</p><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Cancel</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-confirm-empty" data-screen="restore" data-state="confirm-empty" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — confirm, nothing typed yet</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><p>File: <code class="file">dctri-backup-20261208-101500.tar.gz</code></p><p class="muted">dctri 1.0.0 · created <time datetime="2026-12-08T10:15:00.000Z">2026-12-08 10:15</time></p><div class="banner err" data-component="Banner:err"><strong>All current users, scans, schedules and settings will be replaced.</strong> Everyone will be signed out, and running scans are cancelled. To keep the current data, download a backup first.</div><div class="field" data-component="FormField"><label>Type RESTORE to confirm</label><div class="control mono focus" data-component="FieldControl">&nbsp;</div></div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Cancel</span><span class="btn text danger off" role="button" data-component="MatButton:stitched danger">Restore</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-confirm" data-screen="restore" data-state="confirm" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — confirm</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><p>File: <code class="file">dctri-backup-20261208-101500.tar.gz</code></p><p class="muted">dctri 1.0.0 · created <time datetime="2026-12-08T10:15:00.000Z">2026-12-08 10:15</time></p><div class="banner err" data-component="Banner:err"><strong>All current users, scans, schedules and settings will be replaced.</strong> Everyone will be signed out, and running scans are cancelled. To keep the current data, download a backup first.</div><div class="field" data-component="FormField"><label>Type RESTORE to confirm</label><div class="control mono focus" data-component="FieldControl">RESTORE</div></div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Cancel</span><span class="btn text danger" role="button" data-component="MatButton:stitched danger">Restore</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-confirm-setup" data-screen="restore" data-state="confirm-setup" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — confirm, opened from setup</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><p>File: <code class="file">dctri-backup-20261208-101500.tar.gz</code></p><p class="muted">dctri 1.0.0 · created <time datetime="2026-12-08T10:15:00.000Z">2026-12-08 10:15</time></p><div class="banner info" data-component="Banner:info">dctri will use the users, scans, schedules and settings in this backup. You’ll sign in with an account from it.</div><div class="field" data-component="FormField"><label>Type RESTORE to confirm</label><div class="control mono focus" data-component="FieldControl">RESTORE</div></div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Cancel</span><span class="btn text danger" role="button" data-component="MatButton:stitched danger">Restore</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-restoring" data-screen="restore" data-state="restoring" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — restoring</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><p>File: <code class="file">dctri-backup-20261208-101500.tar.gz</code></p><p class="muted">dctri 1.0.0 · created <time datetime="2026-12-08T10:15:00.000Z">2026-12-08 10:15</time></p><div class="banner err" data-component="Banner:err"><strong>All current users, scans, schedules and settings will be replaced.</strong> Everyone will be signed out, and running scans are cancelled. To keep the current data, download a backup first.</div><div class="field" data-component="FormField"><label>Type RESTORE to confirm</label><div class="control mono" data-component="FieldControl">RESTORE</div></div><p class="muted" role="status">This can take a minute. Keep this page open.</p><div class="actions"><span class="btn text off" role="button" data-component="MatButton:stitched">Cancel</span><span class="btn text danger busy" role="button" data-component="MatButton:stitched danger"><span class="spin"></span>Restoring…</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-rejected" data-screen="restore" data-state="rejected-newer" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — rejected: newer version</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>This backup was made by dctri 1.3.0, newer than this install (1.0.0).</strong> Upgrade dctri first. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-rejected-not-a-backup" data-screen="restore" data-state="rejected-not-a-backup" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — rejected: not a backup</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>This isn’t a dctri backup.</strong> Choose a <code>dctri-backup-….tar.gz</code> file downloaded from Settings → Backup. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-rejected-corrupted" data-screen="restore" data-state="rejected-corrupted" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — rejected: damaged</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>This backup is damaged.</strong> Its contents are incomplete or can’t be read. Try another copy of the file. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-error-disk-full" data-screen="restore" data-state="error-disk-full" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — error: data volume full</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>Not enough disk space to restore.</strong> dctri needs free space in its data volume, about twice the size of the backup’s database. Free some space, then try again. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-error-upload" data-screen="restore" data-state="error-unreachable" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — error: upload unreachable</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t upload the backup.</strong> The server didn’t respond or the connection dropped. Check that the dctri container is running with <code>docker compose ps</code>, then try again. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-error-server" data-screen="restore" data-state="error-server" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — error: server, while checking</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t check the backup.</strong> Something went wrong on the server. Check the logs with <code>docker compose logs dctri</code>, then try again. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-error-upgrade" data-screen="restore" data-state="error-upgrade-running" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — error: upgrade running</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>A container upgrade is running.</strong> Wait until it finishes, then try again. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Try again</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-error-busy" data-screen="restore" data-state="error-busy" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — error: another restore</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>Another restore is running.</strong> Wait a minute, then try again.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Try again</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-error-expired" data-screen="restore" data-state="error-expired" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — error: upload expired</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>This upload has expired.</strong> Uploaded backups are kept for 30 minutes, and a newer upload replaces them. Choose the file again. Nothing was changed.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-error-failed" data-screen="restore" data-state="error-not-restored" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — error: restore undone</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>Couldn’t restore the backup. Your data is unchanged.</strong> Scans that were running have stopped. Check the logs with <code>docker compose logs dctri</code>, then try again.</div><div class="actions"><span class="btn text " role="button" data-component="MatButton:stitched">Close</span><span class="btn text " role="button" data-component="MatButton:stitched">Choose another file</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-restore-lost" data-screen="restore" data-state="lost" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Restore backup dialog — connection lost while restoring</figcaption>
+  <div class="frame frame-desktop"><div class="overlay"><div class="dialog" role="dialog" data-component="new:RestoreDialog"><h3>Restore backup</h3><div class="banner err" role="alert" data-component="Banner:err"><strong>Lost contact with dctri during the restore.</strong> It may still have finished. Reload the page: if it worked, you’ll be asked to sign in.</div><div class="actions"><span class="btn pri" role="button" data-component="MatButton:filled">Reload page</span></div></div></div></div>
+</figure>
+<figure class="mockup" id="mockup-setup-restore-link" data-screen="setup" data-state="restore-link" data-viewport="desktop" data-fidelity="build">
+  <figcaption>First-run setup — with the restore link</figcaption>
+  <div class="frame frame-desktop"><div class="center" data-component="CenteredCardLayout"><section class="card" data-component="SetupPage"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><h3>Create the admin account</h3><p class="muted">No users exist yet. This account manages other users.</p><div class="field" data-component="FormField"><label>Username</label><div class="control" data-component="FieldControl"><span></span></div><div class=hint>3–32 characters: letters, numbers, dots, dashes or underscores</div></div><div class="field" data-component="FormField"><label>Password</label><div class="control" data-component="FieldControl"><span></span><span class=reveal>Show</span></div><div class=hint>At least 12 characters</div></div><div class="field" data-component="FormField"><label>Confirm password</label><div class="control" data-component="FieldControl"><span></span><span class=reveal>Show</span></div></div><span class="btn pri" role="button" data-component="MatButton:filled">Create admin and sign in</span><p class="setupfoot"><span>Moving from another host?</span> <span class="link" role="button">Restore from backup</span></p></section></div></div>
+</figure>
+<figure class="mockup" id="mockup-login-restored" data-screen="login" data-state="restored" data-viewport="desktop" data-fidelity="build">
+  <figcaption>Sign in — after a restore</figcaption>
+  <div class="frame frame-desktop"><div class="center" data-component="CenteredCardLayout"><section class="card" data-component="LoginPage"><div class="brand"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> dctri</div><h3>Sign in</h3><div class="banner ok" role="status" data-component="Banner:ok"><strong>Backup restored.</strong> Sign in with an account from the backup.</div><div class="field" data-component="FormField"><label>Username</label><div class="control" data-component="FieldControl"><span></span></div></div><div class="field" data-component="FormField"><label>Password</label><div class="control" data-component="FieldControl"><span></span><span class=reveal>Show</span></div></div><span class="btn pri" role="button" data-component="MatButton:filled">Sign in</span><p class="setupfoot"><span class="link">Server status</span></p></section></div></div>
+</figure>
+</section>
+</body>
+</html>

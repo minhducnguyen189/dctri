@@ -1,5 +1,6 @@
 // Package backup makes the downloadable backup of dctri's data (story 024): a
-// .tar.gz with a manifest and a snapshot of the database.
+// .tar.gz with a manifest and a snapshot of the database. It also checks an
+// uploaded one and gets it ready to be restored (story 025).
 package backup
 
 import (
@@ -41,7 +42,7 @@ const (
 // sign-in throttling, so a restore can't bring back an old lockout.
 var omitted = []string{"sessions", "login_failures", "login_lockouts"}
 
-// ErrDiskFull means the data volume has no room for the snapshot.
+// ErrDiskFull means the data volume has no room for the snapshot or upload.
 var ErrDiskFull = errors.New("not enough disk space")
 
 // Manifest describes a backup.
@@ -71,8 +72,10 @@ func New(dbPath, dataDir, appVersion string, loc *time.Location, now func() time
 
 // RemoveLeftovers deletes working directories a crash left behind. Call it at
 // startup, before serving.
-func (s *Service) RemoveLeftovers() error {
-	dirs, err := filepath.Glob(filepath.Join(s.dataDir, workDirPattern))
+func (s *Service) RemoveLeftovers() error { return removeDirs(s.dataDir, workDirPattern) }
+
+func removeDirs(parent, pattern string) error {
+	dirs, err := filepath.Glob(filepath.Join(parent, pattern))
 	if err != nil {
 		return err
 	}
@@ -103,10 +106,7 @@ func (s *Service) Create(ctx context.Context) (*Backup, error) {
 	}
 	b := &Backup{release: func() { <-s.slot }}
 	if err := s.fill(ctx, b); err != nil {
-		if isDiskFull(err) {
-			err = fmt.Errorf("%w: %w", ErrDiskFull, err)
-		}
-		return nil, errors.Join(err, b.Close())
+		return nil, errors.Join(diskFull(err), b.Close())
 	}
 	return b, nil
 }
@@ -184,6 +184,14 @@ func (b *Backup) Close() error {
 		return nil
 	}
 	return os.RemoveAll(b.dir)
+}
+
+// diskFull marks err as ErrDiskFull when that is its cause.
+func diskFull(err error) error {
+	if isDiskFull(err) {
+		return fmt.Errorf("%w: %w", ErrDiskFull, err)
+	}
+	return err
 }
 
 func isDiskFull(err error) bool {

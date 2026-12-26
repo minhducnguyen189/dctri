@@ -202,6 +202,9 @@ func (s *Service) Busy(ctx context.Context, containerID string) (bool, error) {
 	return s.store.busy(ctx, containerID)
 }
 
+// AnyRunning reports whether any upgrade is running.
+func (s *Service) AnyRunning(ctx context.Context) (bool, error) { return s.store.anyRunning(ctx) }
+
 // Get returns one upgrade with its log lines, or ErrNotFound.
 func (s *Service) Get(ctx context.Context, id string) (Upgrade, error) {
 	u, err := s.store.get(ctx, id)

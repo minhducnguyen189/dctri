@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { AuthService } from '../core/auth/auth.service';
 import { SETUP_URL, SetupService } from '../core/setup/setup.service';
+import { RestoreLauncher } from '../shared/restore-dialog/restore-launcher';
 import { MESSAGES, SetupPage } from './setup-page';
 
 describe('SetupPage', () => {
@@ -190,5 +191,15 @@ describe('SetupPage', () => {
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     expect(toggle.textContent?.trim()).toBe('Hide');
     expect(input('confirm').type).toBe('password');
+  });
+
+  it('AC 5: offers to restore a backup instead', () => {
+    const open = vi.spyOn(TestBed.inject(RestoreLauncher), 'open').mockResolvedValue();
+    const foot = el.querySelector('.foot')!;
+    expect(foot.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Moving from another host? Restore from backup',
+    );
+    foot.querySelector('button')!.click();
+    expect(open).toHaveBeenCalledExactlyOnceWith('setup');
   });
 });

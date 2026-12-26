@@ -7,6 +7,7 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { BACKUP_URL } from '../core/backup/backup.service';
+import { RestoreLauncher } from '../shared/restore-dialog/restore-launcher';
 import { BackupSettingsPage } from './backup-settings-page';
 
 const NAME = 'dctri-backup-20261225-143005.tar.gz';
@@ -136,6 +137,19 @@ describe('BackupSettingsPage', () => {
     expect(result()).toBeNull();
     await succeed(retry);
     expect(result()?.classList).toContain('ok');
+  });
+
+  it('restore: explains itself and opens the dialog', () => {
+    const open = vi.spyOn(TestBed.inject(RestoreLauncher), 'open').mockResolvedValue();
+    const card = el.querySelector('[aria-labelledby="restore-heading"]')!;
+    expect(text(card.querySelector('h2'))).toBe('Restore from backup');
+    expect(text(card.querySelector('p'))).toBe(
+      'Replace all of dctri’s data with a backup file, for example after moving to a new host. You can check the file before anything changes.',
+    );
+    const restore = card.querySelector('button')!;
+    expect(text(restore)).toBe('Restore from backup…');
+    restore.click();
+    expect(open).toHaveBeenCalledExactlyOnceWith('settings');
   });
 
   it('leaving the page cancels the request', async () => {
