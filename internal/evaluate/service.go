@@ -158,6 +158,13 @@ func (s *Service) List(ctx context.Context, imageID string) ([]View, error) {
 	return out, nil
 }
 
+func (s *Service) pollInterval() time.Duration {
+	if s.PollInterval > 0 {
+		return s.PollInterval
+	}
+	return DefaultPollInterval
+}
+
 func (s *Service) view(ctx context.Context, e Evaluation, user *string) (View, error) {
 	v := View{Evaluation: e, Username: user}
 	if e.CurrentScanReused && e.CurrentScanID != nil {
@@ -203,10 +210,7 @@ func (s *Service) view(ctx context.Context, e Evaluation, user *string) (View, e
 
 // Run processes evaluations one at a time until ctx ends.
 func (s *Service) Run(ctx context.Context) {
-	poll := s.PollInterval
-	if poll <= 0 {
-		poll = DefaultPollInterval
-	}
+	poll := s.pollInterval()
 	timer := time.NewTimer(poll)
 	defer timer.Stop()
 	for ctx.Err() == nil {

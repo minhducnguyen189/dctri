@@ -90,6 +90,9 @@ func (c Config) DBPath() string {
 
 // HealthURL is the local URL the healthcheck subcommand calls.
 func (c Config) HealthURL() string {
-	_, port, _ := net.SplitHostPort(c.Addr)
-	return "http://127.0.0.1:" + port + "/api/health"
+	host, port, _ := net.SplitHostPort(c.Addr)
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1" // listening on every address
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/api/health"
 }

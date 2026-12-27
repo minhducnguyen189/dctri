@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, finalize, tap } from 'rxjs';
+import { Observable, Subscription, finalize, tap } from 'rxjs';
 
+import { AuthService } from '../auth/auth.service';
 import { pollWhile } from './poll';
 import { EnqueueResult, ScanJob, isActive } from './scans.model';
 import { ScansService } from './scans.service';
@@ -14,10 +15,12 @@ import { ScansService } from './scans.service';
  */
 @Injectable({ providedIn: 'root' })
 export class ScanStatusService {
+  private readonly auth = inject(AuthService);
   private readonly scans = inject(ScansService);
   private readonly _latest = signal<ReadonlyMap<string, ScanJob>>(new Map());
   private readonly _succeeded = signal<ReadonlyMap<string, ScanJob>>(new Map());
   private loading = false;
+  private request?: Subscription;
 
   /** Newest job per image id. */
   readonly latest = this._latest.asReadonly();
@@ -26,7 +29,11 @@ export class ScanStatusService {
   readonly anyActive = computed(() => [...this._latest().values()].some((j) => isActive(j)));
 
   constructor() {
-    pollWhile(this.anyActive, () => this.load());
+    // This service outlives the pages: signed out, every poll would be a 401.
+    pollWhile(
+      computed(() => this.anyActive() && this.auth.user() !== null),
+      () => this.load(),
+    );
   }
 
   /**
@@ -36,7 +43,7 @@ export class ScanStatusService {
   load(): void {
     if (this.loading) return;
     this.loading = true;
-    this.scans
+    this.request = this.scans
       .latest()
       .pipe(finalize(() => (this.loading = false)))
       .subscribe((r) => {
@@ -54,6 +61,12 @@ export class ScanStatusService {
         const next = new Map(this._latest());
         for (const { created: _, ...job } of r.jobs) next.set(job.imageId, job);
         this._latest.set(next);
+        // An answer from before these jobs existed would drop them again, and
+        // with them the polling.
+        if (this.loading) {
+          this.request?.unsubscribe();
+          this.load();
+        }
       }),
     );
   }

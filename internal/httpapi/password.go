@@ -29,6 +29,11 @@ func (h *passwordHandler) change(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user, _ := auth.UserFrom(ctx)
 	key := auth.UsernameKey(user.Username)
+	release, err := h.deps.Limiter.Acquire(ctx, key)
+	if err != nil {
+		return // the client is gone
+	}
+	defer release()
 	until, locked, err := h.deps.Limiter.Check(ctx, key)
 	if err != nil {
 		h.internal(w, "change password: check lockout", err) // fail closed

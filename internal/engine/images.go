@@ -70,7 +70,7 @@ func (c *Client) doWithin(ctx context.Context, timeout time.Duration, fn func(co
 	if err == nil {
 		return nil
 	}
-	err = c.fail(api, err)
+	err = c.fail(ctx, api, err)
 	if fresh || ctx.Err() != nil || !isUnavailable(err) {
 		return err
 	}
@@ -78,7 +78,7 @@ func (c *Client) doWithin(ctx context.Context, timeout time.Duration, fn func(co
 		return err
 	}
 	if err = fn(ctx, api); err != nil {
-		return c.fail(api, err)
+		return c.fail(ctx, api, err)
 	}
 	return nil
 }

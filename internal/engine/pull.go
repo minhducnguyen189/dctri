@@ -67,7 +67,7 @@ func (c *Client) PullImage(ctx context.Context, ref string, progress func(PullPr
 	}
 	resp, err := api.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
-		return PullResult{}, c.pullFailure(api, err)
+		return PullResult{}, c.pullFailure(ctx, api, err)
 	}
 	defer resp.Close()
 
@@ -75,7 +75,7 @@ func (c *Client) PullImage(ctx context.Context, ref string, progress func(PullPr
 	last := time.Time{}
 	for msg, err := range resp.JSONMessages(ctx) {
 		if err != nil {
-			return PullResult{}, c.pullFailure(api, err)
+			return PullResult{}, c.pullFailure(ctx, api, err)
 		}
 		if msg.Error != nil {
 			return PullResult{}, classifyPull(msg.Error.Message)
@@ -91,7 +91,7 @@ func (c *Client) PullImage(ctx context.Context, ref string, progress func(PullPr
 
 	img, err := api.ImageInspect(ctx, ref)
 	if err != nil {
-		return PullResult{}, c.pullFailure(api, err)
+		return PullResult{}, c.pullFailure(ctx, api, err)
 	}
 	return PullResult{ImageID: img.InspectResponse.ID, Size: img.InspectResponse.Size, Downloaded: t.downloaded}, nil
 }
@@ -119,8 +119,8 @@ func (c *Client) LocalImageID(ctx context.Context, ref string) (string, bool, er
 
 // pullFailure turns an error from the pull request into ErrUnavailable (the
 // engine couldn't be reached) or a *PullError (the engine answered).
-func (c *Client) pullFailure(api *client.Client, err error) error {
-	if err = c.fail(api, err); isUnavailable(err) {
+func (c *Client) pullFailure(ctx context.Context, api *client.Client, err error) error {
+	if err = c.fail(ctx, api, err); isUnavailable(err) {
 		return err
 	}
 	var pe *PullError

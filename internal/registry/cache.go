@@ -39,9 +39,10 @@ type entry struct {
 }
 
 // Cache keeps tag lists in memory for TTL. A rate-limit error is remembered
-// until its Retry-After (at least a minute) and returned again without a
-// request, even on refresh; other errors are not cached. Concurrent misses
-// for one repository share a single fetch.
+// until its Retry-After (at least a minute) and returned instead of a request,
+// even on refresh, but a list that is still fresh is served all the same.
+// Other errors are not cached. Concurrent misses for one repository share a
+// single fetch.
 type Cache struct {
 	Fetch Fetcher
 	TTL   time.Duration    // 0 = DefaultTTL
@@ -73,18 +74,18 @@ func (c *Cache) Tags(ctx context.Context, repo Repo, refresh bool) (List, error)
 	now := c.now()
 	c.mu.Lock()
 	if e := c.entries[key]; e != nil {
-		if e.limited != nil && now.Before(e.holdUntil) {
-			err := *e.limited
-			err.RetryAfter = e.holdUntil.Sub(now)
-			c.mu.Unlock()
-			return List{}, &err
-		}
 		if !refresh && !e.list.FetchedAt.IsZero() && now.Sub(e.list.FetchedAt) < c.ttl() {
 			e.touched = now
 			l := e.list
 			l.Cached = true
 			c.mu.Unlock()
 			return l, nil
+		}
+		if e.limited != nil && now.Before(e.holdUntil) {
+			err := *e.limited
+			err.RetryAfter = e.holdUntil.Sub(now)
+			c.mu.Unlock()
+			return List{}, &err
 		}
 	}
 	c.mu.Unlock()

@@ -276,11 +276,7 @@ func TestScansLatest(t *testing.T) {
 	admin := e.adminToken(t)
 	out := e.postScans(t, admin, hexID("a"))
 	e.finish(t, out.Jobs[0].ID, "succeeded", "2026-12-12T10:00:00.000Z")
-	if _, err := e.conn.Exec(`INSERT INTO scan_vulnerabilities (id, scan_id, target, vulnerability_id, pkg_name,
-		installed_version, severity) VALUES ('00000000-0000-7000-8000-000000000001', ?, 'os', 'CVE-1', 'openssl', '3.0', 'HIGH')`,
-		out.Jobs[0].ID); err != nil {
-		t.Fatal(err)
-	}
+	e.insertVuln(t, "00000000-0000-7000-8000-000000000001", out.Jobs[0].ID, "os", "CVE-1", "openssl", "", "HIGH")
 	e.postScans(t, admin, hexID("b"))
 	rec := e.do(http.MethodGet, "/api/scans/latest", "", withCookie(admin))
 	if rec.Code != http.StatusOK {
@@ -332,7 +328,7 @@ func TestScansLatest_Internal500(t *testing.T) {
 	admin := e.adminToken(t)
 	id := e.postScans(t, admin, hexID("a")).Jobs[0].ID
 	e.finish(t, id, "succeeded", "2026-12-12T10:00:00.000Z")
-	if _, err := e.conn.Exec(`DROP TABLE scan_vulnerabilities`); err != nil {
+	if _, err := e.conn.Exec(`ALTER TABLE scan_jobs RENAME COLUMN high_count TO broken`); err != nil {
 		t.Fatal(err)
 	}
 	if rec := e.do(http.MethodGet, "/api/scans/latest", "", withCookie(admin)); rec.Code != http.StatusInternalServerError {

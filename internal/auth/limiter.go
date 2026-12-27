@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,47 @@ func UsernameKey(username string) string {
 type LoginLimiter struct {
 	DB  *sql.DB
 	Now func() time.Time // defaults to time.Now
+
+	mu   sync.Mutex
+	keys map[string]*keyLock // the keys with an attempt in progress
+}
+
+type keyLock struct {
+	turn chan struct{} // buffered(1): held by the attempt in progress
+	uses int           // that attempt and the ones waiting
+}
+
+// Acquire waits until no other attempt for key is in progress. Hold it from
+// Check until the outcome is recorded: attempts sent at the same time would
+// otherwise all pass Check before any of them counts. It fails only when ctx
+// ends first.
+func (l *LoginLimiter) Acquire(ctx context.Context, key string) (release func(), err error) {
+	l.mu.Lock()
+	k := l.keys[key]
+	if k == nil {
+		if l.keys == nil {
+			l.keys = map[string]*keyLock{}
+		}
+		k = &keyLock{turn: make(chan struct{}, 1)}
+		l.keys[key] = k
+	}
+	k.uses++
+	l.mu.Unlock()
+
+	leave := func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if k.uses--; k.uses == 0 {
+			delete(l.keys, key)
+		}
+	}
+	select {
+	case k.turn <- struct{}{}:
+		return func() { <-k.turn; leave() }, nil
+	case <-ctx.Done():
+		leave()
+		return nil, ctx.Err()
+	}
 }
 
 func (l *LoginLimiter) now() time.Time {

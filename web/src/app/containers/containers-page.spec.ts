@@ -572,6 +572,18 @@ describe('ContainersPage', () => {
       expect(listUpgrades).toHaveBeenCalledTimes(n);
     });
 
+    it('waits for an answer slower than the poll interval', async () => {
+      await openRunning();
+      const slow = new Subject<ListUpgradesResult>();
+      listUpgrades.mockReturnValueOnce(slow);
+      vi.advanceTimersByTime(2 * SCAN_POLL_MS);
+      expect(slow.observed).toBe(true);
+      slow.next({ kind: 'ok', upgrades: [upgraded()] });
+      slow.complete();
+      await harness.fixture.whenStable();
+      expect(noticeText()).toContain('web upgraded');
+    });
+
     it('keeps the last progress when a poll fails, and goes on polling', async () => {
       await openRunning();
       upgradesNow = { kind: 'failed' };

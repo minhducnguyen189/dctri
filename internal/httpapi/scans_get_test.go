@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -32,6 +33,12 @@ func (e *authEnv) insertVuln(t *testing.T, id, scanID, target, cve, pkg, fixed, 
 		installed_version, fixed_version, severity, title, primary_url)
 		VALUES (?, ?, ?, ?, ?, '1.0', ?, ?, 'title', 'https://example.test/'||?)`,
 		id, scanID, target, cve, pkg, fixed, sev, cve); err != nil {
+		t.Fatal(err)
+	}
+	// Saving a scan stores its counts too: one per finding, whatever its targets.
+	if _, err := e.conn.Exec(`UPDATE scan_jobs SET `+strings.ToLower(sev)+`_count = (SELECT count(*) FROM (
+		SELECT DISTINCT vulnerability_id, pkg_name, installed_version FROM scan_vulnerabilities
+		WHERE scan_id = scan_jobs.id AND severity = ?)) WHERE id = ?`, sev, scanID); err != nil {
 		t.Fatal(err)
 	}
 }

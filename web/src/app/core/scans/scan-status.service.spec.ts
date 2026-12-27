@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 
+import { AuthService } from '../auth/auth.service';
 import { ScanStatusService } from './scan-status.service';
 import { hexId, job } from './scans.fixtures';
 import { SCAN_POLL_MS, SCANS_LATEST_URL, SCANS_URL } from './scans.model';
@@ -138,5 +139,25 @@ describe('ScanStatusService', () => {
     svc.load();
     svc.load();
     http.expectOne(SCANS_LATEST_URL).flush({ scans: [], succeeded: [] });
+  });
+
+  it('stops polling once the user is signed out', () => {
+    loadWith(job({ status: 'running' }));
+    TestBed.inject(AuthService).signedOut();
+    TestBed.tick();
+    tick();
+    http.expectNone(SCANS_LATEST_URL);
+  });
+
+  it('a load from before the scan was queued does not hide the new job', () => {
+    svc.load();
+    const early = http.expectOne(SCANS_LATEST_URL);
+    svc.scan([hexId('a')]).subscribe();
+    const queued = job({ id: 'new', status: 'queued' });
+    http.expectOne(SCANS_URL).flush({ jobs: [{ ...queued, created: true }], missing: [] });
+    if (!early.cancelled) early.flush({ scans: [], succeeded: [] });
+    expect(svc.latest().get(hexId('a'))).toEqual(queued);
+    http.expectOne(SCANS_LATEST_URL).flush({ scans: [queued], succeeded: [] });
+    expect(svc.anyActive()).toBe(true);
   });
 });

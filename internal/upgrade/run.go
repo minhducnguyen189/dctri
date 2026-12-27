@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -338,14 +339,35 @@ func (s *Service) findNew(ctx context.Context, u Upgrade) (string, error) {
 	return "", fmt.Errorf("another container is now named “%s”", u.ContainerName)
 }
 
+// saveEnd stores how u ended, trying again until the database takes it (it may
+// be full) or ctx ends: left running, the row would block the container's next
+// upgrade and every restore until a restart.
+func (s *Service) saveEnd(ctx context.Context, log *slog.Logger, u Upgrade) {
+	for {
+		save, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
+		err := s.store.finish(save, u, s.clock())
+		cancel()
+		if err == nil {
+			return
+		}
+		log.Error("upgrade result not saved", "err", err, "status", u.Status)
+		if errors.Is(err, errNotRunning) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(s.RetryInterval):
+		}
+	}
+}
+
 // finish stores how u ended and records the activity.
 func (s *Service) finish(ctx context.Context, u Upgrade) {
 	log := s.logger().With("upgrade", u.ID, "container", u.ContainerName)
+	s.saveEnd(ctx, log, u)
 	save, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTimeout)
 	defer cancel()
-	if err := s.store.finish(save, u, s.clock()); err != nil {
-		log.Error("upgrade result not saved", "err", err, "status", u.Status)
-	}
 	entry := activity.Entry{
 		Action: activity.ContainerUpgrade, TargetID: u.OldContainerID, TargetName: u.ContainerName, Result: activity.ResultOK,
 		Message: u.OldImageRef + " → " + engine.ShortRef(u.NewImageRef),

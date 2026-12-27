@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/engine"
@@ -35,13 +36,8 @@ func (s *Service) run(parent context.Context, e Evaluation) {
 		// Shutting down: leave it running; RecoverInterrupted marks it next start.
 		return
 	}
-	// Record the end even if ctx timed out.
-	done, stop := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
-	defer stop()
 	if err == nil {
-		if err := s.store.finishSucceeded(done, e.ID, s.clock()); err != nil {
-			log.Error("evaluator: finish", "err", err)
-		}
+		s.save(parent, log, func(ctx context.Context) error { return s.store.finishSucceeded(ctx, e.ID, s.clock()) })
 		log.Info("evaluation succeeded")
 		return
 	}
@@ -53,8 +49,29 @@ func (s *Service) run(parent context.Context, e Evaluation) {
 		}
 	}
 	log.Warn("evaluation failed", "code", f.code, "err", f.msg)
-	if err := s.store.finishFailed(done, e.ID, f.code, f.msg, s.clock()); err != nil {
+	s.save(parent, log, func(ctx context.Context) error { return s.store.finishFailed(ctx, e.ID, f.code, f.msg, s.clock()) })
+}
+
+// save records an evaluation's end, trying again until the database takes it
+// (it may be full) or parent ends: left running, the tag could not be
+// evaluated again before a restart.
+func (s *Service) save(parent context.Context, log *slog.Logger, finish func(context.Context) error) {
+	for {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
+		err := finish(ctx)
+		cancel()
+		if err == nil {
+			return
+		}
 		log.Error("evaluator: finish", "err", err)
+		if errors.Is(err, errNotRunning) {
+			return
+		}
+		select {
+		case <-parent.Done():
+			return
+		case <-time.After(s.pollInterval()):
+		}
 	}
 }
 
