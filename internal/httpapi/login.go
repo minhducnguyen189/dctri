@@ -15,6 +15,9 @@ import (
 
 // LoginLimiter is the failed-login counter the handlers need. *auth.LoginLimiter implements it.
 type LoginLimiter interface {
+	// Acquire makes attempts for one key take turns, from Check to the
+	// recorded outcome.
+	Acquire(ctx context.Context, key string) (release func(), err error)
 	Check(ctx context.Context, key string) (lockedUntil time.Time, locked bool, err error)
 	// RecordFailure reports whether this failure started a lockout.
 	RecordFailure(ctx context.Context, key string) (locked bool, err error)
@@ -53,6 +56,11 @@ func (h *loginHandler) login(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	key := auth.UsernameKey(in.Username)
+	release, err := h.deps.Limiter.Acquire(ctx, key)
+	if err != nil {
+		return // the client is gone
+	}
+	defer release()
 	until, locked, err := h.deps.Limiter.Check(ctx, key)
 	if err != nil {
 		h.internal(w, "login: check lockout", err) // fail closed

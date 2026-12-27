@@ -34,7 +34,11 @@ type Worker struct {
 	Timeout      time.Duration // 0 means DefaultTimeout
 	PollInterval time.Duration // 0 means DefaultPollInterval
 	Logger       *slog.Logger  // nil means slog.Default()
+
+	unsaved *failure // a job whose end couldn't be stored yet
 }
+
+type failure struct{ id, msg string }
 
 func (w *Worker) timeout() time.Duration {
 	if w.Timeout > 0 {
@@ -63,13 +67,15 @@ func (w *Worker) Run(ctx context.Context) {
 	timer := time.NewTimer(poll)
 	defer timer.Stop()
 	for ctx.Err() == nil {
-		job, ok, err := w.Queue.store.claimNext(ctx, w.now())
-		if err != nil && ctx.Err() == nil {
-			w.logger().Error("scan worker: claim", "err", err)
-		}
-		if ok {
-			w.runJob(ctx, job)
-			continue
+		if w.saveFailure(ctx) {
+			job, ok, err := w.Queue.store.claimNext(ctx, w.now())
+			if err != nil && ctx.Err() == nil {
+				w.logger().Error("scan worker: claim", "err", err)
+			}
+			if ok {
+				w.runJob(ctx, job)
+				continue
+			}
 		}
 		timer.Reset(poll)
 		select {
@@ -78,6 +84,21 @@ func (w *Worker) Run(ctx context.Context) {
 		case <-timer.C:
 		}
 	}
+}
+
+// saveFailure tries again to end a job whose end the database refused, say
+// because the disk was full. Left running, it would block every later scan of
+// its image until a restart.
+func (w *Worker) saveFailure(ctx context.Context) (saved bool) {
+	if w.unsaved == nil {
+		return true
+	}
+	err := w.Queue.store.finishFailed(ctx, w.unsaved.id, w.unsaved.msg, w.now())
+	if err != nil && !errors.Is(err, errNotRunning) {
+		return false
+	}
+	w.unsaved = nil
+	return true
 }
 
 // runJob runs one claimed job and records how it ended.
@@ -96,6 +117,7 @@ func (w *Worker) runJob(parent context.Context, job Job) {
 		}
 		if err := w.Queue.store.finishFailed(parent, job.ID, msg, w.now()); err != nil {
 			log.Error("scan: record failure", "err", err)
+			w.unsaved = &failure{job.ID, msg}
 			return
 		}
 		log.Warn("scan failed", "error", msg)

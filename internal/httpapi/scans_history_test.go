@@ -99,7 +99,7 @@ func TestScanHistoryInvalidRepository(t *testing.T) {
 func TestScanHistoryStoreError(t *testing.T) {
 	e := newScanServer(t)
 	admin := e.adminToken(t)
-	if _, err := e.conn.Exec(`DROP TABLE scan_vulnerabilities`); err != nil {
+	if _, err := e.conn.Exec(`ALTER TABLE scan_jobs RENAME COLUMN high_count TO broken`); err != nil {
 		t.Fatal(err)
 	}
 	e.insertJob(t, job1, hexID("a"), "nginx:1", "queued")

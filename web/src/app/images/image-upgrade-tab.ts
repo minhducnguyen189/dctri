@@ -294,7 +294,12 @@ export class ImageUpgradeTab {
     });
     pollWhile(
       computed(() => isEvaluationActive(this.openEval())),
-      () => this.loadEvaluation(this.openEval()?.id ?? null, true),
+      () => {
+        // Here and below: let an answer slower than the interval arrive.
+        if (this.evalRequest?.closed !== false) {
+          this.loadEvaluation(this.openEval()?.id ?? null, true);
+        }
+      },
     );
     effect(() => {
       const card = this.suggestCard();
@@ -307,10 +312,12 @@ export class ImageUpgradeTab {
       const repo = this.repository();
       untracked(() => (repo ? this.loadPulls(repo) : this.pulls.set([])));
     });
-    pollWhile(this.pulling, () => this.loadPulls(this.repository()));
+    pollWhile(this.pulling, () => {
+      if (this.pullsRequest?.closed !== false) this.loadPulls(this.repository());
+    });
     pollWhile(this.suggesting, () => {
       const id = this.image()?.id;
-      if (id) this.loadEvaluations(id);
+      if (id && this.listRequest?.closed !== false) this.loadEvaluations(id);
     });
     const tick = setInterval(() => this.now.set(new Date()), MINUTE);
     inject(DestroyRef).onDestroy(() => {

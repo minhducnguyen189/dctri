@@ -252,3 +252,40 @@ func TestDetectKind(t *testing.T) {
 		})
 	}
 }
+
+// A caller that goes away says nothing about the engine: the connection other
+// requests use must stay.
+func TestCancelledCallerKeepsConnection(t *testing.T) {
+	path := filepath.Join(shortTempDir(t), "docker.sock")
+	started := make(chan struct{}, 1)
+	startFakeEngineRoutes(t, path, dockerVersionJSON, "1.47", 0, map[string]http.HandlerFunc{
+		"/images/json": func(_ http.ResponseWriter, r *http.Request) {
+			started <- struct{}{}
+			<-r.Context().Done()
+		},
+	})
+	c := newTestClient(path)
+	defer c.Close()
+	if _, err := c.Info(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	before := c.api
+
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.Info(gone); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("Info with a cancelled context = %v", err)
+	}
+	if c.api != before {
+		t.Error("a cancelled Info dropped the connection")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-started; cancel() }()
+	if _, err := c.ListImages(ctx); err == nil {
+		t.Error("cancelled ListImages succeeded")
+	}
+	if c.api == nil {
+		t.Error("a cancelled ListImages dropped the connection")
+	}
+}

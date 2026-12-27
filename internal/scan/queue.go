@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"sync"
 	"time"
 )
 
@@ -11,7 +12,13 @@ type Queue struct {
 	store *Store
 	wake  chan struct{} // buffered(1): "something was queued"
 	now   func() time.Time
+
+	mu          sync.Mutex
+	comparisons map[[2]string]Comparison // by the two scan ids
 }
+
+// maxComparisons bounds the comparisons kept in memory.
+const maxComparisons = 32
 
 // NewQueue returns a Queue over store. now defaults to time.Now.
 func NewQueue(store *Store, now func() time.Time) *Queue {
@@ -135,7 +142,16 @@ func (q *Queue) succeededPair(ctx context.Context, a, b string) ([2]JobView, err
 	return views, nil
 }
 
+// diff compares two scans. The findings of a succeeded scan never change, so
+// the result is remembered: the Upgrade tab polls the same few comparisons.
 func (q *Queue) diff(ctx context.Context, older, newer JobView) (JobView, JobView, Comparison, error) {
+	key := [2]string{older.ID, newer.ID}
+	q.mu.Lock()
+	known, ok := q.comparisons[key]
+	q.mu.Unlock()
+	if ok {
+		return older, newer, known, nil
+	}
 	of, err := q.store.Findings(ctx, older.ID)
 	if err != nil {
 		return JobView{}, JobView{}, Comparison{}, err
@@ -144,5 +160,22 @@ func (q *Queue) diff(ctx context.Context, older, newer JobView) (JobView, JobVie
 	if err != nil {
 		return JobView{}, JobView{}, Comparison{}, err
 	}
-	return older, newer, Diff(of, nf), nil
+	c := Diff(of, nf)
+	q.remember(key, c)
+	return older, newer, c, nil
+}
+
+func (q *Queue) remember(key [2]string, c Comparison) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.comparisons == nil {
+		q.comparisons = map[[2]string]Comparison{}
+	}
+	if len(q.comparisons) >= maxComparisons {
+		for k := range q.comparisons { // any one will do
+			delete(q.comparisons, k)
+			break
+		}
+	}
+	q.comparisons[key] = c
 }

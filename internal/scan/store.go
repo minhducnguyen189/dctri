@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -198,10 +197,47 @@ func (s *Store) finishSucceeded(ctx context.Context, id string, db DBInfo, vulns
 			return fmt.Errorf("save scan %s: %w", id, err)
 		}
 	}
+	c := countFindings(vulns)
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE scan_jobs SET critical_count = ?, high_count = ?, medium_count = ?, low_count = ?, unknown_count = ?
+		WHERE id = ?`, c.Critical, c.High, c.Medium, c.Low, c.Unknown, id); err != nil {
+		return fmt.Errorf("save scan %s: %w", id, err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("save scan %s: %w", id, err)
 	}
 	return nil
+}
+
+// countFindings counts vulns by severity; one found in several targets counts
+// once, as in Findings.
+func countFindings(vulns []Vulnerability) Counts {
+	type finding struct {
+		severity           Severity
+		id, pkg, installed string
+	}
+	seen := make(map[finding]bool, len(vulns))
+	var c Counts
+	for _, v := range vulns {
+		f := finding{v.Severity, v.VulnerabilityID, v.PkgName, v.InstalledVersion}
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		switch v.Severity {
+		case SeverityCritical:
+			c.Critical++
+		case SeverityHigh:
+			c.High++
+		case SeverityMedium:
+			c.Medium++
+		case SeverityLow:
+			c.Low++
+		default:
+			c.Unknown++
+		}
+	}
+	return c
 }
 
 // recoverRunning marks every running job failed with "interrupted by restart".
@@ -279,7 +315,8 @@ func isUniqueViolation(err error) bool {
 const jobsWithUser = `(SELECT scan_jobs.*, users.username AS username
 	FROM scan_jobs LEFT JOIN users ON users.id = scan_jobs.triggered_by_user_id)`
 
-const viewColumns = jobColumns + `, username, NULLIF(schedule_name, '')`
+const viewColumns = jobColumns + `, username, NULLIF(schedule_name, ''),
+	critical_count, high_count, medium_count, low_count, unknown_count`
 
 // ListActive returns every queued and running job: running first, then
 // queued in FIFO order.
@@ -367,7 +404,8 @@ func (s *Store) listViews(ctx context.Context, what, query string, args ...any) 
 	views := []JobView{}
 	for rows.Next() {
 		var name, schedule sql.NullString
-		j, err := scanJob(withExtra{rows, []any{&name, &schedule}})
+		var c Counts
+		j, err := scanJob(withExtra{rows, []any{&name, &schedule, &c.Critical, &c.High, &c.Medium, &c.Low, &c.Unknown}})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", what, err)
 		}
@@ -378,12 +416,12 @@ func (s *Store) listViews(ctx context.Context, what, query string, args ...any) 
 		if schedule.Valid {
 			v.ScheduleName = &schedule.String
 		}
+		if v.Status == StatusSucceeded {
+			v.Counts = &c
+		}
 		views = append(views, v)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("%s: %w", what, err)
-	}
-	if err := s.addCounts(ctx, views); err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	return views, nil
@@ -396,52 +434,3 @@ type withExtra struct {
 }
 
 func (w withExtra) Scan(dest ...any) error { return w.r.Scan(append(dest, w.extra...)...) }
-
-// addCounts sets Counts on the succeeded jobs among views, in one query.
-func (s *Store) addCounts(ctx context.Context, views []JobView) error {
-	idx := map[string]int{}
-	args := []any{}
-	for i, v := range views {
-		if v.Status == StatusSucceeded {
-			idx[v.ID] = i
-			args = append(args, v.ID)
-			views[i].Counts = &Counts{}
-		}
-	}
-	if len(args) == 0 {
-		return nil
-	}
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT scan_id, severity, COUNT(*) FROM (
-			SELECT DISTINCT scan_id, severity, vulnerability_id, pkg_name, installed_version
-			FROM scan_vulnerabilities WHERE scan_id IN (?`+strings.Repeat(", ?", len(args)-1)+`)
-		) GROUP BY scan_id, severity`, args...)
-	if err != nil {
-		return fmt.Errorf("count vulnerabilities: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			id  string
-			sev Severity
-			n   int
-		)
-		if err := rows.Scan(&id, &sev, &n); err != nil {
-			return fmt.Errorf("count vulnerabilities: %w", err)
-		}
-		c := views[idx[id]].Counts
-		switch sev {
-		case SeverityCritical:
-			c.Critical = n
-		case SeverityHigh:
-			c.High = n
-		case SeverityMedium:
-			c.Medium = n
-		case SeverityLow:
-			c.Low = n
-		default:
-			c.Unknown = n
-		}
-	}
-	return rows.Err()
-}

@@ -75,3 +75,18 @@ func TestLoad_InvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestHealthURL(t *testing.T) {
+	for addr, want := range map[string]string{
+		":8080":             "http://127.0.0.1:8080/api/health",
+		"0.0.0.0:8080":      "http://127.0.0.1:8080/api/health",
+		"[::]:8080":         "http://127.0.0.1:8080/api/health",
+		"192.168.1.10:8080": "http://192.168.1.10:8080/api/health",
+		"[fd00::1]:8080":    "http://[fd00::1]:8080/api/health",
+		"localhost:8080":    "http://localhost:8080/api/health",
+	} {
+		if got := (Config{Addr: addr}).HealthURL(); got != want {
+			t.Errorf("%s: HealthURL = %q, want %q", addr, got, want)
+		}
+	}
+}

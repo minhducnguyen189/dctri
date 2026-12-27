@@ -326,3 +326,35 @@ func TestGetSessionReturnsUser(t *testing.T) {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
 	}
 }
+
+// Attempts sent at the same time must not all pass the lockout check before
+// any of them is counted (story 003 AC 5).
+func TestLockoutHoldsForConcurrentAttempts(t *testing.T) {
+	const attempts = 40
+	post := map[string]func(e *authEnv, token string) int{
+		"login": func(e *authEnv, _ string) int { return e.login(adminName, "wrong password").Code },
+		"change password": func(e *authEnv, token string) int {
+			return e.changePassword(token, "wrong password", "a brand new password")
+		},
+	}
+	for name, attempt := range post {
+		t.Run(name, func(t *testing.T) {
+			e := newAuthServer(t)
+			token := sessionCookie(t, e.login(adminName, adminPass)).Value
+			codes := make(chan int, attempts)
+			for range attempts {
+				go func() { codes <- attempt(e, token) }()
+			}
+			refused := 0
+			for range attempts {
+				if <-codes == http.StatusTooManyRequests {
+					refused++
+				}
+			}
+			// The password form already answers 429 to the attempt that locks.
+			if guessed := attempts - refused; guessed > auth.MaxFailures || guessed < auth.MaxFailures-1 {
+				t.Errorf("%d of %d attempts were checked, want at most %d", guessed, attempts, auth.MaxFailures)
+			}
+		})
+	}
+}

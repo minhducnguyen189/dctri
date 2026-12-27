@@ -175,7 +175,10 @@ export class ContainersPage implements AfterViewInit {
     this.loadUpgrades();
     pollWhile(
       computed(() => this.activeByContainer().size > 0),
-      () => this.loadUpgrades(),
+      () => {
+        // Let an answer slower than the interval arrive.
+        if (this.upgradesRequest?.closed !== false) this.loadUpgrades();
+      },
     );
     // Story 007 polls while the runtime is down; when it's back, reload.
     effect(() => {

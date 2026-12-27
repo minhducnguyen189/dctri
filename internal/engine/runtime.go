@@ -124,6 +124,9 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		if err == nil {
 			return info, nil
 		}
+		if isCancelled(ctx) {
+			return Info{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		}
 		c.drop()
 		if c.explicit {
 			return Info{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
@@ -188,15 +191,18 @@ func (c *Client) conn(ctx context.Context) (api *client.Client, fresh bool, err 
 // connection, so the next call detects again, and comes back wrapped in
 // ErrUnavailable. An error the engine answered with (an HTTP error status or
 // a body that doesn't decode) is returned unchanged and keeps the connection.
-func (c *Client) fail(api *client.Client, err error) error {
+// So does a caller that went away (ctx): that says nothing about the engine.
+func (c *Client) fail(ctx context.Context, api *client.Client, err error) error {
 	if !isTransport(err) {
 		return err
 	}
-	c.mu.Lock()
-	if c.api == api {
-		c.drop()
+	if !isCancelled(ctx) {
+		c.mu.Lock()
+		if c.api == api {
+			c.drop()
+		}
+		c.mu.Unlock()
 	}
-	c.mu.Unlock()
 	return fmt.Errorf("%w: %v", ErrUnavailable, err)
 }
 
@@ -208,6 +214,9 @@ func isTransport(err error) bool {
 		errors.Is(err, context.DeadlineExceeded) ||
 		errors.As(err, &urlErr)
 }
+
+// isCancelled reports whether the caller gave up, as opposed to a timeout.
+func isCancelled(ctx context.Context) bool { return errors.Is(ctx.Err(), context.Canceled) }
 
 func isUnavailable(err error) bool { return errors.Is(err, ErrUnavailable) }
 

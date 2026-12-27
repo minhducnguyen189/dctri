@@ -635,3 +635,18 @@ func TestInWords(t *testing.T) {
 		}
 	}
 }
+
+// Left running in the database, the container could not be upgraded again and
+// no backup restored until a restart.
+func TestUpgrade_EndIsSavedOnceTheDatabaseWorksAgain(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.conn.Exec(`CREATE TRIGGER disk_full BEFORE UPDATE OF finished_at ON container_upgrades
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	u := e.start(t)
+	time.AfterFunc(100*time.Millisecond, func() { _, _ = e.conn.Exec(`DROP TRIGGER disk_full`) })
+	if got := e.result(t, u.ID); got.Status != StatusSucceeded {
+		t.Errorf("status = %s, want succeeded", got.Status)
+	}
+}

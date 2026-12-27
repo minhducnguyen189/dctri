@@ -404,3 +404,21 @@ func TestListNewestPerTag(t *testing.T) {
 		t.Fatalf("other image list = %+v", other)
 	}
 }
+
+// A database that refuses the end (a full disk) must not leave the evaluation
+// running until a restart.
+func TestEndIsSavedOnceTheDatabaseWorksAgain(t *testing.T) {
+	e := newEnv(t)
+	e.seedScan(t, testNow.Add(-time.Hour))
+	e.engine.err = &engine.PullError{Code: engine.PullNotFound, Message: "manifest unknown"}
+	e.svc.PollInterval = time.Millisecond
+	ev := e.start(t, "1.27.3")
+	if _, err := e.db.Exec(`CREATE TRIGGER disk_full BEFORE UPDATE OF finished_at ON candidate_evaluations
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(50*time.Millisecond, func() { _, _ = e.db.Exec(`DROP TRIGGER disk_full`) })
+	if v := e.runNext(t); v.ID != ev.ID || v.Status != StatusFailed {
+		t.Errorf("status = %s, want failed", v.Status)
+	}
+}

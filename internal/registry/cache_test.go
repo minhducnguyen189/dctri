@@ -173,3 +173,22 @@ func TestServiceTags(t *testing.T) {
 		t.Errorf("unsupported registry fetched: %v", err)
 	}
 }
+
+func TestCacheRateLimitedRefreshKeepsServingTheCachedList(t *testing.T) {
+	f, c := &fakeFetcher{tags: []string{"1"}}, newClock()
+	cache := newCache(f, c)
+	_, _ = cache.Tags(context.Background(), repoFor("a"), false)
+
+	f.err = &Error{Code: CodeRateLimited, Status: 429}
+	_, err := cache.Tags(context.Background(), repoFor("a"), true)
+	wantCode(t, err, CodeRateLimited)
+
+	// Reopening the tab doesn't ask the registry, so the hold doesn't matter.
+	l, err := cache.Tags(context.Background(), repoFor("a"), false)
+	if err != nil || !l.Cached || len(l.Tags) != 1 {
+		t.Fatalf("reopen during the hold = %+v, %v; want the cached list", l, err)
+	}
+	if _, err = cache.Tags(context.Background(), repoFor("a"), true); err == nil || f.calls.Load() != 2 {
+		t.Errorf("refresh during the hold: err = %v, calls = %d", err, f.calls.Load())
+	}
+}

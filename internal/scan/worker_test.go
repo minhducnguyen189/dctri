@@ -367,3 +367,30 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// A result that can't be saved (a full disk) must not leave the job running
+// for ever: its image could never be scanned again without a restart.
+func TestWorker_RecordsTheEndOnceTheDatabaseWorksAgain(t *testing.T) {
+	q, c, conn := newTestQueue(t)
+	if _, err := conn.Exec(`CREATE TRIGGER disk_full BEFORE UPDATE OF finished_at ON scan_jobs
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	w := newWorker(q, &fakeRunner{db: freshDB(c), report: reportFor(t, imageID("a"))})
+	w.PollInterval = 5 * time.Millisecond
+	j := runOne(t, q, w)
+	if j.Status != StatusRunning {
+		t.Fatalf("status = %s while nothing can be saved", j.Status)
+	}
+	if _, err := conn.Exec(`DROP TRIGGER disk_full`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { w.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	waitFor(t, func() bool {
+		got, err := q.Get(context.Background(), j.ID)
+		return err == nil && got.Status == StatusFailed && strings.Contains(got.Error, "disk full")
+	})
+}

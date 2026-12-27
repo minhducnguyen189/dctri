@@ -3,6 +3,8 @@ package scan
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -137,5 +139,36 @@ func TestEnqueuePullTrigger(t *testing.T) {
 	j := mustEnqueue(t, q, Request{ImageID: imageID("a"), ImageRef: "nginx:1.27.3", Trigger: TriggerPull, UserID: &bob})
 	if j.Trigger != TriggerPull || j.TriggeredByUserID == nil || *j.TriggeredByUserID != bob {
 		t.Fatalf("job = %+v, want trigger pull by bob", j)
+	}
+}
+
+// Findings never change once stored, so polling must not load them each time.
+func TestCompareIsRemembered(t *testing.T) {
+	q, _, first, second := twoScans(t)
+	ctx := context.Background()
+	_, _, want, err := q.CompareOrdered(ctx, first.ID, second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.store.DB.Exec(`DELETE FROM scan_vulnerabilities`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, got, err := q.CompareOrdered(ctx, first.ID, second.ID); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("second comparison = %+v (%v), want the remembered one", got, err)
+	}
+	if _, _, got, _ := q.CompareOrdered(ctx, second.ID, first.ID); reflect.DeepEqual(got, want) {
+		t.Error("the other direction got the same comparison")
+	}
+	if _, err := q.store.DB.Exec(`DELETE FROM scan_jobs WHERE id = ?`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := q.CompareOrdered(ctx, first.ID, second.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v after the scan was deleted, want ErrNotFound", err)
+	}
+	for i := range maxComparisons + 5 {
+		q.remember([2]string{fmt.Sprint(i)}, want)
+	}
+	if n := len(q.comparisons); n > maxComparisons {
+		t.Errorf("%d comparisons kept, want at most %d", n, maxComparisons)
 	}
 }

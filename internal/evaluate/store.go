@@ -151,6 +151,9 @@ func (s *store) claimNext(ctx context.Context, now time.Time) (Evaluation, bool,
 }
 
 // update sets columns of a running evaluation.
+// errNotRunning means the row ended or is gone: trying again is no use.
+var errNotRunning = errors.New("not running")
+
 func (s *store) update(ctx context.Context, id, set string, args ...any) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE candidate_evaluations SET `+set+` WHERE id = ? AND status = 'running'`,
 		append(args, id)...)
@@ -160,7 +163,7 @@ func (s *store) update(ctx context.Context, id, set string, args ...any) error {
 	if n, err := res.RowsAffected(); err != nil {
 		return fmt.Errorf("update evaluation %s: %w", id, err)
 	} else if n == 0 {
-		return fmt.Errorf("update evaluation %s: not running", id)
+		return fmt.Errorf("update evaluation %s: %w", id, errNotRunning)
 	}
 	return nil
 }
