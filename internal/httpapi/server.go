@@ -78,6 +78,10 @@ func NewServer(d Deps) http.Handler {
 	img := &imagesHandler{deps: d}
 	protected.HandleFunc("GET /api/images", img.list)
 	protected.HandleFunc("GET /api/images/{id}", img.detail)
+	// Any signed-in user can delete unused images, as with containers.
+	ir := &imageRemovalHandler{deps: d}
+	protected.HandleFunc("DELETE /api/images/{id}", ir.remove)
+	protected.HandleFunc("POST /api/images/prune", ir.prune)
 	ctr := &containersHandler{deps: d}
 	protected.HandleFunc("GET /api/containers", ctr.list)
 	// Any signed-in user can start, stop, restart and remove (story 019).

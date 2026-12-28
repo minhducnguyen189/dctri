@@ -141,6 +141,19 @@ func (s *Service) List(repository string) []Job {
 	return out
 }
 
+// ActiveRefs returns the refs being pulled now.
+func (s *Service) ActiveRefs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, j := range s.jobs {
+		if j.Active() {
+			out = append(out, j.Ref)
+		}
+	}
+	return out
+}
+
 // Wait blocks until every started pull has ended (tests, shutdown).
 func (s *Service) Wait() { s.wg.Wait() }
 

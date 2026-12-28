@@ -19,6 +19,8 @@ const (
 	ContainerRemove  = "container.remove"
 	ImagePull        = "image.pull"        // story 020: TargetID is the pulled image id, TargetName the ref
 	ContainerUpgrade = "container.upgrade" // story 021: TargetID is the old container id
+	ImageRemove      = "image.remove"      // TargetID is the image id
+	ImagePrune       = "image.prune"       // TargetID is ""; Message says how many images went
 )
 
 // Results.

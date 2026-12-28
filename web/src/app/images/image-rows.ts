@@ -13,6 +13,8 @@ export interface ImageRow {
   size: number;
   created: string | null;
   containers: number;
+  /** "repo@sha256:…" of an untagged image pulled by digest. */
+  digest?: string;
   /** `repository:tag` lower-cased, for search; '' for untagged rows (nothing to match). */
   haystack: string;
 }
@@ -34,6 +36,7 @@ export function toRows(images: ImageSummary[]): ImageRow[] {
       size: img.size,
       created: img.created,
       containers: img.containers,
+      ...(img.digest ? { digest: img.digest } : {}),
     };
     if (img.tags.length === 0) {
       untagged.push({

@@ -15,11 +15,12 @@ type imageTagJSON struct {
 }
 
 type imageJSON struct {
-	ID         string         `json:"id"`         // full "sha256:…"
-	Tags       []imageTagJSON `json:"tags"`       // always an array; [] when untagged
-	Size       int64          `json:"size"`       // bytes
-	Created    *time.Time     `json:"created"`    // RFC 3339; null when unknown
-	Containers int            `json:"containers"` // containers in any state using the image
+	ID         string         `json:"id"`               // full "sha256:…"
+	Tags       []imageTagJSON `json:"tags"`             // always an array; [] when untagged
+	Size       int64          `json:"size"`             // bytes
+	Created    *time.Time     `json:"created"`          // RFC 3339; null when unknown
+	Containers int            `json:"containers"`       // containers in any state using the image
+	Digest     string         `json:"digest,omitempty"` // "repo@sha256:…" of an untagged image pulled by digest
 }
 
 // ImagesBody is the GET /api/images 200 body.
@@ -41,7 +42,7 @@ func (h *imagesHandler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	body := ImagesBody{Images: make([]imageJSON, 0, len(imgs))}
 	for _, img := range imgs {
-		j := imageJSON{ID: img.ID, Tags: make([]imageTagJSON, 0, len(img.Tags)), Size: img.Size, Containers: img.Containers}
+		j := imageJSON{ID: img.ID, Tags: make([]imageTagJSON, 0, len(img.Tags)), Size: img.Size, Containers: img.Containers, Digest: img.Digest}
 		for _, t := range img.Tags {
 			j.Tags = append(j.Tags, imageTagJSON{Repository: t.Repository, Tag: t.Tag})
 		}

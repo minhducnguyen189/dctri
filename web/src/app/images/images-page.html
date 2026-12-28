@@ -28,6 +28,25 @@
       <button
         matButton
         type="button"
+        class="stitched delete-unused"
+        [disabled]="unused().length === 0 || loading()"
+        (click)="openDeleteUnused()"
+      >
+        Delete unused
+      </button>
+      <button
+        matButton
+        type="button"
+        class="stitched prune"
+        title="Quickly delete all untagged images no container uses"
+        [disabled]="prunable().length === 0 || loading()"
+        (click)="openPrune()"
+      >
+        Prune
+      </button>
+      <button
+        matButton
+        type="button"
         class="stitched refresh"
         [class.busy]="refreshing() || loading()"
         [attr.aria-disabled]="refreshing() || loading() ? 'true' : null"

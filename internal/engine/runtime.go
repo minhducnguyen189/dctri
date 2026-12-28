@@ -47,6 +47,12 @@ type Runtime interface {
 	// ImageDetail takes the 64-character hex ID (no "sha256:") and returns
 	// ErrImageNotFound when the engine has no such image.
 	ImageDetail(ctx context.Context, id string) (ImageDetail, error)
+	// RemoveImage takes the same ID form and never forces. Errors:
+	// ErrImageNotFound, ErrImageInUse, *ActionError, ErrUnavailable.
+	RemoveImage(ctx context.Context, id string) error
+	// PruneImages removes every untagged image no container uses, as
+	// `docker image prune` does. Errors: *ActionError, ErrUnavailable.
+	PruneImages(ctx context.Context) (PruneResult, error)
 	// PullImage pulls ref ("nginx:1.27.3"); failures the engine reports are
 	// *PullError (story 017; story 020's Pull dialog runs it too).
 	PullImage(ctx context.Context, ref string, progress func(PullProgress)) (PullResult, error)

@@ -25,6 +25,7 @@ type fakeEvaluations struct {
 	list     []evaluate.View
 	started  []evaluate.Request
 	listed   []string
+	active   []evaluate.Evaluation
 }
 
 func (f *fakeEvaluations) Start(_ context.Context, r evaluate.Request) (evaluate.Evaluation, bool, error) {
@@ -45,6 +46,10 @@ func (f *fakeEvaluations) Get(_ context.Context, id string) (evaluate.View, erro
 func (f *fakeEvaluations) List(_ context.Context, imageID string) ([]evaluate.View, error) {
 	f.listed = append(f.listed, imageID)
 	return f.list, nil
+}
+
+func (f *fakeEvaluations) Active(context.Context) ([]evaluate.Evaluation, error) {
+	return f.active, nil
 }
 
 func diffGroup(n int, sev scan.Severity) scan.DiffGroup {

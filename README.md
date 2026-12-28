@@ -253,7 +253,9 @@ curl -b cookies.txt -X POST http://localhost:8080/api/restore/<id>
 
 ## Development
 
-Requirements: Go 1.27 (see `.tool-versions`), Node 24, and Docker or Podman for image work.
+Step-by-step guide: [Run dctri locally, and build and use the image](docs/local-development.md).
+
+Requirements: Go 1.27 (see `.tool-versions`), Node 24, and Docker or Podman for image work. To run scans from source, install Trivy too; the image already includes it.
 
 ```bash
 make test          # Go and Angular unit tests

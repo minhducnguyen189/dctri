@@ -113,6 +113,40 @@ func TestStopContainer_UsesEngineDefaultTimeout(t *testing.T) {
 	}
 }
 
+// Podman can stop the container and then fail its network cleanup, which it
+// answers with a 500. What counts is whether the container still runs.
+func TestStopContainer_EngineErrorAfterStop(t *testing.T) {
+	const msg = "removing container web network: rootless netns: kill network process: permission denied"
+	for after, wantErr := range map[string]bool{"exited": false, "running": true, "stopping": true} {
+		t.Run(after, func(t *testing.T) {
+			var a actionEngine
+			routes := a.routes("running", daemonError(500, msg))
+			before := routes[webHex+"/json"]
+			routes[webHex+"/json"] = func(w http.ResponseWriter, r *http.Request) {
+				if len(a.seen()) == 0 {
+					before(w, r)
+					return
+				}
+				jsonRoute(`{"Id":"`+webHex+`","Name":"/web","State":{"Status":"`+after+`"}}`)(w, r)
+			}
+			ref, err := actionClient(t, routes).StopContainer(context.Background(), webHex)
+			if ref != (ContainerRef{ID: webHex, Name: "web", State: "running"}) {
+				t.Errorf("ref = %+v, want the container as it was before the stop", ref)
+			}
+			if !wantErr {
+				if err != nil {
+					t.Fatalf("err = %v, want nil: the container stopped", err)
+				}
+				return
+			}
+			var ae *ActionError
+			if !errors.As(err, &ae) || ae.Message != msg {
+				t.Fatalf("err = %#v, want *ActionError %q", err, msg)
+			}
+		})
+	}
+}
+
 // AC 3: live containers are refused before any DELETE is sent.
 func TestRemoveContainer_RefusesRunning(t *testing.T) {
 	for _, state := range []string{"running", "paused", "restarting"} {

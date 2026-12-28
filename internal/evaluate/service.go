@@ -158,6 +158,9 @@ func (s *Service) List(ctx context.Context, imageID string) ([]View, error) {
 	return out, nil
 }
 
+// Active returns every queued or running evaluation, oldest first.
+func (s *Service) Active(ctx context.Context) ([]Evaluation, error) { return s.store.listActive(ctx) }
+
 func (s *Service) pollInterval() time.Duration {
 	if s.PollInterval > 0 {
 		return s.PollInterval

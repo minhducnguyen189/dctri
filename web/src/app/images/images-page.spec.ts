@@ -11,7 +11,9 @@ import { RuntimeState } from '../core/runtime/runtime.model';
 import { ScanStatusService } from '../core/scans/scan-status.service';
 import { EnqueueResult, ScanJob } from '../core/scans/scans.model';
 import { job } from '../core/scans/scans.fixtures';
-import { FEEDBACK_MS, ImagesPage, NOW_TICK_MS, feedbackFor } from './images-page';
+import { DeleteUnusedDialog } from './delete-unused-dialog';
+import { FEEDBACK_MS, ImagesPage, NOW_TICK_MS, feedbackFor, prunedText } from './images-page';
+import { PruneImagesDialog } from './prune-images-dialog';
 import { ScanAllDialog, ScanAllDialogResult } from './scan-all-dialog';
 
 const NGINX_ID = 'sha256:a8758716bb6aa4d90071160d27028fe4eaee7ce8166221a97d30440c8eac2be6';
@@ -509,6 +511,40 @@ describe('ImagesPage', () => {
       expect(text('.unavailable')).toBe('Image list unavailable until the runtime is reachable.');
       expect(el.querySelector('button.scan-all')).toBeNull();
       expect(el.querySelector('button.scan-selected')).toBeNull();
+    });
+
+    it('Delete unused and Prune need something to delete', async () => {
+      await ok(postgres, nginx);
+      for (const cls of ['delete-unused', 'prune'])
+        expect(el.querySelector<HTMLButtonElement>(`button.${cls}`)!.disabled).toBe(true);
+    });
+
+    it('Delete unused offers every unused image and reloads the list after', async () => {
+      const spare = { ...postgres, containers: 0 };
+      await ok(spare, nginx, dangling);
+      await fixture.componentInstance.openDeleteUnused();
+      const [component, config] = openDialog.mock.calls[0];
+      expect(component).toBe(DeleteUnusedDialog);
+      expect(config.data.images.map((i: { id: string }) => i.id)).toEqual([spare.id, dangling.id]);
+      (dialogClosed as Subject<unknown>).next('changed');
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it('Prune offers only untagged images, says what went and reloads', async () => {
+      await ok({ ...postgres, containers: 0 }, nginx, dangling);
+      await fixture.componentInstance.openPrune();
+      const [component, config] = openDialog.mock.calls[0];
+      expect(component).toBe(PruneImagesDialog);
+      expect(config.data.images.map((i: { id: string }) => i.id)).toEqual([dangling.id]);
+      (dialogClosed as Subject<unknown>).next({ kind: 'ok', removed: 1, reclaimed: 96_400_000 });
+      await fixture.whenStable();
+      expect(text('.scan-feedback')).toBe(
+        'Deleted 1 untagged image. The engine reports 96.4 MB freed.',
+      );
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(prunedText({ removed: 0, reclaimed: 0 })).toBe(
+        'There were no untagged images to delete.',
+      );
     });
 
     it('Scan all asks first with every tagged image, then reports the result (AC 3)', async () => {
