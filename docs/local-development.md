@@ -5,6 +5,8 @@ Run every command from the repository root unless a step says otherwise.
 - [Run from source](#run-from-source): for changing the code.
 - [Build the image](#build-the-image) and [run it](#run-the-image): for running dctri the way users do.
 
+Scans need [Trivy](https://trivy.dev). The image includes it; **from source you install it yourself** (step 1).
+
 ## Run from source
 
 ### 1. Install the tools
@@ -14,16 +16,19 @@ Run every command from the repository root unless a step says otherwise.
 | Go | 1.27.5 | Pinned in `.tool-versions` and `go.mod`. With asdf: `asdf install golang 1.27.5`. |
 | Node | 24 | Comes with npm. |
 | Docker or Podman | any recent | The engine dctri reads images and containers from. |
-| Trivy | 0.77.0 | Only needed to run scans. Without it the app starts, but every scan fails. |
+| Trivy | 0.77.0 | Needed for scans. Without it everything else works, but every scan fails with `trivy not found on PATH`. |
 
-To get the same Trivy as the image, copy it out of the official one (with Docker, replace `podman` with `docker`):
+Install the same Trivy version as the image (pinned in the `Dockerfile`) by copying it out of the official one. With Docker, replace `podman` with `docker`:
 
 ```bash
+mkdir -p ~/.local/bin
 podman create --name trivy-copy docker.io/aquasec/trivy:0.77.0
 podman cp trivy-copy:/usr/local/bin/trivy ~/.local/bin/trivy
 podman rm trivy-copy
 trivy --version
 ```
+
+If the last command says `command not found`, add `~/.local/bin` to your `PATH`. The first scan takes longer, because Trivy downloads its vulnerability database.
 
 ### 2. Build the web UI
 
@@ -82,7 +87,7 @@ make test
 
 ## Build the image
 
-You need only Docker or Podman: Go, Node and Trivy come from the build stages.
+You need only Docker or Podman: Go, Node and Trivy come from the build stages. The finished image includes Trivy, so scans work without installing anything on the host.
 
 ```bash
 make image IMAGE=localhost/dctri:dev
@@ -163,7 +168,7 @@ CI publishes `ghcr.io/minhducnguyen189/dctri:edge` from `main`. Set `DCTRI_IMAGE
 | --- | --- |
 | `No version is set for command go` | Go 1.27.5 isn't installed: `asdf install golang 1.27.5`. |
 | "Container runtime not reachable" in the UI | Check the socket: `systemctl --user status podman.socket` or `systemctl status docker`. From source with rootless Podman, set `DCTRI_RUNTIME_SOCKET`. |
-| `trivy not found on PATH` in the log | Install Trivy (step 1) and restart. |
+| A scan fails with `trivy not found on PATH` | Only happens from source. [Install Trivy](#1-install-the-tools), then select **Retry** on the image. No restart is needed if the folder was already on the server's `PATH`. |
 | Port 8080 is in use | Compose: change `DCTRI_PORT`. From source: `DCTRI_ADDR=127.0.0.1:8090 make run`, and change the port in `web/proxy.conf.json` if you use `ng serve`. |
 | The page is missing or outdated from source | Run `make web`, then restart `make run`. |
 
