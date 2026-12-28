@@ -1,0 +1,65 @@
+@let s = state();
+<h2 id="prune-images-title">Prune images?</h2>
+<p>
+  This deletes every untagged image no container uses, like <code>{{ engine }} image prune</code>:
+  {{ count }} {{ count === 1 ? 'image' : 'images' }}, up to {{ size }}. It can’t be undone.
+</p>
+@if (byDigest > 0) {
+  <p>
+    Docker counts images pulled by digest as untagged, so {{ byDigest }} of
+    {{ count === 1 ? 'it' : 'them' }} {{ byDigest === 1 ? 'is' : 'are' }} deleted too.
+  </p>
+}
+@if (s.kind === 'error') {
+  <app-banner tone="err" role="alert">
+    @switch (s.error.kind) {
+      @case ('busy') {
+        <strong>dctri is working with images right now.</strong>
+        Wait until running scans, pulls and upgrades finish, then try again.
+      }
+      @case ('runtime-error') {
+        <strong>Prune failed:</strong>
+        {{ ' ' }}<span class="msg">{{ $any(s.error).message }}</span>
+      }
+      @default {
+        <strong>Couldn’t prune images.</strong>
+        Check the logs with <code>docker compose logs dctri</code>, then try again.
+      }
+    }
+  </app-banner>
+} @else {
+  <p class="muted">Tagged images and past scan results are kept.</p>
+}
+
+<div class="actions" [attr.aria-busy]="s.kind === 'pruning' ? 'true' : null">
+  <button
+    matButton
+    type="button"
+    class="stitched cancel"
+    [attr.aria-disabled]="s.kind === 'pruning' ? 'true' : null"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button
+    matButton
+    type="button"
+    class="stitched danger confirm"
+    [class.busy]="s.kind === 'pruning'"
+    [attr.aria-disabled]="s.kind === 'pruning' ? 'true' : null"
+    (click)="confirm()"
+  >
+    @switch (s.kind) {
+      @case ('pruning') {
+        <span class="spin" aria-hidden="true"></span>
+        Pruning…
+      }
+      @case ('error') {
+        Try again
+      }
+      @default {
+        Prune
+      }
+    }
+  </button>
+</div>

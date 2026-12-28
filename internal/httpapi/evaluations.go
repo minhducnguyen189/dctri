@@ -19,6 +19,7 @@ type Evaluations interface {
 	Start(ctx context.Context, r evaluate.Request) (evaluate.Evaluation, bool, error)
 	Get(ctx context.Context, id string) (evaluate.View, error)
 	List(ctx context.Context, imageID string) ([]evaluate.View, error)
+	Active(ctx context.Context) ([]evaluate.Evaluation, error)
 }
 
 // evaluationRows is how many rows per group GET /api/evaluations/{id} returns.

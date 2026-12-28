@@ -1,0 +1,70 @@
+.spin {
+  border-color: var(--line);
+  border-top-color: var(--red-t);
+}
+
+.list {
+  max-height: 240px;
+  margin: 12px 0;
+  padding: 6px 12px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+  }
+
+  .name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .size {
+    flex: none;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.named {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+
+  input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--green-t);
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+  }
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--green-t);
+}
+
+.msg {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}

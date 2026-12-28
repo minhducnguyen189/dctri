@@ -44,8 +44,11 @@ import {
   toggle,
   toggleAllVisible,
 } from './image-selection';
+import type { DeleteUnusedDialogData, DeleteUnusedDialogResult } from './delete-unused-dialog';
+import type { PruneImagesDialogData, PruneImagesDialogResult } from './prune-images-dialog';
 import type { ScanAllDialogData, ScanAllDialogResult } from './scan-all-dialog';
 import { ScanCell } from './scan-cell';
+import { prunableImages, unusedImages } from './unused-images';
 
 export type ImagesState =
   | { kind: 'loading' }
@@ -162,6 +165,14 @@ export class ImagesPage implements AfterViewInit {
   readonly selected = computed(() => selectedIds(this.selection(), this.rows()));
   readonly header = computed(() => headerState(this.selection(), this.visibleRows()));
   readonly tagged = computed(() => taggedIds(this.rows()));
+  /** Images no container uses, for Delete unused. */
+  readonly unused = computed(() => unusedImages(this.rows()));
+  private readonly engine = computed(() => {
+    const s = this.runtime.state();
+    return s.kind === 'up' ? s.info.runtime : 'docker';
+  });
+  /** Those the engine's own prune deletes. */
+  readonly prunable = computed(() => prunableImages(this.unused(), this.engine()));
 
   protected readonly formatSize = formatSize;
   protected readonly isActive = isActive;
@@ -292,6 +303,63 @@ export class ImagesPage implements AfterViewInit {
       });
   }
 
+  /** Delete unused: pick what to delete, then one image at a time. */
+  async openDeleteUnused(): Promise<void> {
+    const images = this.unused();
+    if (images.length === 0) return;
+    const [{ MatDialog }, { DeleteUnusedDialog }] = await Promise.all([
+      import('@angular/material/dialog'),
+      import('./delete-unused-dialog'),
+    ]);
+    this.injector
+      .get(MatDialog)
+      .open<
+        InstanceType<typeof DeleteUnusedDialog>,
+        DeleteUnusedDialogData,
+        DeleteUnusedDialogResult
+      >(DeleteUnusedDialog, {
+        data: { images },
+        autoFocus: 'first-tabbable',
+        restoreFocus: true,
+        ariaLabelledBy: 'delete-unused-title',
+        width: '560px',
+        maxWidth: 'calc(100vw - 32px)',
+      })
+      .afterClosed()
+      .subscribe((r) => {
+        if (r) this.load();
+      });
+  }
+
+  /** Prune: `docker image prune` / `podman image prune` in one step. */
+  async openPrune(): Promise<void> {
+    const images = this.prunable();
+    if (images.length === 0) return;
+    const [{ MatDialog }, { PruneImagesDialog }] = await Promise.all([
+      import('@angular/material/dialog'),
+      import('./prune-images-dialog'),
+    ]);
+    this.injector
+      .get(MatDialog)
+      .open<InstanceType<typeof PruneImagesDialog>, PruneImagesDialogData, PruneImagesDialogResult>(
+        PruneImagesDialog,
+        {
+          data: { images, engine: this.engine() },
+          autoFocus: 'first-tabbable',
+          restoreFocus: true,
+          ariaLabelledBy: 'prune-images-title',
+          width: '460px',
+          maxWidth: 'calc(100vw - 32px)',
+        },
+      )
+      .afterClosed()
+      .subscribe((r) => {
+        if (!r) return;
+        if (r.kind === 'ok') this.setFeedback({ tone: 'ok', text: prunedText(r) });
+        this.load();
+      });
+  }
+
   private queue(ids: string[], clearSelection: boolean): void {
     if (this.queuing()) return;
     this.queuing.set(true);
@@ -375,6 +443,13 @@ export class ImagesPage implements AfterViewInit {
     this.query.set('');
     this.search()?.nativeElement.focus();
   }
+}
+
+/** "Deleted 12 untagged images. The engine reports 3.4 GB freed." */
+export function prunedText(r: { removed: number; reclaimed: number }): string {
+  if (r.removed === 0) return 'There were no untagged images to delete.';
+  const freed = r.reclaimed > 0 ? ` The engine reports ${formatSize(r.reclaimed)} freed.` : '';
+  return `Deleted ${plural(r.removed, 'untagged image')}.${freed}`;
 }
 
 /** The banner after a successful POST: what was queued, already queued, or skipped. */

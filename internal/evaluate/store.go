@@ -257,6 +257,24 @@ func (s *store) listForImage(ctx context.Context, imageID string) ([]Evaluation,
 	return evals, users, rows.Err()
 }
 
+func (s *store) listActive(ctx context.Context) ([]Evaluation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM candidate_evaluations
+		WHERE status IN ('queued', 'running') ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list active evaluations: %w", err)
+	}
+	defer rows.Close()
+	var out []Evaluation
+	for rows.Next() {
+		e, err := scanEval(rows, nil)
+		if err != nil {
+			return nil, fmt.Errorf("list active evaluations: %w", err)
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // blockedBy returns the candidate tag a queued evaluation waits for: the
 // running one, else the queued one just ahead of it.
 func (s *store) blockedBy(ctx context.Context, id string) (string, error) {

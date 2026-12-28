@@ -43,6 +43,13 @@ func (f *fakePulls) List(repo string) []pull.Job {
 	return []pull.Job{f.job}
 }
 
+func (f *fakePulls) ActiveRefs() []string {
+	if f.job.Active() {
+		return []string{f.job.Ref}
+	}
+	return nil
+}
+
 func newPullEnv(t *testing.T, f *fakePulls) *authEnv {
 	t.Helper()
 	return newAuthServerDeps(t, fakeRuntime{info: dockerInfo}, func(d *Deps) { d.Pulls = f })

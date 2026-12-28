@@ -1,0 +1,119 @@
+@let s = state();
+<h2 id="delete-unused-title">
+  {{ s.kind === 'done' ? 'Unused images' : 'Delete unused images?' }}
+</h2>
+@switch (s.kind) {
+  @case ('confirm') {
+    <p>
+      No container, running or stopped, uses these images. Deleting them can’t be undone. Past scan
+      results are kept.
+    </p>
+    @if (namedCount > 0) {
+      <label class="named">
+        <input
+          type="checkbox"
+          [checked]="includeNamed()"
+          (change)="includeNamed.set($any($event.target).checked)"
+        />
+        Also delete unused images that have a name ({{ namedCount }})
+      </label>
+    }
+    @if (chosen().length > 0) {
+      <ul class="list" tabindex="0" aria-label="Images to delete">
+        @for (i of chosen(); track i.id) {
+          <li>
+            <span class="name">{{ label(i) }}</span>
+            <span class="size">{{ formatSize(i.size) }}</span>
+          </li>
+        }
+      </ul>
+      <p class="muted" aria-live="polite">
+        {{ chosen().length }} {{ chosen().length === 1 ? 'image' : 'images' }}, up to {{ size() }}.
+        Images share layers, so less may be freed.
+      </p>
+    } @else {
+      <p class="muted" aria-live="polite">There are no unused untagged images.</p>
+    }
+  }
+  @case ('deleting') {
+    <p role="status">
+      @if (stopping()) {
+        Stopping after this image…
+      } @else {
+        Deleting {{ s.done + 1 }} of {{ s.total }}…
+      }
+    </p>
+    <progress [value]="s.done" [max]="s.total" aria-label="Images processed"></progress>
+  }
+  @case ('done') {
+    @if (s.lost) {
+      <app-banner tone="err" role="alert">
+        <strong>Stopped early.</strong>
+        @switch (s.lost) {
+          @case ('runtime-down') {
+            The container runtime isn’t reachable.
+          }
+          @case ('server') {
+            Something went wrong on the server. Check the logs with
+            <code>docker compose logs dctri</code>.
+          }
+          @default {
+            The server didn’t respond.
+          }
+        }
+      </app-banner>
+    }
+    <p role="status">
+      Deleted {{ deleted() }} {{ deleted() === 1 ? 'image' : 'images' }}.
+      @if (skipped().length > 0) {
+        Skipped {{ skipped().length }}.
+      }
+      @if (s.left > 0) {
+        {{ s.left }} not deleted.
+      }
+    </p>
+    @if (skipped().length > 0) {
+      <ul class="list" tabindex="0" aria-label="Skipped images">
+        @for (k of skipped(); track k.image.id) {
+          <li>
+            <span class="name"
+              ><strong>{{ label(k.image) }}</strong
+              >: {{ k.why }}</span
+            >
+          </li>
+        }
+      </ul>
+    }
+  }
+}
+
+<div class="actions">
+  @switch (s.kind) {
+    @case ('confirm') {
+      <button matButton type="button" class="stitched cancel" (click)="close()">Cancel</button>
+      <button
+        matButton
+        type="button"
+        class="stitched danger confirm"
+        [disabled]="chosen().length === 0"
+        (click)="confirm()"
+      >
+        Delete {{ chosen().length }} {{ chosen().length === 1 ? 'image' : 'images' }}
+      </button>
+    }
+    @case ('deleting') {
+      <button
+        matButton
+        type="button"
+        class="stitched stop"
+        [disabled]="stopping()"
+        (click)="stop()"
+      >
+        Stop
+      </button>
+    }
+    @case ('done') {
+      <button matButton="filled" type="button" class="done" (click)="close()">Close</button>
+    }
+  }
+</div>

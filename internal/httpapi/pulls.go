@@ -16,6 +16,7 @@ type Pulls interface {
 	Start(ctx context.Context, r pull.Request) (pull.Job, bool, error)
 	Get(id string) (pull.Job, error)
 	List(repository string) []pull.Job
+	ActiveRefs() []string
 }
 
 type pullErrorJSON struct {

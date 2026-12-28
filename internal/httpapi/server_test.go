@@ -29,6 +29,11 @@ type fakeRuntime struct {
 	detailErr  error   // ImageDetail error; falls back to err
 	detailID   *string // when set, records the id ImageDetail was called with
 
+	removeErr  error // RemoveImage error
+	pruned     engine.PruneResult
+	pruneErr   error
+	imageCalls *[]string // when set, records "remove <id>" and "prune"
+
 	actRef   engine.ContainerRef // what the container actions return
 	actErr   error               // container action error
 	actCalls *[]string           // when set, records "start <id>", "remove <id>", …
@@ -55,6 +60,20 @@ func (f fakeRuntime) RestartContainer(_ context.Context, id string) (engine.Cont
 
 func (f fakeRuntime) RemoveContainer(_ context.Context, id string) (engine.ContainerRef, error) {
 	return f.act("remove", id)
+}
+
+func (f fakeRuntime) RemoveImage(_ context.Context, id string) error {
+	if f.imageCalls != nil {
+		*f.imageCalls = append(*f.imageCalls, "remove "+id)
+	}
+	return f.removeErr
+}
+
+func (f fakeRuntime) PruneImages(context.Context) (engine.PruneResult, error) {
+	if f.imageCalls != nil {
+		*f.imageCalls = append(*f.imageCalls, "prune")
+	}
+	return f.pruned, f.pruneErr
 }
 
 func (f fakeRuntime) Info(context.Context) (engine.Info, error) { return f.info, f.err }

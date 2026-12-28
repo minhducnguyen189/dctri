@@ -23,6 +23,7 @@ type Image struct {
 	Size       int64      // bytes
 	Created    time.Time  // UTC; zero when the engine didn't say
 	Containers int        // containers in any state whose image is ID
+	Digest     string     // "repo@sha256:…" when the image has no tag but was pulled by digest
 }
 
 // ListTimeout bounds one list call (ListImages, ListContainers, ImageDetail:
@@ -130,6 +131,11 @@ func toImages(imgs []image.Summary, ctrs []container.Summary) []Image {
 			if ok && !hasTag(out[i].Tags, tag) {
 				out[i].Tags = append(out[i].Tags, tag)
 			}
+		}
+		if len(out[i].Tags) > 0 {
+			out[i].Digest = ""
+		} else if out[i].Digest == "" {
+			out[i].Digest = digestRef(s)
 		}
 	}
 	return out

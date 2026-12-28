@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -41,11 +42,21 @@ func (c *Client) StartContainer(ctx context.Context, id string) (ContainerRef, e
 	})
 }
 
-// StopContainer stops a container with the engine's default timeout.
+// StopContainer stops a container with the engine's default timeout. An
+// engine error is only logged when the container did stop: Podman reports a
+// failed network cleanup as a failed stop.
 func (c *Client) StopContainer(ctx context.Context, id string) (ContainerRef, error) {
 	return c.act(ctx, id, false, func(ctx context.Context, api *client.Client) error {
 		_, err := api.ContainerStop(ctx, id, client.ContainerStopOptions{}) // Timeout nil: engine default
-		return err
+		if err == nil {
+			return nil
+		}
+		res, inspectErr := api.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+		if inspectErr != nil || inspectedRef(res.Container).State != "exited" {
+			return err
+		}
+		slog.Warn("container stopped, but the engine reported an error", "container", id, "err", err)
+		return nil
 	})
 }
 
@@ -91,7 +102,7 @@ func (c *Client) act(ctx context.Context, id string, removing bool, fn func(cont
 // become *ActionError.
 func actionErr(ctx context.Context, err error, timeout time.Duration, timedOut bool) error {
 	switch {
-	case err == nil, errors.Is(err, ErrContainerRunning), errors.Is(err, ErrNotRunning):
+	case err == nil, errors.Is(err, ErrContainerRunning), errors.Is(err, ErrImageInUse), errors.Is(err, ErrNotRunning):
 		return err
 	case ctx.Err() != nil:
 		return ctx.Err() // the caller gave up (request cancelled)

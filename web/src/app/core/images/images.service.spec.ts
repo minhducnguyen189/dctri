@@ -130,4 +130,48 @@ describe('ImagesService', () => {
       });
     });
   });
+
+  describe('remove and prune', () => {
+    const hex = 'a'.repeat(64);
+
+    it.each([
+      [404, { error: 'not_found' }, { kind: 'not-found' }],
+      [409, { error: 'image_in_use' }, { kind: 'in-use' }],
+      [409, { error: 'image_busy' }, { kind: 'busy' }],
+      [422, { error: 'runtime_error', message: 'm' }, { kind: 'runtime-error', message: 'm' }],
+      [503, { error: 'runtime_unavailable' }, { kind: 'runtime-down' }],
+      [500, { error: 'internal' }, { kind: 'failed', reason: 'server' }],
+    ])('maps a remove answered %i', async (status, body, want) => {
+      const p = firstValueFrom(service.remove(`sha256:${hex}`));
+      http.expectOne(`${IMAGES_URL}/${hex}`).flush(body, { status, statusText: 'x' });
+      expect(await p).toEqual(want);
+    });
+
+    it('removes with DELETE and the hex id', async () => {
+      const p = firstValueFrom(service.remove(`sha256:${hex}`));
+      const r = http.expectOne(`${IMAGES_URL}/${hex}`);
+      expect(r.request.method).toBe('DELETE');
+      r.flush(null, { status: 204, statusText: 'No Content' });
+      expect(await p).toEqual({ kind: 'ok' });
+    });
+
+    it('prunes with POST', async () => {
+      const p = firstValueFrom(service.prune());
+      const r = http.expectOne(`${IMAGES_URL}/prune`);
+      expect(r.request.method).toBe('POST');
+      r.flush({ removed: 2, reclaimed: 42 });
+      expect(await p).toEqual({ kind: 'ok', removed: 2, reclaimed: 42 });
+    });
+
+    it('maps a refused prune and a lost server', async () => {
+      const busy = firstValueFrom(service.prune());
+      http
+        .expectOne(`${IMAGES_URL}/prune`)
+        .flush({ error: 'images_busy' }, { status: 409, statusText: 'x' });
+      expect(await busy).toEqual({ kind: 'busy' });
+      const lost = firstValueFrom(service.prune());
+      http.expectOne(`${IMAGES_URL}/prune`).error(new ProgressEvent('error'));
+      expect(await lost).toEqual({ kind: 'failed', reason: 'unreachable' });
+    });
+  });
 });
