@@ -39,7 +39,7 @@ const (
 
 // Error codes besides engine.PullCode values (which a failed pull stores).
 const (
-	CodeScanFailed  = "scan_failed" // a scan the evaluation waited for failed
+	CodeScanFailed  = "scan_failed" // a scan the evaluation waited for failed or was deleted
 	CodeInterrupted = "interrupted" // dctri restarted while it was running
 	CodeUserDeleted = "user_deleted"
 	CodeTimedOut    = "timed_out"

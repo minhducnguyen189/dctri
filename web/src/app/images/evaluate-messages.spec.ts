@@ -112,6 +112,10 @@ describe('evaluate messages', () => {
       ),
     ).toBe('Trivy DB 2026-12-18 / 2026-12-19');
     expect(evaluatedSummary(succeeded())).toBe('fixes 110 · adds 2');
+    // A compared scan was deleted: never report that as nothing fixed.
+    expect(evaluatedSummary(succeeded({ wouldFix: null, wouldIntroduce: null }))).toBe(
+      'results no longer available',
+    );
   });
 
   it('liveStatus announces steps, not bytes', () => {

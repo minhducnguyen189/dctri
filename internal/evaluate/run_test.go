@@ -33,6 +33,7 @@ type scans struct {
 	*scan.Queue
 	db       *sql.DB
 	fail     map[string]string // image id → scan error
+	deleted  map[string]bool   // image id → its scan is deleted before the evaluation next reads it
 	enqueued []scan.Request
 }
 
@@ -51,6 +52,17 @@ func (s *scans) Enqueue(ctx context.Context, r scan.Request) (scan.Job, bool, er
 		return j, created, err
 	}
 	return j, created, nil
+}
+
+func (s *scans) Get(ctx context.Context, id string) (scan.Job, error) {
+	j, err := s.Queue.Get(ctx, id)
+	if err == nil && s.deleted[j.ImageID] {
+		if err := s.Queue.Delete(ctx, id); err != nil {
+			return scan.Job{}, err
+		}
+		return s.Queue.Get(ctx, id)
+	}
+	return j, err
 }
 
 type fakeEngine struct {
@@ -267,6 +279,17 @@ func TestCurrentScanFailure(t *testing.T) {
 	v := e.runNext(t)
 	if v.Status != StatusFailed || v.Step != StepCurrentScan || *v.FailedScanID() != *v.CurrentScanID || len(e.engine.pulled) != 0 {
 		t.Fatalf("view = %+v, pulled %v", v.Evaluation, e.engine.pulled)
+	}
+}
+
+func TestScanDeletedWhileWaiting(t *testing.T) {
+	e := newEnv(t)
+	e.scans.deleted = map[string]bool{currentID: true}
+	e.start(t, "1.27.3")
+	v := e.runNext(t)
+	if v.Status != StatusFailed || v.Step != StepCurrentScan || v.ErrorCode != CodeScanFailed ||
+		v.Error != "the scan was deleted" || v.FailedScanID() != nil {
+		t.Fatalf("view = %+v", v.Evaluation)
 	}
 }
 

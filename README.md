@@ -108,13 +108,15 @@ Any signed-in user can scan images for CVEs with Trivy, from **Images**:
 - The **Latest scan** column follows each job without a reload: *Queued*, *Scanning…*, then either the severity counts (**C**ritical, **H**igh, **M**edium, **L**ow, **U**nknown) or *Scan failed*. Click *Scan failed* to read the error, and **Retry** to queue it again.
 - Scans run one at a time, oldest first. Asking again for an image that is already queued or running keeps the existing job.
 
-**Scans** in the sidebar is the scan queue: every queued and running scan, then the last 50 finished, with who triggered each one. A scan by a user who was later deleted shows "(deleted user)", and a scheduled scan shows `schedule: <name>`. Both pages check every 2 seconds while a scan is queued or running.
+**Scans** in the sidebar is the scan queue: every queued and running scan, then the last 50 finished, with who triggered each one. A scan by a user who was later deleted shows "(deleted user)", and a scheduled scan shows `schedule: <name>`. Click a running scan to follow its log. Every scan's log is kept: open it with **Log** in Scan history, or **Show log** on the scan's page. **Delete** takes a queued scan out of the queue, or deletes a finished scan and its results for good, also from Scan history; a running scan can be deleted once it finishes. Both pages check every 2 seconds while a scan is queued or running.
 
 The API (signed in):
 
 - `POST /api/scans` with `{"imageIds":["sha256:…"]}` (1–500 ids) answers `202 {"jobs":[…],"missing":[…]}`. Each job has `"created":false` when the image already had a queued or running scan, and `missing` lists ids that are no longer on the host. It answers `400 {"error":"invalid_image_ids"}` for a bad list, and `503 {"error":"runtime_unavailable"}` when the runtime can't be reached.
 - `GET /api/scans` answers `{"active":[…],"recent":[…]}`.
 - `GET /api/scans/latest` answers `{"scans":[…]}`, the newest job for each image.
+- `DELETE /api/scans/{id}` deletes a queued or finished scan and its results, and answers `204`. It answers `404 {"error":"not_found"}` when there is no such scan, and `409 {"error":"scan_running"}` while the scan is running.
+- `GET /api/scans/{id}/log` answers `{"log":"…"}`: dctri's steps and Trivy's output, live while the scan runs and stored with it afterwards (the last 64 KB). It is empty for queued scans and for scans made before logs were kept.
 
 A job looks like this:
 

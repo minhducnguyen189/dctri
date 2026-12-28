@@ -48,6 +48,12 @@
     </div>
   </div>
 
+  @if (lost()) {
+    <p class="muted lost">
+      Results no longer available: a scan this evaluation compared was deleted. Re-evaluate to
+      compare again.
+    </p>
+  }
   <div class="grps" role="group" aria-label="Comparison groups">
     @for (k of ['fixed', 'new', 'still']; track k) {
       @let key = $any(k);

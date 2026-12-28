@@ -107,6 +107,18 @@ export type GetScanResult =
   | { kind: 'not-found' }
   | { kind: 'failed'; reason: 'server' | 'unreachable' };
 
+/** GET /api/scans/{id}/log: a scan's console log; '' when there is none. */
+export type ScanLogResult =
+  { kind: 'ok'; log: string } | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
+/** DELETE /api/scans/{id}: a queued or finished scan. */
+export type DeleteScanResult =
+  | { kind: 'ok' }
+  | { kind: 'not-found' }
+  /** 409 scan_running: a running scan can't be deleted. */
+  | { kind: 'running' }
+  | { kind: 'failed'; reason: 'server' | 'unreachable' };
+
 export function isActive(job: ScanJob | undefined): boolean {
   return job?.status === 'queued' || job?.status === 'running';
 }

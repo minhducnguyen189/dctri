@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import { Router, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 
 import { hexId, job } from '../core/scans/scans.fixtures';
 import { ListScansResult, SCAN_POLL_MS } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
+import { DeleteScanDialogResult } from './delete-scan-dialog';
 import { ScansPage } from './scans-page';
 
 describe('ScansPage', () => {
@@ -12,9 +14,15 @@ describe('ScansPage', () => {
   let el: HTMLElement;
   let responses: Subject<ListScansResult>[];
   let list: ReturnType<typeof vi.fn>;
+  let closed: Subject<DeleteScanDialogResult>;
+  let open: ReturnType<typeof vi.fn>;
 
   async function create() {
     responses = [];
+    open = vi.fn(() => {
+      closed = new Subject<DeleteScanDialogResult>();
+      return { afterClosed: () => closed };
+    });
     list = vi.fn(() => {
       const s = new Subject<ListScansResult>();
       responses.push(s);
@@ -22,7 +30,11 @@ describe('ScansPage', () => {
     });
     await TestBed.configureTestingModule({
       imports: [ScansPage],
-      providers: [provideRouter([]), { provide: ScansService, useValue: { list } }],
+      providers: [
+        provideRouter([]),
+        { provide: ScansService, useValue: { list } },
+        { provide: MatDialog, useValue: { open } },
+      ],
     }).compileComponents();
     fixture = TestBed.createComponent(ScansPage);
     el = fixture.nativeElement as HTMLElement;
@@ -138,7 +150,7 @@ describe('ScansPage', () => {
           job({ id: '4', imageRef: 'redis:7.2', status: 'failed', error: 'boom' }),
         ],
       });
-      const links = [...el.querySelectorAll<HTMLAnchorElement>('td.view a')];
+      const links = [...el.querySelectorAll<HTMLAnchorElement>('td.view a:not(.log)')];
       expect(
         links.map((a) => [
           a.textContent?.trim(),
@@ -149,8 +161,26 @@ describe('ScansPage', () => {
         ['View', '/scans/3', 'View result for cccccccccccc'],
         ['View', '/scans/4', 'View result for redis:7.2'],
       ]);
-      expect(el.querySelectorAll('tbody tr')[0].querySelector('td.view a')).toBeNull();
-      expect(el.querySelector('thead th:last-child .sr-only')?.textContent).toBe('Result');
+      expect(el.querySelectorAll('tbody tr')[1].querySelector('td.view a')).toBeNull();
+      expect(el.querySelector('thead th:last-child .sr-only')?.textContent).toBe('Actions');
+    });
+
+    it('opens a running scan’s log from its row or its Log link', () => {
+      const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      answer({
+        kind: 'ok',
+        active: [job({ id: '1', status: 'running' }), job({ id: '2', imageRef: 'postgres:16.1' })],
+        recent: [],
+      });
+      const [running, queued] = [...el.querySelectorAll<HTMLElement>('tbody tr')];
+      const link = running.querySelector<HTMLAnchorElement>('td.view a')!;
+      expect([link.textContent?.trim(), link.getAttribute('href')]).toEqual(['Log', '/scans/1']);
+      expect(link.getAttribute('aria-label')).toBe('Live log of nginx:1.25.3');
+      running.querySelector<HTMLElement>('td.date')!.click();
+      expect(go).toHaveBeenCalledWith(['/scans', '1']);
+      go.mockClear();
+      queued.querySelector<HTMLElement>('td.date')!.click();
+      expect(go).not.toHaveBeenCalled();
     });
 
     it('opens the error row of a failed job', () => {
@@ -175,6 +205,77 @@ describe('ScansPage', () => {
       expect(rows()).toHaveLength(1);
       answer({ kind: 'failed', reason: 'server' }); // a failed reload keeps the rows
       expect(rows()).toHaveLength(1);
+    });
+  });
+
+  describe('delete', () => {
+    const queued = job({ id: '2', imageRef: 'postgres:16.1' });
+    const done = job({ id: '3', imageRef: 'redis:7.2', status: 'succeeded' });
+
+    beforeEach(async () => {
+      await create();
+      answer({
+        kind: 'ok',
+        active: [job({ id: '1', status: 'running' }), queued],
+        recent: [done],
+      });
+    });
+
+    const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('button.delete')];
+    const names = () => rows().map((r) => r[0]);
+
+    function close(r: DeleteScanDialogResult) {
+      closed.next(r);
+      closed.complete();
+      fixture.detectChanges();
+      TestBed.tick();
+    }
+
+    it('is offered for queued and finished scans, not running ones', () => {
+      expect(buttons().map((b) => b.getAttribute('aria-label'))).toEqual([
+        'Delete scan of postgres:16.1',
+        'Delete scan of redis:7.2',
+      ]);
+    });
+
+    it('removes the row at once, says so, reloads and focuses the heading', () => {
+      el.querySelector<HTMLButtonElement>('button.refresh')!.click(); // its answer would be stale
+      const stale = responses.at(-1)!;
+      buttons()[0].click();
+      expect(open.mock.calls[0][1].data).toEqual({ scan: queued, label: 'postgres:16.1' });
+      close('deleted');
+      expect(names()).toEqual(['nginx:1.25.3History', 'redis:7.2History']);
+      expect(text('app-banner[role=status]')).toBe('Scan of postgres:16.1 deleted.');
+      expect(stale.observed).toBe(false);
+      expect(list).toHaveBeenCalledTimes(3);
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
+
+    it('says when the scan was already deleted', () => {
+      buttons()[1].click();
+      close('gone');
+      expect(names()).toHaveLength(2);
+      expect(text('app-banner[role=status]')).toBe('Scan of redis:7.2 was already deleted.');
+    });
+
+    it('keeps the row and explains when the scan started running', () => {
+      buttons()[0].click();
+      close('running');
+      expect(names()).toHaveLength(3);
+      expect(text('app-banner[role=status]')).toBe(
+        'Scan of postgres:16.1 has started. You can delete it once it finishes.',
+      );
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it('Cancel changes nothing and returns focus to the button', () => {
+      const b = buttons()[0];
+      b.click();
+      close(undefined);
+      expect(names()).toHaveLength(3);
+      expect(el.querySelector('app-banner')).toBeNull();
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(b);
     });
   });
 

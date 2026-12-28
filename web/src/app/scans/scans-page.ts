@@ -4,13 +4,16 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import { Router, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 
 import { imageRouteId } from '../core/images/images.model';
@@ -21,6 +24,11 @@ import { ScansService } from '../core/scans/scans.service';
 import { Banner } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import {
+  DeleteScanDialog,
+  DeleteScanDialogData,
+  DeleteScanDialogResult,
+} from './delete-scan-dialog';
 import { durationLabel, queuedLabel } from './scan-time';
 import { STATUS_TONES } from './status-tone';
 import { triggeredByLabel } from './triggered-by';
@@ -29,6 +37,12 @@ export type ScansState =
   | { kind: 'loading' }
   | { kind: 'ok'; jobs: ScanJob[] }
   | { kind: 'error'; reason: 'server' | 'unreachable' };
+
+/** The banner above the table after a delete. */
+export interface ScansNotice {
+  kind: 'deleted' | 'gone' | 'running';
+  label: string;
+}
 
 /**
  * Scan queue (story 011 AC 5, AC 6): every queued and running job, then the
@@ -44,6 +58,9 @@ export type ScansState =
 })
 export class ScansPage implements AfterViewInit {
   private readonly scans = inject(ScansService);
+  private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
+  private readonly injector = inject(Injector);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private request?: Subscription;
 
@@ -51,6 +68,7 @@ export class ScansPage implements AfterViewInit {
   readonly refreshing = signal(false);
   /** Ticks with each load, so running durations count up. */
   readonly now = signal(new Date());
+  readonly notice = signal<ScansNotice | null>(null);
   /** Job ids whose error row is open. */
   readonly expanded = signal<ReadonlySet<string>>(new Set());
 
@@ -96,6 +114,49 @@ export class ScansPage implements AfterViewInit {
 
   refresh(): void {
     if (this.state().kind !== 'loading') this.load();
+  }
+
+  /** Confirms, then deletes a queued or finished scan. */
+  openDelete(trigger: HTMLElement, j: ScanJob): void {
+    this.notice.set(null);
+    const label = this.imageLabel(j);
+    this.dialog
+      .open<DeleteScanDialog, DeleteScanDialogData, DeleteScanDialogResult>(DeleteScanDialog, {
+        data: { scan: j, label },
+        role: 'alertdialog',
+        autoFocus: 'first-tabbable',
+        restoreFocus: false, // the button may be gone by then
+        ariaLabelledBy: 'delete-scan-title',
+        width: '460px',
+        maxWidth: 'calc(100vw - 32px)',
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (result) {
+          this.notice.set({ kind: result, label });
+          this.request?.unsubscribe(); // its answer may predate the delete
+          if (result !== 'running') this.drop(j.id);
+          this.load();
+        }
+        afterNextRender(
+          () => (trigger.isConnected ? trigger : this.heading().nativeElement).focus(),
+          { injector: this.injector },
+        );
+      });
+  }
+
+  private drop(id: string): void {
+    this.state.update((s) =>
+      s.kind === 'ok' ? { kind: 'ok', jobs: s.jobs.filter((x) => x.id !== id) } : s,
+    );
+  }
+
+  /** A click on a running row opens its page, which shows the live log. */
+  openRow(j: ScanJob, ev: MouseEvent): void {
+    if (j.status !== 'running') return;
+    if ((ev.target as Element | null)?.closest('a, button')) return;
+    if (globalThis.getSelection?.()?.toString()) return;
+    void this.router.navigate(['/scans', j.id]);
   }
 
   toggleError(j: ScanJob): void {

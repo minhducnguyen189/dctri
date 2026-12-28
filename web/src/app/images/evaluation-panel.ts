@@ -21,6 +21,7 @@ import {
   dbLine,
   failureText,
   liveStatus,
+  resultsLost,
   pullPercent,
   pulledLine,
   stepLine,
@@ -61,6 +62,7 @@ export class EvaluationPanel {
   readonly steps = computed(() => stepViews(this.evaluation(), this.now()));
   readonly line = computed(() => stepLine(this.evaluation()));
   readonly percent = computed(() => pullPercent(this.evaluation()));
+  readonly lost = computed(() => resultsLost(this.evaluation()));
   readonly live = computed(() => liveStatus(this.evaluation()));
   readonly failure = computed(() => failureText(this.evaluation()));
   readonly pulled = computed(() => pulledLine(this.evaluation()));

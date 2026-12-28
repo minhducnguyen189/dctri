@@ -72,6 +72,16 @@ describe('EvaluationPanel', () => {
     expect(text(el.querySelector('tbody td.cve'))).toBe('CVE-2026-1102');
   });
 
+  it('says the results are gone when a compared scan was deleted', () => {
+    const el = render(
+      succeeded({ currentScanId: null, wouldFix: null, wouldIntroduce: null, stillPresent: null }),
+    ).nativeElement as HTMLElement;
+    expect(text(el.querySelector('.lost'))).toBe(
+      'Results no longer available: a scan this evaluation compared was deleted. Re-evaluate to compare again.',
+    );
+    expect(text(el.querySelector('[role=status]'))).toBe('Results no longer available');
+  });
+
   it('emits Re-evaluate and Close', () => {
     const f = render(succeeded());
     const got: string[] = [];

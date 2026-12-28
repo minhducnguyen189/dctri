@@ -33,6 +33,7 @@ import {
   parseFilter,
 } from './findings-filter';
 import { safeUrl } from './safe-url';
+import { ScanLog } from './scan-log';
 import { queuedLabel } from './scan-time';
 import { SeverityTile } from './severity-tile';
 
@@ -60,7 +61,7 @@ const CHIPS: Partial<Record<ScanJob['status'], { tone: ChipTone; label: string }
 @Component({
   selector: 'app-scan-result-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink, Banner, ScanError, StatusChip, SeverityTile],
+  imports: [MatButton, RouterLink, Banner, ScanError, ScanLog, StatusChip, SeverityTile],
   templateUrl: './scan-result-page.html',
   styleUrl: './scan-result-page.scss',
 })
@@ -93,6 +94,11 @@ export class ScanResultPage implements AfterViewInit {
     const sev = this.filter().severity;
     return SEVERITIES.map((s) => ({ ...s, n: counts?.[s.key] ?? 0, pressed: s.value === sev }));
   });
+  /** The reader's choice; until then the log is open only while running. */
+  private readonly logChoice = signal<boolean | null>(
+    this.route.snapshot.queryParamMap.has('log') ? true : null,
+  );
+  readonly logOpen = computed(() => this.logChoice() ?? this.scan()?.status === 'running');
   readonly title = computed(() => {
     const s = this.scan();
     return s ? s.imageRef || imageRouteId(s.imageId).slice(0, 12) : '';
@@ -144,6 +150,10 @@ export class ScanResultPage implements AfterViewInit {
         else if (r.kind === 'not-found') this.state.set({ kind: 'not-found' });
         else this.state.set({ kind: 'error', reason: r.reason });
       });
+  }
+
+  toggleLog(): void {
+    this.logChoice.set(!this.logOpen());
   }
 
   /** A tile: show only that severity, or all again when it is already shown. */

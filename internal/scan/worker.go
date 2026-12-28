@@ -98,23 +98,44 @@ func (w *Worker) saveFailure(ctx context.Context) (saved bool) {
 		return false
 	}
 	w.unsaved = nil
+	w.saveLog(ctx)
 	return true
+}
+
+// saveLog stores the log of the scan that just ended, also while shutting down.
+func (w *Worker) saveLog(parent context.Context) {
+	l := w.Queue.live.Load()
+	if l == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)
+	defer cancel()
+	if err := w.Queue.store.saveLog(ctx, l.id, l.String()); err != nil {
+		w.logger().Error("scan: save log", "err", err)
+	}
 }
 
 // runJob runs one claimed job and records how it ended.
 func (w *Worker) runJob(parent context.Context, job Job) {
 	log := w.logger().With("scan", job.ID, "image", job.ImageID, "ref", job.ImageRef)
 	log.Info("scan started")
+	console := newLiveLog(job.ID)
+	w.Queue.live.Store(console)
+	step := func(level, format string, args ...any) { console.step(w.now(), level, fmt.Sprintf(format, args...)) }
+	step("INFO", "Scan of %s started", scanRef(job))
+	defer w.saveLog(parent)
 	ctx, cancel := context.WithTimeout(parent, w.timeout())
 	defer cancel()
 
 	fail := func(msg string) {
 		if parent.Err() != nil {
+			step("WARN", "dctri stopped before the scan finished")
 			return // shutting down: leave it running for RecoverInterrupted
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			msg = fmt.Sprintf("scan timed out after %s", w.timeout())
 		}
+		step("ERROR", "Scan failed: %s", msg)
 		if err := w.Queue.store.finishFailed(parent, job.ID, msg, w.now()); err != nil {
 			log.Error("scan: record failure", "err", err)
 			w.unsaved = &failure{job.ID, msg}
@@ -140,7 +161,8 @@ func (w *Worker) runJob(parent context.Context, job Job) {
 	}
 	if !db.Present || w.now().Sub(db.UpdatedAt) > DBMaxAge {
 		log.Info("updating Trivy vulnerability DB", "present", db.Present, "updated_at", db.UpdatedAt)
-		if err := w.Runner.UpdateDB(ctx); err != nil {
+		step("INFO", "Downloading the vulnerability DB: it is missing or more than %d hours old", int(DBMaxAge.Hours()))
+		if err := w.Runner.UpdateDB(ctx, console); err != nil {
 			fail("vulnerability DB update failed: " + err.Error())
 			return
 		}
@@ -154,7 +176,8 @@ func (w *Worker) runJob(parent context.Context, job Job) {
 		}
 	}
 
-	report, err := w.Runner.Scan(ctx, info.Socket, scanRef(job))
+	step("INFO", "Scanning the image with Trivy %s", db.TrivyVersion)
+	report, err := w.Runner.Scan(ctx, info.Socket, scanRef(job), console)
 	if err != nil {
 		fail(err.Error())
 		return
@@ -168,10 +191,12 @@ func (w *Worker) runJob(parent context.Context, job Job) {
 	if len(odd) > 0 {
 		log.Warn("scan: unexpected severities stored as UNKNOWN", "values", odd)
 	}
+	step("INFO", "Saving the results")
 	if err := w.Queue.store.finishSucceeded(parent, job.ID, db, vulns, w.now()); err != nil {
 		log.Error("scan: save results", "err", err)
 		fail("could not save results: " + err.Error())
 		return
 	}
+	step("INFO", "Scan succeeded: %d vulnerabilities", len(vulns))
 	log.Info("scan succeeded", "vulnerabilities", len(vulns), "db_updated_at", db.UpdatedAt)
 }

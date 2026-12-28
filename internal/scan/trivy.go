@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,10 +20,11 @@ import (
 type Runner interface {
 	// DBInfo reports the Trivy version and the cached vulnerability DB.
 	DBInfo(ctx context.Context) (DBInfo, error)
-	// UpdateDB downloads the vulnerability DB.
-	UpdateDB(ctx context.Context) error
+	// UpdateDB downloads the vulnerability DB. Trivy's output goes to log.
+	UpdateDB(ctx context.Context, log io.Writer) error
 	// Scan scans a local image through the engine socket, never a registry.
-	Scan(ctx context.Context, socket, ref string) (Report, error)
+	// Trivy's log output goes to log as it is printed.
+	Scan(ctx context.Context, socket, ref string, log io.Writer) (Report, error)
 }
 
 // DBInfo describes the Trivy binary and its vulnerability DB.
@@ -64,22 +67,22 @@ const stderrMax = 64 << 10
 const errMax = 4 << 10
 
 func (r *TrivyRunner) DBInfo(ctx context.Context) (DBInfo, error) {
-	out, err := r.run(ctx, nil, "version", "--format", "json")
+	out, err := r.run(ctx, nil, io.Discard, "version", "--format", "json")
 	if err != nil {
 		return DBInfo{}, err
 	}
 	return parseVersion(out)
 }
 
-func (r *TrivyRunner) UpdateDB(ctx context.Context) error {
-	_, err := r.run(ctx, nil, "image", "--download-db-only", "--quiet")
+func (r *TrivyRunner) UpdateDB(ctx context.Context, log io.Writer) error {
+	_, err := r.run(ctx, nil, log, "image", "--download-db-only", "--no-progress", "--skip-version-check")
 	return err
 }
 
-func (r *TrivyRunner) Scan(ctx context.Context, socket, ref string) (Report, error) {
-	out, err := r.run(ctx, []string{"DOCKER_HOST=unix://" + socket},
+func (r *TrivyRunner) Scan(ctx context.Context, socket, ref string, log io.Writer) (Report, error) {
+	out, err := r.run(ctx, []string{"DOCKER_HOST=unix://" + socket}, log,
 		"image", "--format", "json", "--image-src", "docker", "--scanners", "vuln",
-		"--skip-db-update", "--quiet", ref)
+		"--skip-db-update", "--no-progress", "--skip-version-check", ref)
 	if err != nil {
 		return Report{}, err
 	}
@@ -88,7 +91,8 @@ func (r *TrivyRunner) Scan(ctx context.Context, socket, ref string) (Report, err
 
 // run executes trivy with an environment built from scratch: PATH, HOME,
 // TRIVY_CACHE_DIR and extra. Nothing else from dctri's environment leaks in.
-func (r *TrivyRunner) run(ctx context.Context, extra []string, args ...string) ([]byte, error) {
+// Its stderr is copied to log while it runs.
+func (r *TrivyRunner) run(ctx context.Context, extra []string, log io.Writer, args ...string) ([]byte, error) {
 	bin := r.Bin
 	if bin == "" {
 		bin = "trivy"
@@ -106,7 +110,7 @@ func (r *TrivyRunner) run(ctx context.Context, extra []string, args ...string) (
 	cmd.WaitDelay = 5 * time.Second // don't hang on pipes after a kill
 	var stdout bytes.Buffer
 	stderr := &tailBuffer{max: stderrMax}
-	cmd.Stdout, cmd.Stderr = &stdout, stderr
+	cmd.Stdout, cmd.Stderr = &stdout, io.MultiWriter(stderr, log)
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -167,7 +171,7 @@ func (r Report) vulnerabilities(scanID string) (vulns []Vulnerability, odd []str
 // trivyError turns Trivy's stderr into the stored message. Trivy logs a fatal
 // error as "<time>\tFATAL\tFatal error\t<message>" with details on the lines
 // after it, so the message runs from the last FATAL line to the end. Without
-// one, the tail of stderr is used.
+// one, the tail of stderr without Trivy's progress lines is used.
 func trivyError(stderr string) string {
 	lines := strings.Split(strings.TrimSpace(stderr), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -178,7 +182,10 @@ func trivyError(stderr string) string {
 		msg := strings.TrimSpace(strings.Join(append([]string{first}, lines[i+1:]...), "\n"))
 		return truncateHead(msg, errMax)
 	}
-	return truncateTail(strings.TrimSpace(stderr), errMax)
+	lines = slices.DeleteFunc(lines, func(l string) bool {
+		return strings.Contains(l, "\tINFO\t") || strings.Contains(l, "\tWARN\t")
+	})
+	return truncateTail(strings.TrimSpace(strings.Join(lines, "\n")), errMax)
 }
 
 func cutFatalPrefix(line string) (string, bool) {

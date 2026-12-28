@@ -69,6 +69,10 @@ a:focus-visible,
 }
 
 // Severity tiles: five across, reflowing on narrow windows.
+.log-toggle {
+  margin-bottom: 14px;
+}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

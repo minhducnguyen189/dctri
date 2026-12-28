@@ -57,6 +57,9 @@ var ErrNotFound = errors.New("scan job not found")
 // failed (story 015: only succeeded scans can be compared).
 var ErrNotSucceeded = errors.New("scan has not succeeded")
 
+// ErrRunning means a scan can't be deleted because it is running.
+var ErrRunning = errors.New("scan is running")
+
 // ErrBadRequest is wrapped by every Enqueue validation error.
 var ErrBadRequest = errors.New("invalid scan request")
 

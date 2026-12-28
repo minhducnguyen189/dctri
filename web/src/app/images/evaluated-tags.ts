@@ -41,16 +41,12 @@ import { StatusChip } from '../shared/status-chip/status-chip';
               <td class="tag">{{ e.candidateTag }}</td>
               @switch (e.status) {
                 @case ('succeeded') {
-                  <td>
-                    @if (e.wouldFix) {
-                      <app-severity-counts [counts]="e.wouldFix.counts" />
-                    }
-                  </td>
-                  <td>
-                    @if (e.wouldIntroduce) {
-                      <app-severity-counts [counts]="e.wouldIntroduce.counts" />
-                    }
-                  </td>
+                  @if (e.wouldFix && e.wouldIntroduce) {
+                    <td><app-severity-counts [counts]="e.wouldFix.counts" /></td>
+                    <td><app-severity-counts [counts]="e.wouldIntroduce.counts" /></td>
+                  } @else {
+                    <td colspan="2" class="lost">Results no longer available</td>
+                  }
                 }
                 @case ('failed') {
                   <td colspan="2"><app-status-chip tone="bad" label="Failed" /></td>
@@ -83,6 +79,9 @@ import { StatusChip } from '../shared/status-chip/status-chip';
     </div>
   `,
   styles: `
+    .lost {
+      color: var(--muted);
+    }
     :host {
       display: block;
       margin-bottom: 18px;

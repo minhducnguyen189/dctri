@@ -98,6 +98,8 @@ func NewServer(d Deps) http.Handler {
 	protected.HandleFunc("GET /api/scans/history", sc.history)
 	protected.HandleFunc("GET /api/scans/compare", sc.compare)
 	protected.HandleFunc("GET /api/scans/{id}", sc.get)
+	protected.HandleFunc("GET /api/scans/{id}/log", sc.log)
+	protected.HandleFunc("DELETE /api/scans/{id}", sc.delete)
 	rg := &registryHandler{deps: d}
 	protected.HandleFunc("GET /api/registry/tags", rg.tags)
 	// Any signed-in user can evaluate a candidate tag (story 017).

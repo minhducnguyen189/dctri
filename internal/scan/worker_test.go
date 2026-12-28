@@ -47,7 +47,8 @@ func (f *fakeRunner) DBInfo(context.Context) (DBInfo, error) {
 	return f.db, nil
 }
 
-func (f *fakeRunner) UpdateDB(context.Context) error {
+func (f *fakeRunner) UpdateDB(_ context.Context, log io.Writer) error {
+	io.WriteString(log, "downloading DB\n")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "update")
@@ -58,7 +59,8 @@ func (f *fakeRunner) UpdateDB(context.Context) error {
 	return nil
 }
 
-func (f *fakeRunner) Scan(ctx context.Context, socket, ref string) (Report, error) {
+func (f *fakeRunner) Scan(ctx context.Context, socket, ref string, log io.Writer) (Report, error) {
+	io.WriteString(log, "trivy says hi\n")
 	f.mu.Lock()
 	f.calls = append(f.calls, "scan "+ref)
 	f.scanning++
