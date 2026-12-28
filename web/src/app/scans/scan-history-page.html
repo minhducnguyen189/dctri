@@ -141,6 +141,7 @@
               <th scope="col">Severity</th>
               <th scope="col">Trigger</th>
               <th scope="col">Status</th>
+              <th scope="col"><span class="sr-only">Log</span></th>
               <th scope="col"><span class="sr-only">Open</span></th>
             </tr>
           </thead>
@@ -190,6 +191,17 @@
                   {{ triggeredBy(j) }}
                 </td>
                 <td><app-status-chip [tone]="tone(j)" [label]="j.status" /></td>
+                <td class="logcell">
+                  @if (j.status !== 'queued') {
+                    <a
+                      class="log"
+                      [routerLink]="['/scans', j.id]"
+                      [queryParams]="{ log: 1 }"
+                      [attr.aria-label]="'Log of the scan of ' + dateTime(at)"
+                      >Log</a
+                    >
+                  }
+                </td>
                 <td class="chev" aria-hidden="true">
                   <svg
                     width="14"

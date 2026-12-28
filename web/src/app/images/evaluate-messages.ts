@@ -79,11 +79,17 @@ export function pullPercent(e: Evaluation): number | null {
   return Math.min(100, Math.round((p.current / p.total) * 100));
 }
 
+/** A succeeded evaluation has no comparison once one of its scans was deleted. */
+export function resultsLost(e: Evaluation): boolean {
+  return e.status === 'succeeded' && !(e.wouldFix && e.wouldIntroduce);
+}
+
 /** One atomic announcement per step change, never per byte. */
 export function liveStatus(e: Evaluation): string {
   if (e.status === 'queued') return 'Queued';
   if (e.status === 'failed') return `Evaluation of ${e.candidateTag} failed`;
   if (e.status === 'succeeded') {
+    if (resultsLost(e)) return 'Results no longer available';
     return `Evaluation finished: would fix ${e.wouldFix?.total ?? 0}, would introduce ${e.wouldIntroduce?.total ?? 0}`;
   }
   switch (e.step) {
@@ -157,5 +163,6 @@ export function dbLine(e: Evaluation): string {
 
 /** A tag row's summary, "fixes 110 · adds 2". */
 export function evaluatedSummary(e: Evaluation): string {
+  if (resultsLost(e)) return 'results no longer available';
   return `fixes ${e.wouldFix?.total ?? 0} · adds ${e.wouldIntroduce?.total ?? 0}`;
 }

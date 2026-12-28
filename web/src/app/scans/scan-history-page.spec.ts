@@ -147,6 +147,16 @@ describe('ScanHistoryPage', () => {
     expect(navigate).not.toHaveBeenCalled(); // the link navigates itself
   });
 
+  it('links each scan that has run to its log', async () => {
+    await open();
+    answer(ok([job({ id: id(3), status: 'queued' }), succeeded(2)]));
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('a.log')];
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Log', `/scans/${id(2)}?log=1`],
+    ]);
+    expect(links[0].getAttribute('aria-label')).toMatch(/^Log of the scan of 2026-12-02 /);
+  });
+
   describe('Compare', () => {
     it(`is disabled with "${NEED_TWO_SCANS}" for a single scan`, async () => {
       await open();

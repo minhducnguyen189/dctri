@@ -194,7 +194,8 @@ td.pick {
   }
 }
 
-.date a {
+.date a,
+.logcell a {
   color: var(--ink);
   font-weight: 800;
   text-decoration: underline;

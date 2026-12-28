@@ -22,6 +22,8 @@ type ScanQueue interface {
 	LatestSucceeded(ctx context.Context) ([]scan.JobView, error)
 	History(ctx context.Context, repo string) ([]scan.JobView, error)
 	View(ctx context.Context, id string) (scan.JobView, error)
+	Delete(ctx context.Context, id string) error
+	Log(ctx context.Context, id string) (string, error)
 	Findings(ctx context.Context, scanID string) ([]scan.Finding, error)
 	Compare(ctx context.Context, a, b string) (older, newer scan.JobView, c scan.Comparison, err error)
 }
@@ -339,6 +341,56 @@ func (h *scansHandler) get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// ScanLogBody is the GET /api/scans/{id}/log 200 body.
+type ScanLogBody struct {
+	Log string `json:"log"` // "" when queued, or scanned before logs were kept
+}
+
+// log returns a scan's console log, live while the scan runs.
+func (h *scansHandler) log(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !ids.Valid(id) {
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	}
+	log, err := h.deps.Scans.Log(r.Context(), id)
+	if errors.Is(err, scan.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	}
+	if err != nil {
+		h.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ScanLogBody{Log: log})
+}
+
+// delete removes a queued or finished scan and its findings. A running scan is
+// refused with 409 scan_running.
+func (h *scansHandler) delete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !ids.Valid(id) {
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	}
+	err := h.deps.Scans.Delete(r.Context(), id)
+	switch {
+	case errors.Is(err, scan.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, errorBody("not_found"))
+		return
+	case errors.Is(err, scan.ErrRunning):
+		writeJSON(w, http.StatusConflict, errorBody("scan_running"))
+		return
+	case err != nil:
+		h.internal(w, err)
+		return
+	}
+	user, _ := auth.UserFrom(r.Context())
+	h.deps.Logger.Info("scan deleted", "scan", id, "by", user.Username)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *scansHandler) internal(w http.ResponseWriter, err error) {

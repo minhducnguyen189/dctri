@@ -29,6 +29,22 @@
   Scans run one at a time, oldest first. Showing every queued scan and the last 50 finished.
 </p>
 
+@if (notice(); as n) {
+  <app-banner [tone]="n.kind === 'deleted' ? 'ok' : 'info'" role="status" class="notice">
+    @switch (n.kind) {
+      @case ('deleted') {
+        <strong>Scan of {{ n.label }} deleted.</strong>
+      }
+      @case ('gone') {
+        <strong>Scan of {{ n.label }} was already deleted.</strong>
+      }
+      @case ('running') {
+        <strong>Scan of {{ n.label }} has started.</strong> You can delete it once it finishes.
+      }
+    }
+  </app-banner>
+}
+
 @let s = state();
 @switch (s.kind) {
   @case ('loading') {
@@ -96,14 +112,14 @@
               <th scope="col">Triggered by</th>
               <th scope="col">Queued</th>
               <th scope="col" class="num">Duration</th>
-              <th scope="col"><span class="sr-only">Result</span></th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             @for (j of jobs(); track j.id) {
               @let open = expanded().has(j.id);
               @let who = triggeredBy(j);
-              <tr>
+              <tr [class.click]="j.status === 'running'" (click)="openRow(j, $event)">
                 <td class="repo">
                   <a [routerLink]="['/images', imageRouteId(j.imageId)]">{{ imageLabel(j) }}</a>
                   @if (repositoryOf(j.imageRef); as repo) {
@@ -175,6 +191,25 @@
                       [attr.aria-label]="'View result for ' + imageLabel(j)"
                       >View</a
                     >
+                  }
+                  @if (j.status === 'running') {
+                    <a
+                      matButton
+                      class="stitched sm log"
+                      [routerLink]="['/scans', j.id]"
+                      [attr.aria-label]="'Live log of ' + imageLabel(j)"
+                      >Log</a
+                    >
+                  } @else {
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched danger sm delete"
+                      [attr.aria-label]="'Delete scan of ' + imageLabel(j)"
+                      (click)="openDelete($any($event.currentTarget), j)"
+                    >
+                      Delete
+                    </button>
                   }
                 </td>
               </tr>

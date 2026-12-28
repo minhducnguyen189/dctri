@@ -44,4 +44,15 @@ describe('EvaluatedTags', () => {
     view.click();
     expect(viewed).toEqual(['e3']);
   });
+
+  it('says when the results are gone because a compared scan was deleted', () => {
+    const f = TestBed.createComponent(EvaluatedTags);
+    f.componentRef.setInput('evaluations', [succeeded({ wouldFix: null, wouldIntroduce: null })]);
+    f.componentRef.setInput('currentTag', '1.25.3');
+    f.componentRef.setInput('openId', null);
+    f.componentRef.setInput('now', new Date('2026-12-20T10:23:40.000Z'));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('tbody td.lost')?.textContent).toBe('Results no longer available');
+  });
 });

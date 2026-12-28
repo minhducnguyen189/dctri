@@ -128,6 +128,21 @@
       <a [routerLink]="['/images', imageRouteId(scan.imageId)]">{{ shortId(scan.imageId) }}</a>
     </p>
 
+    @if (scan.status !== 'queued') {
+      <button
+        matButton
+        type="button"
+        class="stitched sm log-toggle"
+        [attr.aria-expanded]="logOpen()"
+        (click)="toggleLog()"
+      >
+        {{ logOpen() ? 'Hide log' : 'Show log' }}
+      </button>
+      @if (logOpen()) {
+        <app-scan-log [scanId]="scan.id" [live]="scan.status === 'running'" />
+      }
+    }
+
     @switch (scan.status) {
       @case ('failed') {
         <app-banner tone="err" class="failed">

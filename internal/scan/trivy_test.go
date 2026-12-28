@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -117,6 +118,12 @@ func TestTrivyError(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 
+	// Without --quiet Trivy logs its progress too; that is no error message.
+	chatty := "2026-12-12T05:17:24Z\tINFO\tscanning\n2026-12-12T05:17:24Z\tWARN\tslow\npanic: oops\n"
+	if got := trivyError(chatty); got != "panic: oops" {
+		t.Fatalf("progress kept: got %q", got)
+	}
+
 	if got := trivyError("  just some output\n"); got != "just some output" {
 		t.Fatalf("no FATAL: got %q", got)
 	}
@@ -184,7 +191,7 @@ func recorded(t *testing.T, cacheDir, name string) []string {
 func TestTrivyRunner_Scan(t *testing.T) {
 	t.Setenv("DCTRI_SECRET_FOR_TEST", "leak")
 	r, cache := fakeTrivy(t, "never")
-	report, err := r.Scan(context.Background(), "/var/run/docker.sock", "nginx:1.27")
+	report, err := r.Scan(context.Background(), "/var/run/docker.sock", "nginx:1.27", io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +199,7 @@ func TestTrivyRunner_Scan(t *testing.T) {
 		t.Fatalf("report = %+v", report.Metadata)
 	}
 	wantArgs := []string{"image", "--format", "json", "--image-src", "docker", "--scanners", "vuln",
-		"--skip-db-update", "--quiet", "nginx:1.27"}
+		"--skip-db-update", "--no-progress", "--skip-version-check", "nginx:1.27"}
 	if args := recorded(t, cache, "args"); !reflect.DeepEqual(args, wantArgs) {
 		t.Fatalf("args = %q\nwant   %q", args, wantArgs)
 	}
@@ -219,10 +226,10 @@ func TestTrivyRunner_DBInfoAndUpdate(t *testing.T) {
 	if args := recorded(t, cache, "args"); !reflect.DeepEqual(args, []string{"version", "--format", "json"}) {
 		t.Fatalf("version args = %q", args)
 	}
-	if err := r.UpdateDB(ctx); err != nil {
+	if err := r.UpdateDB(ctx, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if args := recorded(t, cache, "args"); !reflect.DeepEqual(args, []string{"image", "--download-db-only", "--quiet"}) {
+	if args := recorded(t, cache, "args"); !reflect.DeepEqual(args, []string{"image", "--download-db-only", "--no-progress", "--skip-version-check"}) {
 		t.Fatalf("update args = %q", args)
 	}
 	for _, kv := range recorded(t, cache, "env") {
@@ -234,7 +241,7 @@ func TestTrivyRunner_DBInfoAndUpdate(t *testing.T) {
 
 func TestTrivyRunner_Failure_ReturnsFatalMessage(t *testing.T) {
 	r, _ := fakeTrivy(t, "--download-db-only")
-	err := r.UpdateDB(context.Background())
+	err := r.UpdateDB(context.Background(), io.Discard)
 	if err == nil || err.Error() != "boom: image\n\tdetail line" {
 		t.Fatalf("err = %q", err)
 	}

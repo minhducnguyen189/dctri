@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { detail, finding, job } from '../core/scans/scans.fixtures';
 import { GetScanResult, SCAN_POLL_MS } from '../core/scans/scans.model';
@@ -47,6 +47,7 @@ describe('ScanResultPage', () => {
   let router: Router;
   let responses: Subject<GetScanResult>[];
   let get: ReturnType<typeof vi.fn>;
+  let log: ReturnType<typeof vi.fn>;
 
   async function open(url = `/scans/${ID}`) {
     responses = [];
@@ -55,10 +56,11 @@ describe('ScanResultPage', () => {
       responses.push(s);
       return s;
     });
+    log = vi.fn(() => of({ kind: 'ok', log: 'trivy output\n' }));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'scans/:id', component: ScanResultPage }]),
-        { provide: ScansService, useValue: { get } },
+        { provide: ScansService, useValue: { get, log } },
       ],
     });
     harness = await RouterTestingHarness.create();
@@ -314,6 +316,47 @@ describe('ScanResultPage', () => {
     expect(cves()).toHaveLength(4);
     vi.advanceTimersByTime(SCAN_POLL_MS * 3);
     expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  describe('log', () => {
+    const toggle = () => el.querySelector<HTMLButtonElement>('button.log-toggle')!;
+
+    it('is open while running and closes when the result appears', async () => {
+      vi.useFakeTimers();
+      await open();
+      answer({ kind: 'ok', scan: detail({ status: 'running', counts: null }), findings: [] });
+      expect(text('app-scan-log pre')).toBe('trivy output');
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      vi.advanceTimersByTime(SCAN_POLL_MS);
+      answer(SUCCEEDED);
+      expect(el.querySelector('app-scan-log')).toBeNull();
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('is closed for a finished scan until Scan log is pressed', async () => {
+      await open();
+      answer(SUCCEEDED);
+      expect(log).not.toHaveBeenCalled();
+      toggle().click();
+      harness.detectChanges();
+      expect(log).toHaveBeenCalledWith(ID);
+      expect(text('app-scan-log pre')).toBe('trivy output');
+      toggle().click();
+      harness.detectChanges();
+      expect(el.querySelector('app-scan-log')).toBeNull();
+    });
+
+    it('opens from a Log link (?log=1) and stays open', async () => {
+      await open(`/scans/${ID}?log=1`);
+      answer(SUCCEEDED);
+      expect(el.querySelector('app-scan-log')).not.toBeNull();
+    });
+
+    it('is not offered for a queued scan', async () => {
+      await open();
+      answer({ kind: 'ok', scan: detail({ status: 'queued', counts: null }), findings: [] });
+      expect(toggle()).toBeNull();
+    });
   });
 
   it('shows Queued for a queued scan', async () => {

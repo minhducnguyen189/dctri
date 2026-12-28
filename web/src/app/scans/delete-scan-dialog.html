@@ -1,0 +1,50 @@
+@let s = state();
+@if (queued) {
+  <h2 id="delete-scan-title">Delete the queued scan of {{ label }}?</h2>
+  <p>It leaves the queue and won’t run.</p>
+} @else {
+  <h2 id="delete-scan-title">Delete the scan of {{ label }}?</h2>
+  <p>
+    Its results are deleted too, and it no longer appears in Scan history and comparisons. This
+    can’t be undone.
+  </p>
+}
+
+@if (s.kind === 'error') {
+  <app-banner tone="err" role="alert">
+    @if (s.reason === 'unreachable') {
+      <strong>Couldn’t reach the server.</strong>
+      Check that the dctri container is running with <code>docker compose ps</code>, then try again.
+    } @else {
+      <strong>Something went wrong on the server.</strong>
+      Check the logs with <code>docker compose logs dctri</code>, then try again.
+    }
+  </app-banner>
+}
+
+<div class="actions" [attr.aria-busy]="s.kind === 'deleting' ? 'true' : null">
+  <button
+    matButton
+    type="button"
+    class="stitched cancel"
+    [attr.aria-disabled]="s.kind === 'deleting' ? 'true' : null"
+    (click)="cancel()"
+  >
+    Cancel
+  </button>
+  <button
+    matButton
+    type="button"
+    class="stitched danger confirm"
+    [class.busy]="s.kind === 'deleting'"
+    [attr.aria-disabled]="s.kind === 'deleting' ? 'true' : null"
+    (click)="confirm()"
+  >
+    @if (s.kind === 'deleting') {
+      <span class="spin" aria-hidden="true"></span>
+      Deleting…
+    } @else {
+      Delete
+    }
+  </button>
+</div>

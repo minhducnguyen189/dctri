@@ -44,6 +44,41 @@ describe('ScansService', () => {
 
   afterEach(() => http.verify());
 
+  describe('log', () => {
+    async function log(status: number, body: unknown) {
+      const p = firstValueFrom(service.log(job().id));
+      respond(http.expectOne(`${scanUrl(job().id)}/log`), status, body);
+      return p;
+    }
+
+    it('maps each answer', async () => {
+      expect(await log(200, { log: 'a' })).toEqual({ kind: 'ok', log: 'a' });
+      expect(await log(200, {})).toEqual({ kind: 'failed', reason: 'unreachable' });
+      expect(await log(500, { error: 'internal' })).toEqual({ kind: 'failed', reason: 'server' });
+    });
+  });
+
+  describe('delete', () => {
+    async function remove(status: number, body: unknown) {
+      const p = firstValueFrom(service.delete(job().id));
+      const r = http.expectOne(scanUrl(job().id));
+      expect(r.request.method).toBe('DELETE');
+      respond(r, status, body);
+      return p;
+    }
+
+    it('maps each answer', async () => {
+      expect(await remove(204, null)).toEqual({ kind: 'ok' });
+      expect(await remove(404, { error: 'not_found' })).toEqual({ kind: 'not-found' });
+      expect(await remove(409, { error: 'scan_running' })).toEqual({ kind: 'running' });
+      expect(await remove(500, { error: 'internal' })).toEqual({
+        kind: 'failed',
+        reason: 'server',
+      });
+      expect(await remove(0, null)).toEqual({ kind: 'failed', reason: 'unreachable' });
+    });
+  });
+
   describe('enqueue', () => {
     async function enqueue(status: number, body: unknown) {
       const p = firstValueFrom(service.enqueue([hexId('a'), hexId('b')]));

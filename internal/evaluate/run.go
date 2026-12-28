@@ -155,7 +155,7 @@ func (s *Service) setProgress(id string, p engine.PullProgress) {
 	s.mu.Unlock()
 }
 
-// waitScan polls a scan until it ends; a failed scan fails the step.
+// waitScan polls a scan until it ends; a failed or deleted scan fails the step.
 func (s *Service) waitScan(ctx context.Context, id string) error {
 	every := s.WaitInterval
 	if every <= 0 {
@@ -172,6 +172,9 @@ func (s *Service) waitScan(ctx context.Context, id string) error {
 	defer t.Stop()
 	for {
 		j, err := s.scans.Get(ctx, id)
+		if errors.Is(err, scan.ErrNotFound) {
+			return &failure{CodeScanFailed, "the scan was deleted"}
+		}
 		if err != nil {
 			return err
 		}

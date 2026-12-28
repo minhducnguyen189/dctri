@@ -278,6 +278,48 @@ func (s *Store) Get(ctx context.Context, id string) (Job, error) {
 	return j, nil
 }
 
+// delete removes a queued or finished job and, by cascade, its vulnerabilities.
+// It returns ErrNotFound, or ErrRunning for a running job. The status check is
+// part of the DELETE, so a job the worker claims meanwhile is kept.
+func (s *Store) delete(ctx context.Context, id string) error {
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM scan_jobs WHERE id = ? AND status <> 'running'`, id)
+	if err != nil {
+		return fmt.Errorf("delete scan %s: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete scan %s: %w", id, err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		return err
+	}
+	return ErrRunning
+}
+
+// saveLog stores a scan's console log. A scan deleted meanwhile is no error.
+func (s *Store) saveLog(ctx context.Context, id, log string) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE scan_jobs SET log = ? WHERE id = ?`, log, id); err != nil {
+		return fmt.Errorf("save log of scan %s: %w", id, err)
+	}
+	return nil
+}
+
+// log returns a scan's stored console log, or ErrNotFound.
+func (s *Store) log(ctx context.Context, id string) (string, error) {
+	var log string
+	err := s.DB.QueryRowContext(ctx, `SELECT log FROM scan_jobs WHERE id = ?`, id).Scan(&log)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("get log of scan %s: %w", id, err)
+	}
+	return log, nil
+}
+
 // Vulnerabilities returns a scan's findings in the order Trivy reported them.
 func (s *Store) Vulnerabilities(ctx context.Context, scanID string) ([]Vulnerability, error) {
 	rows, err := s.DB.QueryContext(ctx, `

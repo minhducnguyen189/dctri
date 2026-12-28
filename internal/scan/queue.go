@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -12,6 +13,8 @@ type Queue struct {
 	store *Store
 	wake  chan struct{} // buffered(1): "something was queued"
 	now   func() time.Time
+
+	live atomic.Pointer[liveLog] // the scan the worker ran last; nil before the first
 
 	mu          sync.Mutex
 	comparisons map[[2]string]Comparison // by the two scan ids
@@ -50,6 +53,25 @@ func (q *Queue) Enqueue(ctx context.Context, r Request) (job Job, created bool, 
 // Get returns one job, or ErrNotFound.
 func (q *Queue) Get(ctx context.Context, id string) (Job, error) {
 	return q.store.Get(ctx, id)
+}
+
+// Delete removes a queued scan, which then never runs, or a finished scan with
+// its vulnerabilities. It returns ErrNotFound, or ErrRunning for a running one.
+func (q *Queue) Delete(ctx context.Context, id string) error {
+	return q.store.delete(ctx, id)
+}
+
+// Log returns a scan's console log: live while it runs, stored afterwards. It
+// is "" for a queued scan, and ErrNotFound when there is no such scan.
+func (q *Queue) Log(ctx context.Context, id string) (string, error) {
+	stored, err := q.store.log(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if l := q.live.Load(); l != nil && l.id == id {
+		return l.String(), nil
+	}
+	return stored, nil
 }
 
 // Vulnerabilities returns a scan's findings.

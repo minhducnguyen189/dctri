@@ -4,6 +4,7 @@ import { Observable, catchError, map, of } from 'rxjs';
 
 import { isRuntimeUnavailable } from '../runtime/runtime.model';
 import {
+  DeleteScanResult,
   EnqueueResult,
   GetScanResult,
   LatestScansResult,
@@ -11,6 +12,7 @@ import {
   SCANS_LATEST_URL,
   ScanCompareResult,
   ScanHistoryResult,
+  ScanLogResult,
   SCANS_URL,
   isEnqueuedJob,
   isFinding,
@@ -136,6 +138,31 @@ export class ScansService {
             : toFailed(err),
         ),
       ),
+    );
+  }
+
+  /** GET /api/scans/{id}/log: the console log, live while the scan runs. */
+  log(id: string): Observable<ScanLogResult> {
+    return this.http.get<{ log?: unknown }>(`${scanUrl(id)}/log`).pipe(
+      map((b): ScanLogResult =>
+        typeof b?.log === 'string' ? { kind: 'ok', log: b.log } : UNREACHABLE,
+      ),
+      catchError((err: unknown) => of(toFailed(err))),
+    );
+  }
+
+  /** DELETE /api/scans/{id}: takes a scan out of the queue, or deletes a finished one. */
+  delete(id: string): Observable<DeleteScanResult> {
+    return this.http.delete(scanUrl(id)).pipe(
+      map((): DeleteScanResult => ({ kind: 'ok' })),
+      catchError((err: unknown): Observable<DeleteScanResult> => {
+        if (err instanceof HttpErrorResponse) {
+          const code = apiError(err);
+          if (err.status === 404 && code === 'not_found') return of({ kind: 'not-found' });
+          if (err.status === 409 && code === 'scan_running') return of({ kind: 'running' });
+        }
+        return of(toFailed(err));
+      }),
     );
   }
 }
