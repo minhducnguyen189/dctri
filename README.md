@@ -22,7 +22,7 @@ curl -fsSLO https://raw.githubusercontent.com/minhducnguyen189/dctri/main/compos
 podman compose -f compose.podman.yaml up -d
 ```
 
-> Until the first release tag is published, `:latest` does not exist yet. Set `DCTRI_IMAGE=ghcr.io/minhducnguyen189/dctri:edge` in `.env` to run the latest build from `main`.
+> Both compose files run `:latest`, the newest release. To pin a version, set `DCTRI_IMAGE=ghcr.io/minhducnguyen189/dctri:1.0.0` in `.env`. Use the `:edge` tag instead to run the latest build from `main`.
 
 ## First-run setup
 

@@ -160,7 +160,7 @@ docker run -d --name dctri \
 
 ### Use a published image instead
 
-CI publishes `ghcr.io/minhducnguyen189/dctri:edge` from `main`. Set `DCTRI_IMAGE` to it in `.env` and skip the build. `:latest` exists only once a `v*` release tag has been pushed.
+Skip the build and leave `DCTRI_IMAGE` out of `.env` to run `ghcr.io/minhducnguyen189/dctri:latest`, the newest release. CI publishes it, along with version tags such as `:1.0.0`, when a `v*` tag is pushed. For the latest build from `main`, set `DCTRI_IMAGE=ghcr.io/minhducnguyen189/dctri:edge`.
 
 ## Troubleshooting
 
