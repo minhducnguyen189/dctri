@@ -165,7 +165,7 @@ func TestApply_FailureKeepsPreviousData(t *testing.T) {
 		},
 		"start on the new data": func(h *host) {
 			var calls atomic.Int32
-			h.sup.startApp = func(ctx context.Context, cfg config.Config, l *slog.Logger, r httpapi.Restores) (*app, error) {
+			h.sup.startApp = func(ctx context.Context, cfg config.Config, l *slog.Logger, r controls) (*app, error) {
 				if calls.Add(1) == 1 {
 					return nil, boom
 				}
@@ -192,7 +192,7 @@ func (c failingCloser) Close() error { return c.err }
 func TestApply_NothingStartsAgain(t *testing.T) {
 	h := newHost(t).setUp("bob")
 	path := h.stage("/api/restore", h.backup())
-	h.sup.startApp = func(context.Context, config.Config, *slog.Logger, httpapi.Restores) (*app, error) {
+	h.sup.startApp = func(context.Context, config.Config, *slog.Logger, controls) (*app, error) {
 		return nil, errors.New("boom")
 	}
 	h.want(h.do("POST", path, "", nil), http.StatusInternalServerError, "restore_failed")
@@ -417,5 +417,41 @@ func TestGate_ServesStaticFilesWhileClosed(t *testing.T) {
 		if rec.Code != want {
 			t.Errorf("%s = %d, want %d", path, rec.Code, want)
 		}
+	}
+}
+
+func TestPause_RefusesRequestsAndRestores(t *testing.T) {
+	h := newHost(t).setUp("alice")
+	restore := h.stage("/api/restore", h.backup())
+	resume, err := h.sup.Pause(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.want(h.do("GET", "/api/session", "", nil), http.StatusServiceUnavailable, `"updating"`)
+	h.want(h.do("POST", restore, "", nil), http.StatusServiceUnavailable, `"updating"`)
+	if _, err := h.sup.Pause(context.Background()); err == nil {
+		t.Error("paused twice")
+	}
+	resume()
+	h.want(h.do("GET", "/api/session", "", nil), http.StatusOK, "alice")
+}
+
+func TestPause_EndsWithShutdown(t *testing.T) {
+	h := newHost(t)
+	resume, err := h.sup.Pause(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.cancel() // SIGTERM from the update helper
+	done := make(chan error, 1)
+	go func() { done <- h.sup.shutdown(context.Background()) }()
+	resume() // as selfupdate.Service does when its context ends
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("shutdown hangs")
 	}
 }

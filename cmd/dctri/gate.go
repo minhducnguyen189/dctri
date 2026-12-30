@@ -11,11 +11,12 @@ import (
 )
 
 // gate passes requests to the running app. While it is closed, during a
-// restore, API requests get 503; the UI's files are still served.
+// restore or an update, API requests get 503; the UI's files are still served.
 type gate struct {
 	mu      sync.Mutex
 	handler http.Handler
 	closed  bool
+	refuse  func(http.ResponseWriter) // the answer while closed
 	active  map[*passing]struct{}
 	left    chan struct{} // buffered(1): "a request ended"
 }
@@ -38,8 +39,9 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if g.closed {
+		refuse := g.refuse
 		g.mu.Unlock()
-		httpapi.WriteRestoring(w)
+		refuse(w)
 		return
 	}
 	ctx, cancel := context.WithCancel(r.Context())
@@ -60,14 +62,18 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.ServeHTTP(w, r.WithContext(context.WithValue(ctx, passingKey{}, p)))
 }
 
-// close refuses new API requests. It returns false when it already was closed.
-func (g *gate) close() bool {
+// close refuses new API requests, as during a restore. It returns false when
+// it already was closed.
+func (g *gate) close() bool { return g.closeWith(httpapi.WriteRestoring) }
+
+// closeWith is close with another answer.
+func (g *gate) closeWith(refuse func(http.ResponseWriter)) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closed {
 		return false
 	}
-	g.closed = true
+	g.closed, g.refuse = true, refuse
 	return true
 }
 

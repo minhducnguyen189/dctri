@@ -18,14 +18,21 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/evaluate"
 	"github.com/minhducnguyen189/dctri/internal/httpapi"
 	"github.com/minhducnguyen189/dctri/internal/scan"
+	"github.com/minhducnguyen189/dctri/internal/selfupdate"
 	"github.com/minhducnguyen189/dctri/internal/upgrade"
 )
+
+// controls is what an app can ask of the supervisor.
+type controls interface {
+	httpapi.Restores
+	selfupdate.Pauser
+}
 
 // drainTimeout is how long a restore waits for other requests to finish.
 const drainTimeout = 10 * time.Second
 
 // supervisor keeps one app running and swaps its database for a backup's
-// (story 025). It implements httpapi.Restores.
+// (story 025). It implements controls.
 type supervisor struct {
 	root     context.Context // ends when dctri shuts down
 	cfg      config.Config
@@ -38,7 +45,7 @@ type supervisor struct {
 	app *app       // nil once stopped
 
 	// Tests replace these.
-	startApp func(context.Context, config.Config, *slog.Logger, httpapi.Restores) (*app, error)
+	startApp func(context.Context, config.Config, *slog.Logger, controls) (*app, error)
 	replace  func(live, staged string) (*db.Replacement, error)
 	drainFor time.Duration
 }
@@ -146,6 +153,26 @@ func (s *supervisor) Apply(ctx context.Context, id string, fresh bool) (*backup.
 		return nil, err
 	}
 	return staged, nil
+}
+
+// Pause implements selfupdate.Pauser. No restore can run until resume is
+// called, which must happen when dctri shuts down: shutdown waits for it.
+func (s *supervisor) Pause(ctx context.Context) (resume func(), err error) {
+	if !s.gate.closeWith(httpapi.WriteUpdating) {
+		return nil, selfupdate.ErrRestoring
+	}
+	s.mu.Lock()
+	if s.app == nil {
+		s.mu.Unlock()
+		return nil, errors.New("dctri is shutting down")
+	}
+	s.gate.drain(ctx, s.drainFor)
+	return func() {
+		if s.root.Err() == nil {
+			s.gate.open(s.app.handler)
+		}
+		s.mu.Unlock()
+	}, nil
 }
 
 // allowed checks what may have changed since the upload. No request can change
