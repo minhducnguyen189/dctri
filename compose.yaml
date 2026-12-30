@@ -8,6 +8,7 @@ services:
       - "${DCTRI_PORT:-8080}:8080"
     environment:
       DCTRI_COOKIE_SECURE: ${DCTRI_COOKIE_SECURE:-auto}  # see README "First-run setup"
+      DCTRI_UPDATE_CHECK: ${DCTRI_UPDATE_CHECK:-true}  # daily look for a new dctri release
       TZ: ${TZ:-UTC}   # timezone scan schedules run in, e.g. Europe/Berlin
     volumes:
       - dctri-data:/data                 # SQLite database
