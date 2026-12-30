@@ -123,3 +123,28 @@ html {
 .cdk-overlay-dark-backdrop {
   background: rgba(43, 36, 32, 0.55);
 }
+
+// Menus (MatMenu) use the fabric card too.
+@include mat.menu-overrides(
+  (
+    container-color: var(--card),
+    container-shape: 12px,
+    item-label-text-weight: 700,
+    item-label-text-color: var(--ink),
+    item-icon-size: 18px,
+    item-hover-state-layer-color: var(--code),
+    item-focus-state-layer-color: var(--code),
+  )
+);
+
+// Two classes, because Material’s own rule loads later, with the first menu.
+.mat-mdc-menu-panel.mat-mdc-menu-panel {
+  max-width: min(320px, calc(100vw - 16px));
+  background-image: var(--felt);
+  background-size: 3px 3px;
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -5px;
+  box-shadow:
+    0 2px 0 rgba(43, 36, 32, 0.18),
+    0 12px 28px rgba(0, 0, 0, 0.3);
+}

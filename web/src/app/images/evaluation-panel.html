@@ -27,6 +27,9 @@
       </p>
     </div>
     <div class="acts">
+      @if (counts()) {
+        <app-export-menu [note]="exportNote()" [load]="exportReport" />
+      }
       <button matButton type="button" class="stitched sm" (click)="reevaluate.emit(e.candidateTag)">
         Re-evaluate
       </button>

@@ -47,7 +47,16 @@ export class EvaluationService {
 
   /** GET /api/evaluations/{id}. */
   get(id: string): Observable<GetEvaluationResult> {
-    return this.http.get<unknown>(evaluationUrl(id)).pipe(
+    return this.fetch(evaluationUrl(id));
+  }
+
+  /** GET /api/evaluations/{id}?rows=all: with every row of each group, for exports. */
+  getAll(id: string): Observable<GetEvaluationResult> {
+    return this.fetch(`${evaluationUrl(id)}?rows=all`);
+  }
+
+  private fetch(url: string): Observable<GetEvaluationResult> {
+    return this.http.get<unknown>(url).pipe(
       map((b): GetEvaluationResult =>
         isEvaluation(b) ? { kind: 'ok', evaluation: b } : UNREACHABLE,
       ),

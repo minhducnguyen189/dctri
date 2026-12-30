@@ -76,6 +76,12 @@ describe('EvaluationService', () => {
     expect(await p).toEqual({ kind: 'not-found' });
   });
 
+  it('gets one evaluation with every row of each group', async () => {
+    const p = firstValueFrom(service.getAll(EVAL_ID));
+    respond(http.expectOne(`${evaluationUrl(EVAL_ID)}?rows=all`), 200, succeeded());
+    expect(await p).toEqual({ kind: 'ok', evaluation: succeeded() });
+  });
+
   it('lists the evaluations of an image', async () => {
     const p = firstValueFrom(service.listForImage(CURRENT_IMAGE));
     respond(http.expectOne(evaluationsForImageUrl(CURRENT_IMAGE)), 200, {

@@ -19,6 +19,15 @@
   }
 }
 
+// The heading, with Export at its right; below it on narrow screens.
+.headrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
 h1 {
   display: flex;
   flex-wrap: wrap;

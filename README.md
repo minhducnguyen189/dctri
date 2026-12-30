@@ -164,7 +164,17 @@ It answers `400 {"error":"invalid_ref"}` for a reference without a tag, `422` fo
 
 **Evaluate** shows which CVEs a candidate tag would fix before you upgrade. dctri scans the current image (reusing its latest scan when it finished within 24 hours), pulls the candidate through the container engine, scans it, and shows the CVE counts per severity before and after, with the CVEs **fixed**, **added** and **in both**. The engine pulls with the host's own registry access, and **pulled candidates stay on the host**: remove them with `docker image rm` (or `podman image rm`) when you're done. Evaluations run one at a time per registry host; a dctri restart marks a running one as interrupted. **Evaluated tags** keeps the newest result per tag, so reopening the tab shows the counts without rescanning.
 
-The API (signed in) is `POST /api/evaluations` with `{"imageId":"sha256:…","ref":"nginx:1.25.3","tag":"1.27.3"}` (`202`, or `200` with `"created":false` when that tag is already being evaluated), `GET /api/evaluations/{id}` to follow one, and `GET /api/evaluations?imageId=sha256:…` for an image's evaluated tags.
+The API (signed in) is `POST /api/evaluations` with `{"imageId":"sha256:…","ref":"nginx:1.25.3","tag":"1.27.3"}` (`202`, or `200` with `"created":false` when that tag is already being evaluated), `GET /api/evaluations/{id}` to follow one (add `?rows=all` for every CVE instead of the first five per group), and `GET /api/evaluations?imageId=sha256:…` for an image's evaluated tags.
+
+## Export results
+
+**Export**, on a finished scan and on an open evaluation, copies the result as Markdown or downloads it as a Markdown (`.md`) or HTML (`.html`) file. Every export starts with the steps to fix or upgrade, so you can paste it into a coding agent or send it to a colleague.
+
+- A scan's export contains the CVEs that match the page's filters. For a coding agent, choose a severity and turn on **Has fix** first: large images can have hundreds of CVEs.
+- An evaluation's export contains every CVE that was fixed, added or is in both tags.
+- Fixed versions are listed as Trivy reports them. Versions separated by commas belong to different release lines.
+- Exports contain image names and file paths inside the image, but no usernames or logs.
+- CVE titles come from public databases. Review what a coding agent changes, as with any text you didn't write.
 
 ## Containers
 

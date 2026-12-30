@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"time"
 
@@ -150,7 +151,8 @@ func (h *evaluationsHandler) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, body)
 }
 
-// get handles GET /api/evaluations/{id}.
+// get handles GET /api/evaluations/{id}. With ?rows=all, for exports, each
+// group has all its rows; with any other value the first evaluationRows.
 func (h *evaluationsHandler) get(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !ids.Valid(id) {
@@ -166,7 +168,11 @@ func (h *evaluationsHandler) get(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toEvaluationJSON(v, evaluationRows))
+	rows := evaluationRows
+	if r.URL.Query().Get("rows") == "all" {
+		rows = math.MaxInt
+	}
+	writeJSON(w, http.StatusOK, toEvaluationJSON(v, rows))
 }
 
 func (h *evaluationsHandler) internal(w http.ResponseWriter, err error) {

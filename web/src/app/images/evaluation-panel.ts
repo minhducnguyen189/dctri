@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   computed,
+  inject,
   input,
   linkedSignal,
   output,
@@ -11,9 +12,14 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
+import { Observable, map, of, tap } from 'rxjs';
 
+import { EvaluationService } from '../core/evaluations/evaluation.service';
 import { Evaluation } from '../core/evaluations/evaluations.model';
 import { CompareGroupKey, bumped } from '../core/scans/scans.model';
+import { evaluationReport } from '../export/evaluation-report';
+import { ExportMenu } from '../export/export-menu';
+import { Report } from '../export/report';
 import { CompareGroupTabs } from '../scans/compare-group-tabs';
 import {
   CompareCounts,
@@ -52,6 +58,7 @@ import {
     CompareHeadline,
     CompareSummary,
     CompareGroupTabs,
+    ExportMenu,
   ],
   templateUrl: './evaluation-panel.html',
   styleUrl: './evaluation-panel.scss',
@@ -66,6 +73,8 @@ export class EvaluationPanel {
   readonly reevaluate = output<string>();
   readonly closed = output<void>();
   readonly retry = output<string>();
+
+  private readonly evaluations = inject(EvaluationService);
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
@@ -115,6 +124,25 @@ export class EvaluationPanel {
     const e = this.evaluation();
     return c && compareVerdict(c, e.currentTag, e.candidateTag);
   });
+  /** What an export contains, for its menu. */
+  readonly exportNote = computed(() => {
+    const { fixed, new: added, still } = this.totals();
+    const all = fixed + added + still;
+    return `${all === 1 ? '1 CVE' : `All ${all} CVEs`}: ${fixed} fixed, ${added} added, ${still} in both`;
+  });
+  /** The report of the last exported evaluation; a finished one never changes. */
+  private exported?: { id: string; report: Report };
+  /** Exports have every row; the panel itself is only sent the first few. */
+  protected readonly exportReport = (): Observable<Report | null> => {
+    const id = this.evaluation().id;
+    if (this.exported?.id === id) return of(this.exported.report);
+    return this.evaluations.getAll(id).pipe(
+      map((r) => (r.kind === 'ok' ? evaluationReport(r.evaluation) : null)),
+      tap((report) => {
+        if (report) this.exported = { id, report };
+      }),
+    );
+  };
   readonly labels = computed(() => {
     const to = this.evaluation().candidateTag;
     return { fixed: `Fixed in ${to}`, new: `Added by ${to}`, still: 'In both' };

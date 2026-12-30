@@ -1,11 +1,14 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Subject, of } from 'rxjs';
+import { Subject, firstValueFrom, of } from 'rxjs';
 
 import { detail, finding, job } from '../core/scans/scans.fixtures';
 import { GetScanResult, SCAN_POLL_MS } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
+import { ExportMenu } from '../export/export-menu';
+import { tableOf } from '../export/report';
 import { SEARCH_URL_DEBOUNCE_MS, ScanResultPage } from './scan-result-page';
 
 const ID = '0190a000-0000-7000-8000-000000000001';
@@ -40,6 +43,10 @@ const SUCCEEDED: GetScanResult = {
   scan: detail({ counts: { critical: 1, high: 2, medium: 0, low: 1, unknown: 0 } }),
   findings: FINDINGS,
 };
+
+const exportOf = (h: RouterTestingHarness) =>
+  h.fixture.debugElement.query(By.directive(ExportMenu))?.componentInstance as
+    ExportMenu | undefined;
 
 describe('ScanResultPage', () => {
   let harness: RouterTestingHarness;
@@ -111,6 +118,24 @@ describe('ScanResultPage', () => {
     beforeEach(async () => {
       await open();
       answer(SUCCEEDED);
+    });
+
+    it('exports the CVEs that match the filters', async () => {
+      const menu = exportOf(harness)!;
+      expect(menu.note()).toBe('All 4 CVEs');
+      tile('High').click();
+      await settle();
+      expect(menu.note()).toBe('2 of 4 CVEs, as filtered');
+      const report = (await firstValueFrom(menu.load()()))!;
+      expect(tableOf(report, 'Matching CVEs')?.rows).toHaveLength(2);
+      expect(report.facts.at(-1)?.value).toBe('High only (2 of 4 CVEs)');
+    });
+
+    it('has nothing to export when no CVE matches the filters', async () => {
+      radio('Medium').click();
+      await settle();
+      expect(exportOf(harness)!.disabled()).toBe(true);
+      expect(exportOf(harness)!.note()).toBe('No CVEs match the filters');
     });
 
     it('renders the tiles, the scan date and the DB date (AC 1)', () => {
@@ -391,5 +416,18 @@ describe('ScanResultPage', () => {
     el.querySelector<HTMLButtonElement>('button.retry')!.click();
     answer(SUCCEEDED);
     expect(cves()).toHaveLength(4);
+  });
+
+  it('exports a clean scan', async () => {
+    await open();
+    answer({ kind: 'ok', scan: detail(), findings: [] });
+    expect(exportOf(harness)!.disabled()).toBe(false);
+    expect(exportOf(harness)!.note()).toBe('No vulnerabilities found');
+  });
+
+  it.each(['queued', 'running', 'failed'] as const)('has no Export while %s', async (status) => {
+    await open();
+    answer({ kind: 'ok', scan: detail({ status, counts: null }), findings: [] });
+    expect(exportOf(harness)).toBeUndefined();
   });
 });
