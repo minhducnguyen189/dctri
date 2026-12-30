@@ -110,6 +110,11 @@
       </svg>
       Settings
     </a>
+    @if (updateEntry(); as entry) {
+      <button type="button" class="update" [class.failed]="entry.failed" (click)="openUpdate()">
+        {{ entry.label }}
+      </button>
+    }
   </nav>
 
   <div class="main">
@@ -203,6 +208,11 @@
             <code>docker compose logs dctri</code>, then try again.
           </app-banner>
         }
+      }
+      @if (updatedTo(); as version) {
+        <app-banner tone="ok" role="status" class="updated">
+          dctri was updated to {{ version }}.
+        </app-banner>
       }
       <div class="runtime-status" role="status" aria-atomic="true">
         @if (runtimeDown() && runtimePage()) {

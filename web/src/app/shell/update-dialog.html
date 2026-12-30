@@ -1,0 +1,104 @@
+@let i = info();
+@switch (view()) {
+  @case ('available') {
+    @if (failed() && i?.update; as run) {
+      <h2 id="update-title">The update to {{ run.to }} failed</h2>
+      @if (run.status === 'rollback_failed') {
+        <p>dctri {{ i?.current }} is running, but the update couldn’t be undone completely.</p>
+      } @else {
+        <p>dctri {{ i?.current }} is running again, with your data.</p>
+      }
+      @if (isAdmin) {
+        <app-banner tone="err" class="failure">
+          {{ run.error }}
+          @if (run.rollbackError) {
+            <br />{{ run.rollbackError }}
+          }
+        </app-banner>
+        @if (run.logTail) {
+          <h3>Last log lines of the new version</h3>
+          <pre class="log" tabindex="0">{{ run.logTail }}</pre>
+        }
+      }
+    } @else if (i?.latest) {
+      <h2 id="update-title">dctri {{ i?.latest }} is available</h2>
+      <p>You’re running {{ i?.current }}.</p>
+    } @else {
+      <h2 id="update-title">dctri is up to date</h2>
+      <p>You’re running {{ i?.current }}.</p>
+    }
+    @if (i?.latest) {
+      <p>
+        <a class="notes" [href]="i?.releaseUrl" target="_blank" rel="noopener">Release notes</a>
+      </p>
+      @if (!isAdmin) {
+        <p class="ask">Ask the admin to update dctri.</p>
+      } @else if (manual()) {
+        <app-banner tone="info" class="manual">
+          {{ manual() }}
+          @if (pinned()) {
+            Change the version in <code>DCTRI_IMAGE</code> or your compose file, then run
+            <code>docker compose up -d</code>.
+          }
+          <a [href]="docsUrl" target="_blank" rel="noopener">How to update by hand</a>
+        </app-banner>
+      } @else {
+        <p>dctri is offline for a short time while it updates. Your data and settings are kept.</p>
+      }
+    }
+    @if (problemText()) {
+      <app-banner tone="err" role="alert" class="problem">{{ problemText() }}</app-banner>
+    }
+    <div class="actions">
+      @if (i?.canUpdate) {
+        <button matButton type="button" class="stitched cancel" (click)="close()">Cancel</button>
+        <button
+          matButton="filled"
+          type="button"
+          class="stitched update"
+          [attr.aria-disabled]="starting() ? 'true' : null"
+          (click)="start()"
+        >
+          {{ starting() ? 'Starting…' : failed() ? 'Try again' : 'Update now' }}
+        </button>
+      } @else {
+        <button matButton type="button" class="stitched cancel" (click)="close()">Close</button>
+      }
+    </div>
+  }
+  @case ('pulling') {
+    <h2 id="update-title">Updating dctri to {{ i?.update?.to }}</h2>
+    <p role="status">
+      Downloading the new version…
+      @if (percent() !== null) {
+        {{ percent() }}%
+      }
+    </p>
+    <progress [attr.value]="percent()" max="100" aria-label="Download"></progress>
+    <p>You can close this. The update continues, and dctri restarts when it’s ready.</p>
+    <div class="actions">
+      <button matButton type="button" class="stitched cancel" (click)="close()">Close</button>
+    </div>
+  }
+  @case ('replacing') {
+    <h2 id="update-title">Updating dctri to {{ i?.update?.to }}</h2>
+    <p role="status"><span class="spin" aria-hidden="true"></span> Restarting dctri…</p>
+    <p>This page continues by itself. It can take a few minutes.</p>
+  }
+  @case ('lost') {
+    <h2 id="update-title">dctri hasn’t come back</h2>
+    <p role="status">
+      There has been no answer for 10 minutes. On the host, look for a container whose name ends in
+      <code>-dctri-old</code>, and read the log of the one that ends in <code>-dctri-update</code>:
+    </p>
+    <pre class="log" tabindex="0">
+docker ps -a
+docker logs &lt;name&gt;-dctri-update</pre>
+    <p>
+      <a [href]="docsUrl" target="_blank" rel="noopener">How to recover from a failed update</a>
+    </p>
+    <div class="actions">
+      <button matButton type="button" class="stitched cancel" (click)="close()">Close</button>
+    </div>
+  }
+}

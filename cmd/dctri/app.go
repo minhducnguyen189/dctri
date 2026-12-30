@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os/exec"
+	"slices"
 
 	"github.com/minhducnguyen189/dctri/internal/activity"
 	"github.com/minhducnguyen189/dctri/internal/auth"
@@ -21,6 +22,7 @@ import (
 	"github.com/minhducnguyen189/dctri/internal/registry"
 	"github.com/minhducnguyen189/dctri/internal/scan"
 	"github.com/minhducnguyen189/dctri/internal/schedule"
+	"github.com/minhducnguyen189/dctri/internal/selfupdate"
 	"github.com/minhducnguyen189/dctri/internal/upgrade"
 	"github.com/minhducnguyen189/dctri/internal/version"
 	"github.com/minhducnguyen189/dctri/internal/web"
@@ -55,7 +57,7 @@ func (a *app) run(name string, f func()) {
 
 // startApp opens the database, brings it up to date and starts the services.
 // They stop with ctx, or with halt.
-func startApp(ctx context.Context, cfg config.Config, logger *slog.Logger, restores httpapi.Restores) (_ *app, err error) {
+func startApp(ctx context.Context, cfg config.Config, logger *slog.Logger, sup controls) (_ *app, err error) {
 	conn, err := db.Open(ctx, cfg.DBPath())
 	if err != nil {
 		return nil, err
@@ -148,6 +150,19 @@ func startApp(ctx context.Context, cfg config.Config, logger *slog.Logger, resto
 		logger.Warn("could not remove unfinished backups", "err", err)
 	}
 
+	// Updates of dctri itself. Start-up takes up the one that brought this
+	// version, or the old one back.
+	tags := registry.New("dctri/" + version.Version)
+	checker := &selfupdate.Checker{Registry: tags, Current: version.Version, Enabled: cfg.UpdateCheck, Logger: logger}
+	updates := selfupdate.New(ctx, selfupdate.Config{
+		Engine: rt, Store: selfupdate.NewStore(cfg.DataDir), Checker: checker, Activity: actStore, Pauser: sup,
+		Busy:   func(ctx context.Context) (string, error) { return running(ctx, scans, evals, pulls, a.upgrades) },
+		SelfID: self, ContainerIDSet: cfg.ContainerID != "", Current: version.Version, Logger: logger,
+	})
+	a.run("update check", func() { checker.Run(ctx) })
+	updates.Recover()
+	a.run("self-update", func() { <-ctx.Done(); updates.Wait() })
+
 	sessions := &auth.SessionStore{DB: conn}
 	limiter := &auth.LoginLimiter{DB: conn}
 	a.run("cleanup", func() { cleanupLoop(ctx, cleanupInterval, logger, sessions, limiter) })
@@ -155,19 +170,46 @@ func startApp(ctx context.Context, cfg config.Config, logger *slog.Logger, resto
 	a.handler = httpapi.NewServer(httpapi.Deps{
 		DB: conn, Engine: rt, Version: version.Version,
 		Users: a.users, Sessions: sessions, Limiter: limiter, Scans: scans,
-		Registry:        registry.New("dctri/" + version.Version),
+		Registry:        tags,
 		Evaluations:     evals,
 		Activity:        actStore,
 		Pulls:           pulls,
 		Upgrades:        a.upgrades,
 		Schedules:       schedules,
 		Backups:         backups,
-		Restores:        restores,
+		Restores:        sup,
+		SelfUpdates:     updates,
 		SelfContainerID: self,
 		CookieSecure:    cfg.CookieSecure,
 		SPA:             web.Handler(web.Dist), Logger: logger,
 	})
 	return a, nil
+}
+
+// running names the kind of job that an update of dctri would cut off, or "".
+// Queued ones are fine: they stay in the database.
+func running(ctx context.Context, scans *scan.Queue, evals *evaluate.Service, pulls *pull.Service, upgrades *upgrade.Service) (string, error) {
+	if up, err := upgrades.AnyRunning(ctx); err != nil || up {
+		return "upgrade", err
+	}
+	if len(pulls.ActiveRefs()) > 0 {
+		return "pull", nil
+	}
+	es, err := evals.Active(ctx)
+	if err != nil {
+		return "", err
+	}
+	if slices.ContainsFunc(es, func(e evaluate.Evaluation) bool { return e.Status == evaluate.StatusRunning }) {
+		return "evaluation", nil
+	}
+	jobs, err := scans.Active(ctx)
+	if err != nil {
+		return "", err
+	}
+	if slices.ContainsFunc(jobs, func(j scan.JobView) bool { return j.Status == scan.StatusRunning }) {
+		return "scan", nil
+	}
+	return "", nil
 }
 
 // halt stops the services and waits for them until ctx ends. The worker stops

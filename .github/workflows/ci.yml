@@ -72,6 +72,9 @@ jobs:
       - name: Smoke test (Docker, no socket)
         run: scripts/smoke.sh docker --no-socket
 
+      - name: Smoke test (Docker, self-update)
+        run: scripts/smoke-self-update.sh docker
+
   image:
     needs: smoke
     if: github.event_name == 'push'

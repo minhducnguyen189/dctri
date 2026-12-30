@@ -1,5 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, tap } from 'rxjs';
@@ -7,6 +14,8 @@ import { filter, map, tap } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { SETUP_DOCS_URL, runtimeLabel } from '../core/runtime/runtime.model';
+import { hasFailed } from '../core/update/update.model';
+import { UpdateService } from '../core/update/update.service';
 import { Banner } from '../shared/banner/banner';
 import { StatusChip } from '../shared/status-chip/status-chip';
 import { ThemeSwitch } from '../shared/theme-switch/theme-switch';
@@ -31,6 +40,9 @@ export class AppShell {
 
   private readonly runtime = inject(RuntimeStatusService);
 
+  private readonly updates = inject(UpdateService);
+  private readonly injector = inject(Injector);
+
   readonly user = this.auth.user;
   readonly logoutState = signal<LogoutState>('idle');
 
@@ -53,8 +65,19 @@ export class AppShell {
     { initialValue: this.isRuntimeRoute() },
   );
 
+  /** The sidebar entry about a new dctri version; null hides it. */
+  readonly updateEntry = computed(() => {
+    const info = this.updates.info();
+    if (this.updates.running()) return { label: 'Updating…', failed: false };
+    if (hasFailed(info?.update)) return { label: 'Update failed', failed: true };
+    return info?.latest ? { label: `Update available: ${info.latest}`, failed: false } : null;
+  });
+  /** Set right after this tab updated dctri. */
+  readonly updatedTo = signal(this.updates.takeUpdated());
+
   constructor() {
     this.runtime.check(); // the host label needs it on every page
+    this.updates.watch().pipe(takeUntilDestroyed()).subscribe();
   }
 
   logout(): void {
@@ -69,6 +92,11 @@ export class AppShell {
         result.reason === 'unreachable' ? 'failed-unreachable' : 'failed-server',
       );
     });
+  }
+
+  async openUpdate(): Promise<void> {
+    const { openUpdateDialog } = await import('./open-update-dialog');
+    openUpdateDialog(this.injector);
   }
 
   private isRuntimeRoute(): boolean {

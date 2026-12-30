@@ -29,6 +29,7 @@ type Deps struct {
 	Schedules   Schedules        // schedule.Service in production
 	Backups     Backups          // backup.Service in production
 	Restores    Restores         // the supervisor in cmd/dctri
+	SelfUpdates SelfUpdates      // selfupdate.Service in production
 	// SelfContainerID is dctri's own container (selfid.Detect), "" when
 	// unknown. It is marked in the list and refused by the action routes.
 	SelfContainerID string
@@ -130,6 +131,10 @@ func NewServer(d Deps) http.Handler {
 	// Restoring replaces every account (story 025).
 	protected.Handle("POST /api/restore", requireAdmin(http.HandlerFunc(rs.upload)))
 	protected.Handle("POST /api/restore/{id}", requireAdmin(rs.apply(false)))
+	// Everyone sees that there is a new dctri version; the admin installs it.
+	su := &selfUpdateHandler{deps: d}
+	protected.HandleFunc("GET /api/update", su.get)
+	protected.Handle("POST /api/update", requireAdmin(http.HandlerFunc(su.start)))
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

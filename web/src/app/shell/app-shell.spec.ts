@@ -1,14 +1,20 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { EMPTY } from 'rxjs';
 
 import { AuthService, LOGOUT_URL } from '../core/auth/auth.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { RuntimeState, SETUP_DOCS_URL } from '../core/runtime/runtime.model';
+import { updateInfo, updateRun } from '../core/update/update.fixtures';
+import { UpdateInfo } from '../core/update/update.model';
+import { UpdateService } from '../core/update/update.service';
 import { AppShell } from './app-shell';
+import { UpdateDialog } from './update-dialog';
 
 @Component({ template: '<h1>Images</h1>' })
 class Page {}
@@ -19,6 +25,8 @@ describe('AppShell', () => {
   let navigate: ReturnType<typeof vi.spyOn>;
   let runtimeState: ReturnType<typeof signal<RuntimeState>>;
   let check: ReturnType<typeof vi.fn>;
+  let update: ReturnType<typeof signal<UpdateInfo | null>>;
+  let updatedTo: string | null;
   const el = () =>
     harness.routeNativeElement!.ownerDocument.querySelector('app-shell') as HTMLElement;
   const text = (sel: string) =>
@@ -28,6 +36,8 @@ describe('AppShell', () => {
   beforeEach(async () => {
     runtimeState = signal<RuntimeState>({ kind: 'unknown' });
     check = vi.fn();
+    update = signal<UpdateInfo | null>(null);
+    updatedTo = null;
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -41,6 +51,15 @@ describe('AppShell', () => {
           },
         ]),
         { provide: RuntimeStatusService, useValue: { state: runtimeState.asReadonly(), check } },
+        {
+          provide: UpdateService,
+          useValue: {
+            info: update,
+            running: computed(() => update()?.update?.status === 'running'),
+            watch: () => EMPTY,
+            takeUpdated: () => updatedTo,
+          },
+        },
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -72,6 +91,27 @@ describe('AppShell', () => {
     harness.detectChanges();
     await harness.fixture.whenStable();
   }
+
+  it('the sidebar names a new dctri version and opens the dialog', async () => {
+    expect(el().querySelector('.update')).toBeNull();
+    const show = async (info: UpdateInfo) => {
+      update.set(info);
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      return text('.update');
+    };
+    expect(await show(updateInfo())).toBe('Update available: 1.2.0');
+    expect(await show(updateInfo({ update: updateRun() }))).toBe('Updating…');
+    const failed = updateInfo({ update: updateRun({ status: 'rolled_back' }) });
+    expect(await show(failed)).toBe('Update failed');
+    const succeeded = updateRun({ status: 'succeeded' });
+    expect(await show(updateInfo({ latest: null, update: succeeded }))).toBeNull();
+
+    await show(updateInfo());
+    const open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue(null as never);
+    el().querySelector<HTMLButtonElement>('.update')!.click();
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith(UpdateDialog, expect.anything()));
+  });
 
   it('shows the signed-in username and marks Images as the current page', () => {
     expect(text('.who')).toBe('Signed in as admin');

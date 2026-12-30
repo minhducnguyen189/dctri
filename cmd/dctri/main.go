@@ -3,6 +3,7 @@
 // Usage:
 //
 //	dctri [serve]     start the HTTP server (default)
+//	dctri self-update replace the dctri container (started by dctri itself)
 //	dctri healthcheck exit 0 if the local server's /api/health returns 200
 package main
 
@@ -20,7 +21,9 @@ import (
 	_ "time/tzdata" // zone names for TZ, whatever the base image holds
 
 	"github.com/minhducnguyen189/dctri/internal/config"
+	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/selfid"
+	"github.com/minhducnguyen189/dctri/internal/selfupdate"
 	"github.com/minhducnguyen189/dctri/internal/version"
 )
 
@@ -50,6 +53,16 @@ func main() {
 		defer stop()
 		if err := serve(ctx, cfg, logger); err != nil {
 			logger.Error("dctri stopped", "err", err)
+			os.Exit(1)
+		}
+	case selfupdate.Command:
+		logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		rt := engine.New(cfg.RuntimeSocket)
+		defer rt.Close()
+		if err := selfupdate.NewHelper(rt, selfupdate.NewStore(cfg.DataDir), cfg.DBPath(), logger).Run(ctx); err != nil {
+			logger.Error("update helper stopped", "err", err)
 			os.Exit(1)
 		}
 	case "healthcheck":

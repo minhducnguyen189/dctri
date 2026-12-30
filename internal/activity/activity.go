@@ -21,6 +21,7 @@ const (
 	ContainerUpgrade = "container.upgrade" // story 021: TargetID is the old container id
 	ImageRemove      = "image.remove"      // TargetID is the image id
 	ImagePrune       = "image.prune"       // TargetID is ""; Message says how many images went
+	DctriUpdate      = "dctri.update"      // TargetID is the old container id
 )
 
 // Results.

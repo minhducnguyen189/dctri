@@ -66,6 +66,37 @@
   }
 }
 
+.update {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 6px 12px;
+  border: 1.5px dashed var(--nav-stitch);
+  border-radius: 12px;
+  background: none;
+  color: var(--nav-ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 3px solid var(--nav-ink);
+    outline-offset: 2px;
+  }
+
+  &.failed {
+    border: 0;
+    background: var(--err-bg);
+    color: var(--ink);
+  }
+}
+
+.updated {
+  max-width: 640px;
+  margin: 0 0 16px;
+}
+
 .main {
   flex: 1;
   min-width: 0;

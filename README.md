@@ -70,6 +70,7 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
 | `DCTRI_SCAN_TIMEOUT` | `15m` | Time limit for one scan, DB download included (a Go duration: `30m`, `1h`). A scan that runs over is stopped and marked failed. |
 | `DCTRI_CONTAINER_ID` | auto-detect | dctri's own container ID (12 to 64 hex characters), protected from Stop, Restart, Upgrade and Remove. Set it only if the log says `dctri container not detected` while dctri runs in a container. |
+| `DCTRI_UPDATE_CHECK` | `true` | Look for a new dctri release at startup and once a day (see [Updating dctri](#updating-dctri)). `false` turns it off. |
 | `TZ` | `UTC` | Timezone scan schedules run in and are shown in, an IANA name such as `Europe/Berlin`. dctri does not start with a name it doesn't know. |
 
 Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
@@ -199,12 +200,55 @@ Limits:
 
 - **Compose**: your compose file isn't changed, so `compose up` goes back to the tag it names.
 - **Podman pods**: the new container runs outside the pod. A container that uses its pod's network can't be upgraded.
-- Containers started with `--rm`, managed by Swarm, systemd or Quadlet, or whose network another container uses can't be upgraded. Neither can dctri itself.
+- Containers started with `--rm`, managed by Swarm, systemd or Quadlet, or whose network another container uses can't be upgraded. dctri itself is updated [another way](#updating-dctri).
 - A custom MAC address isn't carried over. Podman's API doesn't report static IPs, so on Podman the new container gets a new address.
 - If the old container can't be removed, it stays as `<name>-dctri-old`. Remove it before the next upgrade.
 - Podman without systemd doesn't run healthchecks on a schedule, so containers with one are rolled back.
 
 The page uses `GET /api/containers/{id}/upgrade-options`, `POST /api/containers/{id}/upgrade` `{"ref":"…","imageId":"sha256:…"}` (`202` with the upgrade), `GET /api/upgrades` (the 10 newest) and `GET /api/upgrades/{id}` (adds `logTail`). While an upgrade runs, the other container actions answer `409 upgrade_in_progress`.
+
+## Updating dctri
+
+dctri reads its own tags on `ghcr.io/minhducnguyen189/dctri` at startup and once a day. That tells ghcr.io the host's IP address and, in the user agent, the dctri version. Set `DCTRI_UPDATE_CHECK=false` to turn it off. When there is a newer release, **Update available** appears in the sidebar with a link to the release notes. Builds from `main` (`:edge`) aren't checked.
+
+### In one click
+
+The admin selects **Update available**, then **Update now**. It is refused while a scan, evaluation, pull or container upgrade is running.
+
+1. dctri pulls the new image. It keeps running, and if the pull fails nothing has changed.
+2. It starts a helper container, `<name>-dctri-update`, from the image it runs now, and refuses other requests.
+3. The helper stops dctri, copies the database to `/data/self-update/dctri.db`, renames the container to `<name>-dctri-old`, and starts the new version with the same name, ports, volumes and settings.
+4. Once the new version is healthy (within 5 minutes), the helper removes the old container, the copy and itself. If not, it removes the new container and brings back the old one, the database copy and the old `:latest` image. **Update failed** in the sidebar shows why. Changes made in the new version until then are lost.
+
+After a reboot in between, the helper continues. On Podman that needs `podman-restart.service`, as for dctri itself.
+
+**Update now** needs a container created from `ghcr.io/minhducnguyen189/dctri:latest`. It isn't offered for a fixed version, an image from elsewhere, a container run with `--rm` or managed by Swarm, systemd or Quadlet, or when `DCTRI_CONTAINER_ID` is set.
+
+### By hand
+
+With a fixed version, first change it in `DCTRI_IMAGE` or your compose file. Download a [backup](#backup), then run:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+dctri 1.0.0 can't update itself, so update from it this way once.
+
+### When dctri doesn't come back
+
+```bash
+docker ps -a
+docker logs <name>-dctri-update
+```
+
+If the helper is still running, it is still working or waiting for the runtime. If it is gone and the old container is still called `<name>-dctri-old`:
+
+1. Remove the new container if there is one: `docker rm -f <name>`.
+2. If `/data/self-update/dctri.db` exists, put it back: `docker run --rm -v <data volume>:/data alpine sh -c 'cd /data && rm -f dctri.db-wal dctri.db-shm && mv self-update/dctri.db dctri.db'`.
+3. `docker rename <name>-dctri-old <name>`, then `docker start <name>`.
+
+The page uses `GET /api/update` (signed in) and `POST /api/update` (admin, `202`). While dctri is being replaced, the API answers `503 {"error":"updating"}`.
 
 ## Users
 

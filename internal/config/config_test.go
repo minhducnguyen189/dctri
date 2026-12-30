@@ -90,3 +90,14 @@ func TestHealthURL(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_UpdateCheck(t *testing.T) {
+	for v, want := range map[string]bool{"": true, "true": true, "FALSE": false} {
+		if cfg, err := load(env(map[string]string{"DCTRI_UPDATE_CHECK": v})); err != nil || cfg.UpdateCheck != want {
+			t.Errorf("%q: UpdateCheck = %v, err = %v", v, cfg.UpdateCheck, err)
+		}
+	}
+	if _, err := load(env(map[string]string{"DCTRI_UPDATE_CHECK": "daily"})); err == nil {
+		t.Error("daily: want an error")
+	}
+}

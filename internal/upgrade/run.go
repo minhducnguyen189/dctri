@@ -67,7 +67,9 @@ func (s *Service) replace(ctx context.Context, u *Upgrade, plan *engine.UpgradeP
 	if err := s.step(ctx, u, StepWaiting); err != nil {
 		return err
 	}
-	return s.waitReady(ctx, *u)
+	return WaitReady(ctx, s.engine, id, Readiness{
+		HasHealth: u.HasHealth, Within: u.ReadyWithin, StayUp: s.StayUp, ProbeInterval: s.ProbeInterval,
+	})
 }
 
 func (s *Service) step(ctx context.Context, u *Upgrade, step Step) error {
@@ -96,50 +98,6 @@ func message(err error) string {
 		return "container not found"
 	}
 	return err.Error()
-}
-
-// waitReady returns nil once the new container is ready: healthy, or, without
-// a healthcheck, running for StayUp in a row.
-func (s *Service) waitReady(ctx context.Context, u Upgrade) error {
-	started := time.Now()
-	var upSince time.Time // zero while not known to be running
-	tick := time.NewTicker(s.ProbeInterval)
-	defer tick.Stop()
-	for {
-		p, err := s.engine.ProbeContainer(ctx, u.NewContainerID)
-		switch {
-		case errors.Is(err, engine.ErrContainerNotFound):
-			return reason("The new container was removed.")
-		case err != nil:
-			upSince = time.Time{} // engine trouble: keep asking until the limit
-		case p.RestartCount > 0 || p.State == "restarting":
-			return reason("The new container kept restarting.")
-		case p.State == "exited" || p.State == "dead":
-			return reasonf("The new container exited with code %d.", p.ExitCode)
-		case p.State != "running":
-			return reasonf("The new container is no longer running (%s).", p.State)
-		case u.HasHealth && p.Health == "healthy":
-			return nil
-		case u.HasHealth && p.Health == "unhealthy":
-			return reason("The new container became unhealthy.")
-		case u.HasHealth:
-		case upSince.IsZero():
-			upSince = time.Now()
-		case time.Since(upSince) >= s.StayUp:
-			return nil
-		}
-		if time.Since(started) >= u.ReadyWithin {
-			if u.HasHealth {
-				return reasonf("The new container wasn’t healthy within %s.", inWords(u.ReadyWithin))
-			}
-			return reasonf("The new container wasn’t running within %s.", inWords(u.ReadyWithin))
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-tick.C:
-		}
-	}
 }
 
 // inWords is d as the dialog shows it: "60 seconds", "2 minutes 10 seconds".

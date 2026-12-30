@@ -40,6 +40,7 @@ image:
 
 smoke:
 	scripts/smoke.sh $(ENGINE)
+	scripts/smoke-self-update.sh $(ENGINE)
 
 clean:
 	find internal/web/dist -mindepth 1 ! -name .gitkeep -delete
