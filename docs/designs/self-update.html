@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="doc:type" content="design">
+<meta name="doc:status" content="draft">
+<title>Design: Notify about new dctri versions and update in one click</title>
+<style>
+  body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:880px;margin:2rem auto;padding:0 16px;color:#1f2328;background:#fff}
+  h1,h2,h3{line-height:1.25} h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.3rem}
+  table{border-collapse:collapse;width:100%;display:block;overflow-x:auto} th,td{border:1px solid #d0d7de;padding:6px 10px;text-align:left;vertical-align:top} th{background:#f6f8fa}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f6f8fa;border-radius:4px} code{padding:.1em .3em} pre{padding:12px;overflow-x:auto}
+  a{color:#0969da}
+  @media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}th,td,h2{border-color:#30363d}th,code,pre{background:#161b22}a{color:#4493f8}}
+</style>
+</head>
+<body>
+<h1>Notify about new dctri versions and update in one click</h1>
+
+<h2>Summary</h2>
+<p>dctri checks its own registry repository for a newer release and tells signed-in users. The admin can select <strong>Update now</strong>: dctri pulls the new image and hands over to a short-lived helper container, which replaces the dctri container. If the new version doesn't become healthy, the helper restores the old container and the database from before the update.</p>
+
+<h2>Acceptance criteria</h2>
+<ol>
+  <li>When a newer stable release exists, every signed-in user sees it within a day, with a link to its release notes.</li>
+  <li>Only the admin can start an update, and only after confirming it.</li>
+  <li>After a successful update, dctri runs the new version with the same name, ports, networks, volumes, settings, accounts and sessions.</li>
+  <li>When the pull fails, dctri keeps running and nothing else changes.</li>
+  <li>When the new version doesn't become healthy, the old version runs again on the database as it was when dctri stopped, and the admin sees why.</li>
+  <li>When dctri can't update itself safely, it shows the release and the manual steps, without <strong>Update now</strong>.</li>
+  <li><code>DCTRI_UPDATE_CHECK=false</code> stops the check, and no request for it leaves the host.</li>
+</ol>
+
+<h2>Decisions</h2>
+<table>
+  <tr><th>Topic</th><th>Decision</th><th>Why</th></tr>
+  <tr><td>Who replaces the container</td><td>A helper container running <code>dctri self-update</code> from the image dctri runs now, named by image ID</td><td>dctri can't outlive its own stop. The current image is on the host and matches the code that planned the update.</td></tr>
+  <tr><td>Source of versions</td><td>Tags of <code>ghcr.io/minhducnguyen189/dctri</code>, through the existing registry client</td><td>A listed tag is an image that can be pulled. A GitHub release can exist before its image does.</td></tr>
+  <tr><td>What counts as newer</td><td>Three-part tags without a suffix that compare higher than the running version</td><td><code>1.2</code>, <code>edge</code> and pre-releases are not offered. If the running version isn't of that form (<code>dev</code>, <code>edge-…</code>), nothing is offered.</td></tr>
+  <tr><td>What is pulled</td><td><code>:latest</code>, the ref the container was created from</td><td>The next <code>compose up</code> then finds the same image name. The pulled image's <code>org.opencontainers.image.version</code> label must be a stable version higher than the running one. That label is the version reported from then on, even if it is newer than the one announced.</td></tr>
+  <tr><td>Pinned versions</td><td>Notify only. This includes <code>:1.0.0</code>, <code>:1.0</code> and digests</td><td>The next <code>compose up</code> would put the old version back on a newer database.</td></tr>
+  <tr><td>Update state</td><td>A JSON file in the data volume, not a table</td><td>The database is stopped, copied and possibly put back during the update, and two versions must read the state.</td></tr>
+  <tr><td>Database copy</td><td>Taken after the old container stops, sessions included</td><td>Nothing written before the stop is lost, and nobody is signed out.</td></tr>
+</table>
+
+<h2>UI</h2>
+<p>One entry at the bottom of the sidebar, visible on every page, opens one dialog. There is no banner to dismiss.</p>
+<table>
+  <tr><th>State</th><th>Sidebar entry</th><th>Dialog</th></tr>
+  <tr><td>No newer version, or the check is off</td><td>None</td><td>None</td></tr>
+  <tr><td>Available, admin</td><td>Update available: 1.2.0</td><td>Current and new version, <strong>Release notes</strong>. “dctri is offline for a short time while it updates. Your data and settings are kept.” Buttons: Cancel, <strong>Update now</strong>.</td></tr>
+  <tr><td>Available, other user</td><td>Update available: 1.2.0</td><td>Versions and release notes. “Ask the admin to update dctri.”</td></tr>
+  <tr><td>Available, manual only</td><td>Update available: 1.2.0</td><td>The reason and the manual steps, for the admin. No <strong>Update now</strong>.</td></tr>
+  <tr><td>Something is running</td><td>Unchanged</td><td>“A scan is running. Try again when it has finished.” The same for an evaluation, a pull or a container upgrade.</td></tr>
+  <tr><td>Pulling</td><td>Updating…</td><td>Progress of the download. Closing the dialog doesn't stop it.</td></tr>
+  <tr><td>Replacing</td><td>Updating…</td><td>“Restarting dctri…” The dialog can't be closed. It asks the server every 2 seconds and treats connection errors and <code>503</code> as expected.</td></tr>
+  <tr><td>Succeeded</td><td>None</td><td>The page reloads to get the new UI, then says “dctri was updated to 1.2.0.”</td></tr>
+  <tr><td>Failed or rolled back, admin</td><td>Update failed</td><td>The reason, the new container's last log lines, and <strong>Try again</strong>. Shown until an update succeeds.</td></tr>
+  <tr><td>No answer for 10 minutes</td><td>n/a</td><td>“dctri hasn't come back.” with the recovery commands below.</td></tr>
+</table>
+
+<h2>Architecture</h2>
+<h3>Files</h3>
+<pre>internal/selfupdate/
+  check.go        finds the newest release: at startup, then every 24 hours
+  eligible.go     decides whether one-click update is possible, and why not
+  state.go        reads and atomically writes the state file
+  service.go      dctri's side: pull, start the helper, report the result
+  helper.go       the helper's side: replace, wait, finish or roll back
+internal/engine/selfupdate.go   StartHelper, TagImage, image version label
+internal/db/rollback.go         puts a database copy back
+internal/upgrade/ready.go       waitReady, moved out so both flows share it
+internal/httpapi/selfupdate.go  the two routes
+internal/db/migrations/0016_self_update.sql   activity.action gains 'dctri.update'
+cmd/dctri/      the self-update command; the supervisor closes the gate
+web/src/app/core/update/, web/src/app/shell/update-dialog.*</pre>
+
+<h3>Check</h3>
+<p>The result is kept in memory. A failed check is logged as a warning, keeps the last known result, and is repeated after 24 hours. The UI says nothing about it.</p>
+
+<h3>When one-click update is possible</h3>
+<p>All of these must hold; otherwise the API gives the first reason that applies.</p>
+<table>
+  <tr><th>Condition</th><th>Reason otherwise</th></tr>
+  <tr><td>The container runtime answers</td><td><code>runtime_unavailable</code></td></tr>
+  <tr><td>dctri knows its own container</td><td><code>not_in_container</code></td></tr>
+  <tr><td><code>DCTRI_CONTAINER_ID</code> is not set. The new container would inherit the old ID and stop protecting itself.</td><td><code>container_id_set</code></td></tr>
+  <tr><td>The container was created from the official repository</td><td><code>custom_image</code></td></tr>
+  <tr><td>Its tag is <code>latest</code>, without a digest</td><td><code>pinned</code></td></tr>
+  <tr><td>The checks of a normal container upgrade pass (<code>--rm</code>, Swarm, systemd or Quadlet, shared networks, a leftover <code>-dctri-old</code> container)</td><td>The existing codes, such as <code>systemd</code></td></tr>
+</table>
+
+<h3>dctri's side</h3>
+<ol>
+  <li>Check permission, eligibility and that no scan, evaluation, pull or container upgrade is running. Queued scans don't block: they stay in the database.</li>
+  <li>Write the state file with step <code>pulling</code>, answer <code>202</code>, then pull and check the version label.</li>
+  <li>Close the gate, as a restore does, so that API requests get <code>503 {"error":"updating"}</code>. Holding the supervisor's lock keeps a restore out. Check again that nothing is running; if something is, open the gate and fail with that reason.</li>
+  <li>Write step <code>handover</code> and start the helper.</li>
+  <li>If the helper can't start, exits, or hasn't moved past <code>handover</code> within 60 seconds, remove it, mark the update failed and open the gate. dctri was never stopped.</li>
+</ol>
+
+<h3>Helper container</h3>
+<p>Its settings come from dctri's own container through the existing <code>carryOver</code>, reduced to the environment, user, mounts and security options. It has no ports, no network, no healthcheck and none of the original labels: with the compose labels, Compose would take it for a second dctri. It is called <code>&lt;name&gt;-dctri-update</code> and has its own label, <code>io.dctri.self-update=&lt;id&gt;</code>, and the restart policy <code>unless-stopped</code>, so that it continues after a restart of the host or engine.</p>
+<p>When it is done it removes itself. dctri also removes a labelled helper whose update has ended, at startup and when it reports the result.</p>
+
+<h3>Replacing the container</h3>
+<table>
+  <tr><th>Step</th><th>What happens</th><th>On failure or a restart of the helper</th></tr>
+  <tr><td><code>handover</code></td><td>Plan the new container with <code>PlanUpgrade</code> while dctri runs</td><td>On failure: failed, nothing has changed. After a restart: plan again</td></tr>
+  <tr><td><code>stopping</code></td><td>Stop dctri</td><td>Start it again</td></tr>
+  <tr><td><code>copying</code></td><td>Copy the database to <code>/data/self-update/dctri.db</code></td><td>Start the old container</td></tr>
+  <tr><td><code>creating</code></td><td>Rename the old container to <code>&lt;name&gt;-dctri-old</code>, create the new one</td><td>Remove the new one, rename back, start</td></tr>
+  <tr><td><code>starting</code>, <code>waiting</code></td><td>Start the new container and wait up to 5 minutes until it is healthy</td><td>As above, and put the database copy back before starting</td></tr>
+  <tr><td><code>finishing</code></td><td>Remove the old container and the database copy</td><td>Continue: the new version was healthy</td></tr>
+</table>
+<p>Every step is saved before it is carried out, and every action can be repeated. The new container counts as failed when it exits, restarts, disappears or runs out of time. An <code>unhealthy</code> report alone doesn't end the wait, because a long database migration can cause one.</p>
+<p>A rollback also points <code>:latest</code> on the host back at the old image. Otherwise the next <code>compose up</code> would start the version that just failed. A retry pulls it again.</p>
+
+<h3>Putting the database back</h3>
+<p>The new container must be gone first. The helper first records that it is putting the database back. Then it deletes the live database's <code>-wal</code> and <code>-shm</code> files, which belong to the newer version, then renames the copy over the database and syncs the directory. If the helper restarts, finds that record and the copy is gone, the rename had already happened. If the copy is gone without that record, the helper doesn't start the old version on the newer database and reports <code>rollback_failed</code>.</p>
+
+<h3>Reporting the result</h3>
+<p>Whichever version runs afterwards reads the state file, follows it until the update has ended, and writes one <code>dctri.update</code> activity entry for the user who started it.</p>
+
+<h2>Data</h2>
+<h3>State file: <code>/data/self-update/state.json</code></h3>
+<pre>{
+  "format": 1,
+  "id": "0198…",                       // UUIDv7
+  "from": "1.1.0", "to": "1.2.0",
+  "status": "running",                 // succeeded, failed, rolled_back, rollback_failed
+  "step": "waiting",
+  "imageRef": "ghcr.io/minhducnguyen189/dctri:latest",
+  "containerName": "dctri-dctri-1",
+  "oldContainerId": "…", "newContainerId": "…",
+  "oldImageId": "sha256:…", "newImageId": "sha256:…",
+  "restoringDatabase": false,
+  "error": "", "rollbackError": "", "logTail": "",
+  "userId": "0197…", "username": "alice",
+  "startedAt": "…", "finishedAt": null, "recorded": false
+}</pre>
+<p>It is written to a temporary file, synced and renamed, with mode 0600. dctri writes it up to <code>handover</code>, the helper until the update ends, then dctri again to set <code>recorded</code>. If the helper disappears before the update ends, the dctri that is running ends it. The field set of format 1 may only grow, because an old helper and a new dctri read the same file.</p>
+
+<h3>API</h3>
+<table>
+  <tr><th>Request</th><th>Answer</th></tr>
+  <tr><td><code>GET /api/update</code>, signed in</td><td><code>200 {"current":"1.1.0","latest":"1.2.0","releaseUrl":"…","canUpdate":true,"reason":"","update":{"status":"running","step":"pulling","to":"1.2.0","progress":{…},"error":"","logTail":""}}</code>. <code>latest</code> and <code>update</code> can be <code>null</code>. Only the admin gets <code>error</code> and <code>logTail</code>. <code>canUpdate</code> is <code>false</code> for everyone else.</td></tr>
+  <tr><td><code>POST /api/update</code>, admin</td><td><code>202</code> with the same body. <code>403</code> for other users. <code>409</code>: <code>no_update</code>, <code>cannot_update</code> with <code>reason</code>, <code>update_running</code>, <code>scan_running</code>, <code>evaluation_running</code>, <code>pull_running</code> or <code>upgrade_running</code>.</td></tr>
+</table>
+
+<h2>Edge cases</h2>
+<table>
+  <tr><th>Case</th><th>Behaviour</th></tr>
+  <tr><td>dctri restarts while pulling</td><td>The update is marked failed at the next start. Nothing was changed.</td></tr>
+  <tr><td>The disk is full while copying the database</td><td>Rolled back before the new version starts.</td></tr>
+  <tr><td>Host reboot during the update</td><td>The helper starts again and rolls back, or finishes from <code>finishing</code>. On Podman, containers only come back after a reboot with <code>podman-restart.service</code>, which dctri itself needs too.</td></tr>
+  <tr><td>Changes made in the new version before it is confirmed healthy, then a rollback</td><td>They are lost with the newer database.</td></tr>
+  <tr><td>Rollback fails</td><td>The state file and the helper's log say why. The database copy is kept.</td></tr>
+  <tr><td>Podman that can't run healthchecks on its own (no systemd timers)</td><td>The new container never becomes healthy, so the update is rolled back after 5 minutes. Container upgrades have the same limit today.</td></tr>
+  <tr><td>The old image</td><td>Stays on the host as an untagged image. <strong>Delete unused</strong> removes it.</td></tr>
+</table>
+<p>Recovery by hand, when dctri hasn't come back (use <code>podman</code> on Podman):</p>
+<pre>docker ps -a                       # look for a container ending in -dctri-old
+docker logs &lt;name&gt;-dctri-update   # why the update stopped</pre>
+<p>The README explains the rest: put <code>/data/self-update/dctri.db</code> back if it exists, then rename and start the old container.</p>
+
+<h2>Security</h2>
+<ul>
+  <li>The helper has the same access as dctri: the runtime socket and the data volume. It has no network and takes no input except the state file.</li>
+  <li>The repository is fixed in the code. The request can't name an image.</li>
+  <li>Images are trusted because of HTTPS and the repository, as with <code>docker compose pull</code>. Signatures aren't checked.</li>
+  <li>The daily check tells ghcr.io the host's IP address and the dctri version, in the user agent. The README says so, next to <code>DCTRI_UPDATE_CHECK</code>.</li>
+</ul>
+
+<h2>Testing</h2>
+<ul>
+  <li><strong>Go:</strong> version choice; every eligibility reason; permissions and each <code>409</code>; what the helper container inherits; a failure at every step; a helper restart at every step; the database copy and its return with a leftover write-ahead log; a state file that is missing, cut short or of a newer format.</li>
+  <li><strong>Angular:</strong> every row of the UI table, and reconnecting through connection errors and <code>503</code>.</li>
+  <li><strong>Smoke test</strong> (<code>scripts/smoke-self-update.sh</code>; Docker in CI, Podman locally): run the helper against locally built images, once with a good version and once with one that migrates the database and then exits. Check the version, settings, data and session after each.</li>
+  <li><strong>By hand on Podman:</strong> in a separate Podman store, so that the host's own dctri and its <code>:latest</code> tag aren't touched, build this branch as version 0.9.0, tag it as the official <code>:latest</code>, and update to the published 1.0.0 from the UI. This covers the check, the pull and the handover against the real registry.</li>
+</ul>
+<p>Docker isn't installed on the development machine, so Docker is covered by CI only.</p>
+
+<h2>Release</h2>
+<p>1.0.0 doesn't have this feature, so those installations are updated by hand once. One-click updates work from the first release that contains it. The README gets a section on updating, both ways.</p>
+
+<h2>Out of scope</h2>
+<ul>
+  <li>Updating without a click, on a schedule.</li>
+  <li>Choosing a version, or going back to an older one.</li>
+  <li>One-click updates for pinned versions, <code>edge</code> or images from other registries.</li>
+  <li>Notifications by email or webhook.</li>
+</ul>
+</body>
+</html>
