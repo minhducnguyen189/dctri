@@ -3,6 +3,8 @@ export const UPDATE_URL = '/api/update';
 
 /** dctri itself checks once a day; an open page asks it this often. */
 export const UPDATE_REFRESH_MS = 60 * 60 * 1000;
+/** And once this soon: right after its start, dctri is still checking. */
+export const UPDATE_RECHECK_MS = 60 * 1000;
 /** While an update runs, ask this often. */
 export const UPDATE_POLL_MS = 2_000;
 /** Without an answer for this long, dctri isn't coming back by itself. */

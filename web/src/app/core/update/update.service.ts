@@ -7,6 +7,7 @@ import {
   catchError,
   exhaustMap,
   map,
+  merge,
   of,
   takeWhile,
   tap,
@@ -17,6 +18,7 @@ import {
 import {
   UPDATE_LOST_MS,
   UPDATE_POLL_MS,
+  UPDATE_RECHECK_MS,
   UPDATE_REFRESH_MS,
   UPDATE_URL,
   UpdateInfo,
@@ -48,9 +50,11 @@ export class UpdateService {
   readonly lost = this._lost.asReadonly();
   readonly running = computed(() => this._info()?.update?.status === 'running');
 
-  /** Asks now and every hour, while subscribed. */
+  /** Asks now, after a minute and every hour, while subscribed. */
   watch(): Observable<unknown> {
-    return timer(0, UPDATE_REFRESH_MS).pipe(exhaustMap(() => this.load()));
+    return merge(timer(0, UPDATE_REFRESH_MS), timer(UPDATE_RECHECK_MS)).pipe(
+      exhaustMap(() => this.load()),
+    );
   }
 
   /** POST /api/update. null: it started. */

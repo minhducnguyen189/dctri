@@ -4,7 +4,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { updateInfo, updateRun } from './update.fixtures';
-import { UPDATE_LOST_MS, UPDATE_POLL_MS, UPDATE_REFRESH_MS, UPDATE_URL } from './update.model';
+import {
+  UPDATE_LOST_MS,
+  UPDATE_POLL_MS,
+  UPDATE_RECHECK_MS,
+  UPDATE_REFRESH_MS,
+  UPDATE_URL,
+} from './update.model';
 import { UpdateService } from './update.service';
 
 describe('UpdateService', () => {
@@ -58,11 +64,23 @@ describe('UpdateService', () => {
     vi.advanceTimersByTime(0);
     answer(updateInfo());
     expect(service.info()?.latest).toBe('1.2.0');
-    vi.advanceTimersByTime(UPDATE_REFRESH_MS);
+    vi.advanceTimersByTime(UPDATE_RECHECK_MS);
+    answer(updateInfo());
+    vi.advanceTimersByTime(UPDATE_REFRESH_MS - UPDATE_RECHECK_MS);
     answer(updateInfo({ latest: null }));
     expect(service.info()?.latest).toBeNull();
     sub.unsubscribe();
     vi.advanceTimersByTime(UPDATE_REFRESH_MS);
+  });
+
+  it('asks again soon after opening: dctri may still be checking after its start', () => {
+    const sub = service.watch().subscribe();
+    vi.advanceTimersByTime(0);
+    answer(updateInfo({ latest: null }));
+    vi.advanceTimersByTime(UPDATE_RECHECK_MS);
+    answer(updateInfo());
+    expect(service.info()?.latest).toBe('1.2.0');
+    sub.unsubscribe();
   });
 
   it('follows an update through 503 and lost connections, then reloads on the new version', () => {
