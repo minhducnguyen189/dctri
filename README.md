@@ -42,6 +42,8 @@ After 10 failed sign-ins for one username within 15 minutes, that username is lo
 
 Behind a reverse proxy, keep the original `Host` header (the default for nginx `proxy_pass` with `proxy_set_header Host $host`, Caddy and Traefik): write requests from browsers that don't send `Sec-Fetch-Site` are checked by comparing `Origin` with `Host`, and are refused with `403` if they differ.
 
+The sun, moon and monitor buttons in the top bar switch between the **Light**, **Dark** and **Auto** themes. Auto, the default, follows your system. The choice is saved in the browser, not in the account.
+
 ## Container runtime socket
 
 dctri talks to the Docker-compatible API through a unix socket. Both compose files mount it at `/var/run/docker.sock` inside the container. dctri finds the socket by trying `/var/run/docker.sock`, `/run/podman/podman.sock` and `/run/docker.sock` in that order, and tells Docker from Podman on its own. To use another path, set `DCTRI_RUNTIME_SOCKET` and dctri tries only that one. Pick the setup that matches your host:

@@ -1,3 +1,33 @@
+// The dark values. Used twice below: for Auto on a dark system, and for Dark.
+@mixin dark {
+  --bg: #1f2c42;
+  --ink: #f2ebdd;
+  --muted: #b9c3d3;
+  --card: #2b3b57;
+  --input: #22314b;
+  --stitch: rgba(226, 179, 72, 0.75);
+  --line: rgba(226, 179, 72, 0.4);
+  --code: rgba(226, 179, 72, 0.14);
+  --red-t: #f08a7e;
+  --warn-bg: #4a3b17;
+  --warn-st: #e2b348;
+  --err-bg: #4d2226;
+  --err-st: #f08a7e;
+  --ok-bg: #22402a;
+  --ok-st: #8bc683;
+  --info-bg: #233a5c;
+  --info-st: #8fb0da;
+  --nav: #18233a;
+  --nav-ink: #f2ebdd;
+  --nav-muted: #b9c3d3;
+  --nav-stitch: rgba(226, 179, 72, 0.7);
+  --tex: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 5px);
+  --felt: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.2px);
+
+  color-scheme: dark;
+}
+
 // dctri "fabric" theme tokens. The names match the story/design mockups
 // (docs/designs/*.html #mockups), so mockup CSS maps 1:1 onto these.
 :root {
@@ -57,33 +87,14 @@
   color-scheme: light;
 }
 
+// data-theme on <html> is the user's choice (ThemeService, public/theme.js):
+// "light" or "dark"; absent = Auto, which follows the system.
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1f2c42;
-    --ink: #f2ebdd;
-    --muted: #b9c3d3;
-    --card: #2b3b57;
-    --input: #22314b;
-    --stitch: rgba(226, 179, 72, 0.75);
-    --line: rgba(226, 179, 72, 0.4);
-    --code: rgba(226, 179, 72, 0.14);
-    --red-t: #f08a7e;
-    --warn-bg: #4a3b17;
-    --warn-st: #e2b348;
-    --err-bg: #4d2226;
-    --err-st: #f08a7e;
-    --ok-bg: #22402a;
-    --ok-st: #8bc683;
-    --info-bg: #233a5c;
-    --info-st: #8fb0da;
-    --nav: #18233a;
-    --nav-ink: #f2ebdd;
-    --nav-muted: #b9c3d3;
-    --nav-stitch: rgba(226, 179, 72, 0.7);
-    --tex: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px),
-      repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 5px);
-    --felt: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.2px);
-
-    color-scheme: dark;
+  :root:not([data-theme]) {
+    @include dark;
   }
+}
+
+:root[data-theme='dark'] {
+  @include dark;
 }
