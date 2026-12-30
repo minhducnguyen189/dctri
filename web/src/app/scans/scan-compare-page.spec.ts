@@ -67,10 +67,10 @@ describe('ScanComparePage', () => {
   const text = (sel: string, root: ParentNode = el) =>
     root.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim();
   const rows = () =>
-    [...el.querySelectorAll('tbody tr')].map((tr) =>
+    [...el.querySelectorAll('.tablewrap tbody tr')].map((tr) =>
       [...tr.querySelectorAll('td')].map((td) => td.textContent?.replace(/\s+/g, ' ').trim()),
     );
-  const cards = () => [...el.querySelectorAll<HTMLButtonElement>('button[appCompareGroup]')];
+  const tabs = () => [...el.querySelectorAll<HTMLButtonElement>('app-compare-group-tabs button')];
 
   it('asks for both scans, shows a skeleton and focuses the heading', async () => {
     await open();
@@ -116,11 +116,25 @@ describe('ScanComparePage', () => {
     expect(text('.crumbs')).toBe('Scans›Compare');
   });
 
-  it('shows three group cards and lists Fixed by default', async () => {
+  it('shows the verdict and three groups, and lists Fixed by default', async () => {
     await open();
     answer(ok());
-    expect(cards().map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
-    expect(text('.tablehead')).toBe('Fixed CVEs (1)');
+    expect(tabs().map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    expect(text('.sum h2')).toBe(
+      'The newer scan has as many CVEs as the older scan, but not the same ones',
+    );
+    expect(text('.sum .detail')).toBe('1 fixed, 1 added, 1 in both');
+    expect(
+      [...el.querySelectorAll('app-compare-summary thead th')].map((t) => t.textContent?.trim()),
+    ).toEqual(['Severity', 'Older scan nginx:1.25.3', 'Fixed', 'Added', 'Newer scan nginx:1.27.3']);
+    expect(
+      [...el.querySelectorAll('app-compare-summary tr.total td')].map((t) => t.textContent),
+    ).toEqual(['2', '−1', '+1', '2']);
+    expect(tabs().map((t) => t.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Fixed in the newer scan 1',
+      'Added in the newer scan 1',
+      'In both 1',
+    ]);
     expect(rows()).toEqual([
       [
         'CVE-2024-6387 (opens in a new tab)',
@@ -137,17 +151,17 @@ describe('ScanComparePage', () => {
   it('lists the group in ?group, and falls back to Fixed for an unknown one', async () => {
     await open(url(OLDER_ID, NEWER_ID, '&group=new'));
     answer(ok());
-    expect(text('.tablehead')).toBe('New CVEs (1)');
+    expect(text('[aria-pressed=true]')).toBe('Added in the newer scan 1');
     expect(rows()[0].slice(2, 6)).toEqual(['libxml2', '—', '2.9.14', 'No fix']);
     expect(parseGroup('bogus')).toBe('fixed');
     expect(parseGroup(null)).toBe('fixed');
   });
 
-  it('writes ?group on a card click with replaceUrl and no new request', async () => {
+  it('writes ?group on a group click with replaceUrl and no new request', async () => {
     await open();
     answer(ok());
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
-    cards()[2].click();
+    tabs()[2].click();
     harness.detectChanges();
     expect(navigate).toHaveBeenCalledWith(
       [],
@@ -160,8 +174,8 @@ describe('ScanComparePage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(compare).toHaveBeenCalledTimes(1);
-    expect(text('.tablehead')).toBe('Still present (1)');
-    expect(cards()[2].getAttribute('aria-pressed')).toBe('true');
+    expect(text('[aria-pressed=true]')).toBe('In both 1');
+    expect(tabs()[2].getAttribute('aria-pressed')).toBe('true');
   });
 
   it('highlights a changed version in Still present and joins several versions', async () => {
@@ -185,7 +199,7 @@ describe('ScanComparePage', () => {
         }),
       ),
     );
-    const trs = el.querySelectorAll('tbody tr');
+    const trs = el.querySelectorAll('.tablewrap tbody tr');
     expect(trs[0].querySelector('.bump')?.textContent?.trim()).toBe('3.0.15');
     expect(trs[0].querySelector('.bump')?.getAttribute('title')).toBe(
       'Package changed; CVE still present',
@@ -198,21 +212,19 @@ describe('ScanComparePage', () => {
   it('shows an unsafe CVE link as plain text', async () => {
     await open();
     answer(ok(comparison({ fixed: group([compareRow({ primaryUrl: 'javascript:alert(1)' })]) })));
-    expect(el.querySelector('tbody .cve a')).toBeNull();
-    expect(text('tbody .cve strong')).toBe('CVE-2024-6387');
+    expect(el.querySelector('.tablewrap .cve a')).toBeNull();
+    expect(text('.tablewrap .cve strong')).toBe('CVE-2024-6387');
   });
 
-  it('shows "None" for empty Fixed and New when the scans are identical', async () => {
+  it('says so for an empty Fixed and New when the scans are identical', async () => {
     await open();
     const still = comparison().still;
     answer(ok(comparison({ fixed: group([]), new: group([]), still })));
-    expect(cards().map((c) => text('.none', c) ?? null)).toEqual(['None', 'None', null]);
-    expect(text('.tablehead')).toBe('Fixed CVEs (0)');
-    expect(text('.tbl-none strong')).toBe('None');
+    expect(text('.sum h2')).toBe('The newer scan has the same 1 CVE as the older scan');
     expect(text('.tbl-none .muted')).toBe(
       'No CVE in the older scan is missing from the newer one.',
     );
-    expect(el.querySelector('table')).toBeNull();
+    expect(el.querySelector('.tablewrap')).toBeNull();
   });
 
   describe('invalid', () => {
@@ -266,6 +278,6 @@ describe('ScanComparePage', () => {
     (el.querySelector('.retry') as HTMLButtonElement).click();
     answer(ok());
     expect(el.querySelector('app-banner')).toBeNull();
-    expect(cards()).toHaveLength(3);
+    expect(tabs()).toHaveLength(3);
   });
 });

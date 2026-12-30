@@ -358,7 +358,7 @@ describe('ImageUpgradeTab', () => {
       gets[done.id] = { kind: 'ok', evaluation: done };
       await open(nginx, `/upgrade?eval=${done.id}`);
       await answer({ kind: 'ok', list: NGINX_TAGS });
-      expect(text('app-evaluation-panel h2')).toBe('1.25.3 to 1.27.3');
+      expect(text('app-evaluation-panel h2')).toBe('1.27.3 has 108 fewer CVEs than 1.25.3');
       expect(text('app-evaluated-tags .sub')).toBe('against current 1.25.3');
       const row = [...el.querySelectorAll('app-tag-group tbody tr')].find((r) =>
         r.textContent?.includes('1.27.3'),

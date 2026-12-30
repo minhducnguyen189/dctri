@@ -9,18 +9,19 @@ import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { SETUP_DOCS_URL, runtimeLabel } from '../core/runtime/runtime.model';
 import { Banner } from '../shared/banner/banner';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import { ThemeSwitch } from '../shared/theme-switch/theme-switch';
 
 export type LogoutState = 'idle' | 'busy' | 'failed-unreachable' | 'failed-server';
 
 /**
- * Signed-in layout: sidebar navigation, top bar with the host runtime, the user
- * and Log out, page outlet. Routes with data.runtime show the "Container runtime
+ * Signed-in layout: sidebar navigation, top bar with the host runtime, the theme
+ * switch, the user and Log out, page outlet. Routes with data.runtime show the "Container runtime
  * not reachable" banner while the runtime is down.
  */
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButton, Banner, StatusChip],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButton, Banner, StatusChip, ThemeSwitch],
   templateUrl: './app-shell.html',
   styleUrl: './app-shell.scss',
 })

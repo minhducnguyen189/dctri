@@ -42,6 +42,8 @@ After 10 failed sign-ins for one username within 15 minutes, that username is lo
 
 Behind a reverse proxy, keep the original `Host` header (the default for nginx `proxy_pass` with `proxy_set_header Host $host`, Caddy and Traefik): write requests from browsers that don't send `Sec-Fetch-Site` are checked by comparing `Origin` with `Host`, and are refused with `403` if they differ.
 
+The sun, moon and monitor buttons in the top bar switch between the **Light**, **Dark** and **Auto** themes. Auto, the default, follows your system. The choice is saved in the browser, not in the account.
+
 ## Container runtime socket
 
 dctri talks to the Docker-compatible API through a unix socket. Both compose files mount it at `/var/run/docker.sock` inside the container. dctri finds the socket by trying `/var/run/docker.sock`, `/run/podman/podman.sock` and `/run/docker.sock` in that order, and tells Docker from Podman on its own. To use another path, set `DCTRI_RUNTIME_SOCKET` and dctri tries only that one. Pick the setup that matches your host:
@@ -159,7 +161,7 @@ It answers `400 {"error":"invalid_ref"}` for a reference without a tag, `422` fo
 
 ### Evaluate a tag
 
-**Evaluate** shows which CVEs a candidate tag would fix before you upgrade. dctri scans the current image (reusing its latest scan when it finished within 24 hours), pulls the candidate through the container engine, scans it, and lists **Would fix**, **Would introduce** and **Still present**. The engine pulls with the host's own registry access, and **pulled candidates stay on the host**: remove them with `docker image rm` (or `podman image rm`) when you're done. Evaluations run one at a time per registry host; a dctri restart marks a running one as interrupted. **Evaluated tags** keeps the newest result per tag, so reopening the tab shows the counts without rescanning.
+**Evaluate** shows which CVEs a candidate tag would fix before you upgrade. dctri scans the current image (reusing its latest scan when it finished within 24 hours), pulls the candidate through the container engine, scans it, and shows the CVE counts per severity before and after, with the CVEs **fixed**, **added** and **in both**. The engine pulls with the host's own registry access, and **pulled candidates stay on the host**: remove them with `docker image rm` (or `podman image rm`) when you're done. Evaluations run one at a time per registry host; a dctri restart marks a running one as interrupted. **Evaluated tags** keeps the newest result per tag, so reopening the tab shows the counts without rescanning.
 
 The API (signed in) is `POST /api/evaluations` with `{"imageId":"sha256:…","ref":"nginx:1.25.3","tag":"1.27.3"}` (`202`, or `200` with `"created":false` when that tag is already being evaluated), `GET /api/evaluations/{id}` to follow one, and `GET /api/evaluations?imageId=sha256:…` for an image's evaluated tags.
 

@@ -43,13 +43,10 @@
         </div>
       }
     </div>
-    <div class="groups" aria-hidden="true">
-      @for (w of [70, 50, 100]; track $index) {
-        <div class="card grp-skel">
-          <span class="skel" [style.width.px]="w"></span>
-          <span class="skel num"></span>
-          <span class="skel" style="width: 230px; max-width: 100%"></span>
-        </div>
+    <div class="card sum sum-skel" aria-hidden="true">
+      <span class="skel big" style="width: 340px; max-width: 100%"></span>
+      @for (row of [1, 2, 3, 4]; track row) {
+        <span class="skel"></span>
       }
     </div>
     <div class="card tablewrap skel-table" aria-hidden="true">
@@ -164,30 +161,42 @@
       }
     </div>
 
-    <div class="groups" role="group" aria-label="Comparison groups">
-      @for (k of groupKeys; track k) {
-        <button
-          appCompareGroup
-          [key]="k"
-          [group]="c[k]"
-          [pressed]="group() === k"
-          (select)="selectGroup($event)"
-        ></button>
-      }
-    </div>
+    @let v = verdict();
+    @if (v) {
+      <section class="card sum" aria-labelledby="cmp-verdict">
+        <h2 id="cmp-verdict"><app-compare-headline [verdict]="v" /></h2>
+        <p class="detail">{{ v.detail }}</p>
+        <app-compare-summary
+          [counts]="{ fixed: c.fixed.counts, new: c.new.counts, still: c.still.counts }"
+          from="Older scan"
+          to="Newer scan"
+          [fromNote]="shortRef(c.older.imageRef)"
+          [toNote]="shortRef(c.newer.imageRef)"
+        />
+      </section>
+    }
+    <app-compare-group-tabs
+      class="tabs"
+      [labels]="labels"
+      [totals]="{
+        fixed: c.fixed.rows.length,
+        new: c.new.rows.length,
+        still: c.still.rows.length,
+      }"
+      [selected]="group()"
+      (select)="selectGroup($event)"
+    />
 
-    <h2 class="tablehead">{{ groupInfo().heading }} ({{ rows().length }})</h2>
     @if (rows().length === 0) {
       <div class="card tbl-none">
-        <strong>None</strong>
-        <span class="muted">{{ groupInfo().none }}</span>
+        <span class="muted">{{ emptyText() }}</span>
       </div>
     } @else {
       <div class="card tablewrap">
         <table>
           <caption class="sr-only">
             {{
-              groupInfo().heading
+              labels[group()]
             }}
           </caption>
           <thead>
