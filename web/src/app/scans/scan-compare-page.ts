@@ -23,11 +23,13 @@ import {
   CompareRow,
   ScanComparison,
   ScanDetail,
+  bumped,
   isScanId,
 } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
 import { Banner } from '../shared/banner/banner';
-import { COMPARE_GROUPS, CompareGroupCard } from './compare-group-card';
+import { CompareGroupTabs } from './compare-group-tabs';
+import { CompareHeadline, CompareSummary, compareVerdict } from './compare-summary';
 import { safeUrl } from './safe-url';
 
 export type ScanCompareState =
@@ -40,6 +42,18 @@ export type ScanCompareState =
 
 const GROUP_KEYS: readonly CompareGroupKey[] = ['fixed', 'new', 'still'];
 
+const LABELS: Readonly<Record<CompareGroupKey, string>> = {
+  fixed: 'Fixed in the newer scan',
+  new: 'Added in the newer scan',
+  still: 'In both',
+};
+
+const EMPTY: Readonly<Record<CompareGroupKey, string>> = {
+  fixed: 'No CVE in the older scan is missing from the newer one.',
+  new: 'No CVE in the newer scan is missing from the older one.',
+  still: 'No CVE is in both scans.',
+};
+
 /** ?group=… as a group key; anything else is Fixed. */
 export function parseGroup(v: string | null): CompareGroupKey {
   return GROUP_KEYS.includes(v as CompareGroupKey) ? (v as CompareGroupKey) : 'fixed';
@@ -47,15 +61,15 @@ export function parseGroup(v: string | null): CompareGroupKey {
 
 /**
  * Compare two scans (/scans/compare?a=…&b=…&group=…, story 015): the older
- * scan on the left whatever the URL order, three group cards (Fixed, New,
- * Still present) with counts per severity, and a table of the chosen group.
+ * scan on the left whatever the URL order, the verdict with the counts before
+ * and after per severity, and a table of the chosen group (fixed, added, in both).
  * Everything comes from the URL, so a reload or a shared link renders the
  * same comparison. Reads only the database, so it works with the runtime down.
  */
 @Component({
   selector: 'app-scan-compare-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink, Banner, CompareGroupCard],
+  imports: [MatButton, RouterLink, Banner, CompareHeadline, CompareSummary, CompareGroupTabs],
   templateUrl: './scan-compare-page.html',
   styleUrl: './scan-compare-page.scss',
 })
@@ -76,7 +90,19 @@ export class ScanComparePage implements AfterViewInit {
     return s.kind === 'ok' ? s.comparison : undefined;
   });
   readonly rows = computed(() => this.comparison()?.[this.group()].rows ?? []);
-  readonly groupInfo = computed(() => COMPARE_GROUPS[this.group()]);
+  readonly emptyText = computed(() => EMPTY[this.group()]);
+  readonly verdict = computed(() => {
+    const c = this.comparison();
+    return (
+      c &&
+      compareVerdict(
+        { fixed: c.fixed.counts, new: c.new.counts, still: c.still.counts },
+        'the older scan',
+        'the newer scan',
+        true,
+      )
+    );
+  });
   readonly sameImage = computed(() => {
     const c = this.comparison();
     return !!c && c.older.imageId === c.newer.imageId;
@@ -84,7 +110,10 @@ export class ScanComparePage implements AfterViewInit {
   /** The breadcrumb's repository: the newer scan's; '' when it is untagged. */
   readonly repo = computed(() => repositoryOf(this.comparison()?.newer.imageRef ?? ''));
 
-  protected readonly groupKeys = GROUP_KEYS;
+  protected readonly labels = LABELS;
+  protected readonly bumped = bumped;
+  /** "quay.io/keycloak/keycloak:26.8" → "keycloak:26.8"; the full reference is above. */
+  protected readonly shortRef = (ref: string) => ref.slice(ref.lastIndexOf('/') + 1) || 'untagged';
   protected readonly safeUrl = safeUrl;
   protected readonly shortId = (id: string) => imageRouteId(id).slice(0, 12);
 
@@ -128,7 +157,7 @@ export class ScanComparePage implements AfterViewInit {
     });
   }
 
-  /** A group card: list that group, keeping the choice in the URL. */
+  /** A group button: list that group, keeping the choice in the URL. */
   selectGroup(k: CompareGroupKey): void {
     this.group.set(k);
     void this.router.navigate([], {
@@ -151,15 +180,6 @@ export class ScanComparePage implements AfterViewInit {
 
   versions(v: string[]): string {
     return v.join(', ');
-  }
-
-  /** A still-present row whose package versions changed between the scans. */
-  bumped(r: CompareRow): boolean {
-    return (
-      r.olderVersions.length > 0 &&
-      r.newerVersions.length > 0 &&
-      r.olderVersions.join('\n') !== r.newerVersions.join('\n')
-    );
   }
 
   rowKey(r: CompareRow): string {

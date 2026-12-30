@@ -194,6 +194,15 @@ export interface CompareRow {
   primaryUrl: string;
 }
 
+/** In both scans, but the package's versions changed between them. */
+export function bumped(r: CompareRow): boolean {
+  return (
+    r.olderVersions.length > 0 &&
+    r.newerVersions.length > 0 &&
+    r.olderVersions.join('\n') !== r.newerVersions.join('\n')
+  );
+}
+
 export interface CompareGroup {
   counts: SeverityCountsData;
   rows: CompareRow[];

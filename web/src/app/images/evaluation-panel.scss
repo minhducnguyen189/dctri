@@ -33,16 +33,10 @@ h2 {
   }
 }
 
-.jump {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 15px;
-
-  svg {
-    color: var(--muted);
-  }
+.detail {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .meta,
@@ -59,6 +53,7 @@ h2 {
 .acts,
 .banner-acts {
   display: flex;
+  flex: none;
   gap: 8px;
 }
 
@@ -179,65 +174,77 @@ h2 {
   margin-top: 6px;
 }
 
-.grps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 14px 0 12px;
-}
-
 @media (max-width: 640px) {
-  .grps {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .head {
     flex-wrap: wrap;
   }
 }
 
-.card {
-  background-color: var(--card);
-  background-image: var(--felt);
-  background-size: 3px 3px;
-  border-radius: var(--radius-md);
-  outline: 1.5px dashed var(--stitch);
-  outline-offset: -7px;
-  box-shadow:
-    0 2px 0 rgba(43, 36, 32, 0.12),
-    0 8px 18px rgba(43, 36, 32, 0.16);
+.sum {
+  margin-top: 14px;
 }
 
-.rows {
-  padding: 4px 14px;
+.tabs {
+  margin: 18px 0 8px;
+}
+
+.none {
+  margin: 0;
+  padding: 14px 8px;
+  color: var(--muted);
+}
+
+.scroll {
+  position: relative;
   overflow-x: auto;
 }
 
-table {
+// Fixed columns: long names and versions wrap, so nothing is cut off.
+.rows {
   width: 100%;
+  min-width: 460px;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 13.5px;
+
+  th,
+  td {
+    padding: 8px;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    border-bottom: 1.5px dashed var(--line);
+  }
+
+  th {
+    vertical-align: bottom;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 800;
+    border-bottom-width: 2px;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
 }
 
-th,
-td {
-  padding: 7px 8px;
-  text-align: left;
-  vertical-align: middle;
-  white-space: nowrap;
-  border-bottom: 1.5px dashed var(--line);
+.c-cve {
+  width: 48%;
 }
 
-th {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  border-bottom-width: 2px;
+.c-sev {
+  width: 92px;
 }
 
-tbody tr:last-child td {
-  border-bottom: 0;
+.pkg {
+  display: block;
+  font-weight: 700;
+}
+
+.ver {
+  display: block;
+  margin-top: 2px;
 }
 
 .cve {
@@ -251,8 +258,12 @@ tbody tr:last-child td {
 }
 
 .ttl {
-  min-width: 180px;
-  white-space: normal;
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -267,7 +278,7 @@ code {
 
 .sev {
   display: inline-block;
-  min-width: 40px;
+  min-width: 66px;
   padding: 2px 7px;
   border-radius: 7px;
   font-size: 12px;

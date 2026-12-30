@@ -52,24 +52,65 @@ describe('EvaluationPanel', () => {
     expect(el.querySelector('[role=progressbar]')).toBeNull();
   });
 
-  it('shows the result: meta line, three groups and the pressed group rows', () => {
+  it('shows the result: verdict, before and after, and the pressed group rows', () => {
     const f = render(succeeded());
     const el = f.nativeElement as HTMLElement;
-    expect(text(el.querySelector('h2'))).toBe('1.25.3 to 1.27.3');
+    expect(text(el.querySelector('h2'))).toBe('1.27.3 has 108 fewer CVEs than 1.25.3');
+    expect(text(el.querySelector('.detail'))).toBe('110 fixed, 2 added, 49 in both');
+    expect([...el.querySelectorAll('app-compare-summary tr.total td')].map(text)).toEqual([
+      '159',
+      '−110',
+      '+2',
+      '51',
+    ]);
     expect(text(el.querySelector('.meta'))).toBe(
       'Pulled 187 MB · evaluated 2 min ago · Trivy DB 2026-12-19 on both scans',
     );
-    const cards = [...el.querySelectorAll<HTMLButtonElement>('button[appCompareGroup]')];
-    expect(cards.map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
-    expect(el.querySelectorAll('tbody tr').length).toBe(2);
-    expect(text(el.querySelector('.foot .muted'))).toBe('Showing 2 of 110');
+    const tabs = [...el.querySelectorAll<HTMLButtonElement>('app-compare-group-tabs button')];
+    expect(tabs.map(text)).toEqual(['Fixed in 1.27.3 110', 'Added by 1.27.3 2', 'In both 49']);
+    expect(tabs.map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    expect(el.querySelectorAll('.rows tbody tr').length).toBe(2);
+    expect(text(el.querySelector('.rows th:last-child'))).toBe('Package in 1.25.3');
+    expect(text(el.querySelector('.foot .muted'))).toBe('Showing the 2 most severe of 110');
+    expect(text(el.querySelector('.foot a'))).toBe('View all 110');
     const link = el.querySelector<HTMLAnchorElement>('.foot a')!;
-    expect(link.getAttribute('href')).toBe(`/scans/compare?a=${CURRENT_SCAN}&b=${CANDIDATE_SCAN}`);
+    expect(link.getAttribute('href')).toBe(
+      `/scans/compare?a=${CURRENT_SCAN}&b=${CANDIDATE_SCAN}&group=fixed`,
+    );
 
-    cards[1].click();
+    tabs[1].click();
     f.detectChanges();
-    expect(el.querySelectorAll('tbody tr').length).toBe(1);
-    expect(text(el.querySelector('tbody td.cve'))).toBe('CVE-2026-1102');
+    expect(el.querySelectorAll('.rows tbody tr').length).toBe(1);
+    expect(text(el.querySelector('.rows .cve'))).toContain('CVE-2026-1102');
+    expect(text(el.querySelector('.rows th:last-child'))).toBe('Package in 1.27.3');
+    expect(link.getAttribute('href')).toContain('&group=new');
+  });
+
+  it('shows old and new versions in both, and says when a group is empty', () => {
+    const done = succeeded();
+    const still = done.wouldFix!.rows[0];
+    const f = render(
+      succeeded({
+        wouldIntroduce: {
+          total: 0,
+          rows: [],
+          counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
+        },
+        stillPresent: {
+          ...done.stillPresent!,
+          rows: [{ ...still, olderVersions: ['1.0'], newerVersions: ['1.1'] }],
+        },
+      }),
+    );
+    const el = f.nativeElement as HTMLElement;
+    const tabs = el.querySelectorAll<HTMLButtonElement>('app-compare-group-tabs button');
+    tabs[2].click();
+    f.detectChanges();
+    expect([...el.querySelectorAll('.rows .ver code')].map(text)).toEqual(['1.0', '1.1']);
+    tabs[1].click();
+    f.detectChanges();
+    expect(el.querySelector('.rows')).toBeNull();
+    expect(text(el.querySelector('.none'))).toBe('1.27.3 doesn’t add any CVE.');
   });
 
   it('says the results are gone when a compared scan was deleted', () => {
@@ -80,6 +121,8 @@ describe('EvaluationPanel', () => {
       'Results no longer available: a scan this evaluation compared was deleted. Re-evaluate to compare again.',
     );
     expect(text(el.querySelector('[role=status]'))).toBe('Results no longer available');
+    expect(text(el.querySelector('h2'))).toBe('1.25.3 to 1.27.3');
+    expect(el.querySelector('app-compare-summary')).toBeNull();
   });
 
   it('emits Re-evaluate and Close', () => {
