@@ -6,6 +6,7 @@ import { Subject } from 'rxjs';
 import { hexId, job } from '../core/scans/scans.fixtures';
 import { ListScansResult, SCAN_POLL_MS } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
+import { typeSearch } from '../shared/table-search/testing';
 import { DeleteScanDialogResult } from './delete-scan-dialog';
 import { ScansPage } from './scans-page';
 
@@ -288,5 +289,33 @@ describe('ScansPage', () => {
     answer({ kind: 'ok', active: [], recent: [job({ status: 'succeeded' })] });
     vi.advanceTimersByTime(SCAN_POLL_MS * 3);
     expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches image, status and who triggered it, and keeps the search over a poll', async () => {
+    await create();
+    const active = [job({ id: '1', status: 'running', imageRef: 'nginx:1.25.3' })];
+    const recent = [
+      job({
+        id: '2',
+        status: 'failed',
+        imageRef: 'redis:7.2',
+        trigger: 'schedule',
+        scheduleName: 'nightly',
+      }),
+    ];
+    answer({ kind: 'ok', active, recent });
+    const search = (q: string) => {
+      typeSearch(el, q);
+      fixture.detectChanges();
+      return [...el.querySelectorAll('td.repo > a:first-child')].map((a) => a.textContent);
+    };
+    expect(search('NGINX')).toEqual(['nginx:1.25.3']);
+    expect(search('failed')).toEqual(['redis:7.2']);
+    expect(search('night')).toEqual(['redis:7.2']);
+    expect(text('.count')).toBe('1 of 2 scans');
+    fixture.componentInstance.refresh();
+    answer({ kind: 'ok', active, recent });
+    expect(el.querySelector<HTMLInputElement>('input[type=search]')!.value).toBe('night');
+    expect(rows()).toHaveLength(1);
   });
 });

@@ -235,7 +235,16 @@
       />
     }
     <ng-container *ngTemplateOutlet="evaluation" />
-    @for (g of groups(); track g.heading) {
+    @if (tagTotal()) {
+      <app-table-search
+        label="Search tags"
+        noun="tag"
+        [(query)]="tagQuery"
+        [shown]="tagMatches()"
+        [total]="tagTotal()"
+      />
+    }
+    @for (g of shownGroups(); track g.heading) {
       <app-tag-group
         [heading]="g.heading"
         [subtitle]="g.subtitle"
@@ -249,17 +258,19 @@
         (showPull)="showPull($event)"
       />
     }
-    <app-tag-group
-      heading="Other tags"
-      subtitle="not version numbers"
-      [tags]="s.list.other"
-      [evaluated]="evaluatedByTag()"
-      [pulls]="pullsByTag()"
-      (evaluate)="evaluate($event)"
-      (view)="view($event)"
-      (pull)="openPull($event)"
-      (showPull)="showPull($event)"
-    />
+    @if (!tagSearching() || otherTags().length) {
+      <app-tag-group
+        heading="Other tags"
+        subtitle="not version numbers"
+        [tags]="otherTags()"
+        [evaluated]="evaluatedByTag()"
+        [pulls]="pullsByTag()"
+        (evaluate)="evaluate($event)"
+        (view)="view($event)"
+        (pull)="openPull($event)"
+        (showPull)="showPull($event)"
+      />
+    }
     @if (s.list.truncated) {
       <p class="muted small">Showing tags from the first 20,000 the registry listed.</p>
     }

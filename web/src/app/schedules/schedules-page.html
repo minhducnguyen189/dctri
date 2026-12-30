@@ -118,89 +118,98 @@
         <ng-container [ngTemplateOutlet]="newButton" />
       </div>
     } @else {
-      <div class="card tablewrap">
-        <table>
-          <caption class="sr-only">
-            Schedules
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">When</th>
-              <th scope="col">Scope</th>
-              <th scope="col">Next run</th>
-              <th scope="col">Last run</th>
-              <th scope="col">Enabled</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (x of s.schedules; track x.id) {
-              <tr [class.disabled]="!x.enabled">
-                <td>
-                  <strong>{{ x.name }}</strong>
-                </td>
-                <td>
-                  @if (x.frequency === 'cron') {
-                    <code>{{ whenLabel(x) }}</code>
-                  } @else {
-                    {{ whenLabel(x) }}
-                  }
-                </td>
-                <td>{{ scopeLabel(x) }}</td>
-                <td>
-                  @if (x.nextRun; as at) {
-                    <time [attr.datetime]="at">{{ serverTime(at) }}</time>
-                  } @else {
-                    —
-                  }
-                </td>
-                <td>
-                  @if (x.lastRun; as last) {
-                    <time [attr.datetime]="last.at">{{ serverTime(last.at) }}</time>&ngsp;
-                    <span class="sub" [class.fail]="last.error">{{ lastRunLabel(last) }}</span>
-                  } @else {
-                    —
-                  }
-                </td>
-                <td>
-                  <label class="switch">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      [attr.aria-label]="'Enable ' + x.name"
-                      [checked]="x.enabled"
-                      [disabled]="toggling().has(x.id)"
-                      (change)="toggle(x, $any($event.target))"
-                    />
-                    <span class="tog" aria-hidden="true"></span>
-                  </label>
-                </td>
-                <td class="act">
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched sm edit"
-                    [attr.aria-label]="'Edit ' + x.name"
-                    (click)="openForm($any($event.currentTarget), x)"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched danger sm delete"
-                    [attr.aria-label]="'Delete ' + x.name"
-                    (click)="openDelete($any($event.currentTarget), x)"
-                  >
-                    Delete
-                  </button>
-                </td>
+      <app-table-search
+        label="Search name, time or repository"
+        noun="schedule"
+        [(query)]="query"
+        [shown]="rows().length"
+        [total]="s.schedules.length"
+      />
+      @if (rows().length) {
+        <div class="card tablewrap">
+          <table>
+            <caption class="sr-only">
+              Schedules
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">When</th>
+                <th scope="col">Scope</th>
+                <th scope="col">Next run</th>
+                <th scope="col">Last run</th>
+                <th scope="col">Enabled</th>
+                <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              @for (x of rows(); track x.id) {
+                <tr [class.disabled]="!x.enabled">
+                  <td>
+                    <strong>{{ x.name }}</strong>
+                  </td>
+                  <td>
+                    @if (x.frequency === 'cron') {
+                      <code>{{ whenLabel(x) }}</code>
+                    } @else {
+                      {{ whenLabel(x) }}
+                    }
+                  </td>
+                  <td>{{ scopeLabel(x) }}</td>
+                  <td>
+                    @if (x.nextRun; as at) {
+                      <time [attr.datetime]="at">{{ serverTime(at) }}</time>
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>
+                    @if (x.lastRun; as last) {
+                      <time [attr.datetime]="last.at">{{ serverTime(last.at) }}</time>&ngsp;
+                      <span class="sub" [class.fail]="last.error">{{ lastRunLabel(last) }}</span>
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>
+                    <label class="switch">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        [attr.aria-label]="'Enable ' + x.name"
+                        [checked]="x.enabled"
+                        [disabled]="toggling().has(x.id)"
+                        (change)="toggle(x, $any($event.target))"
+                      />
+                      <span class="tog" aria-hidden="true"></span>
+                    </label>
+                  </td>
+                  <td class="act">
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched sm edit"
+                      [attr.aria-label]="'Edit ' + x.name"
+                      (click)="openForm($any($event.currentTarget), x)"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched danger sm delete"
+                      [attr.aria-label]="'Delete ' + x.name"
+                      (click)="openDelete($any($event.currentTarget), x)"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
     }
   }
 }

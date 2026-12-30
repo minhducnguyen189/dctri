@@ -341,3 +341,11 @@ code {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.search-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}

@@ -219,40 +219,6 @@ a:focus-visible,
   }
 }
 
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 260px;
-  max-width: 100%;
-  padding: 0 11px;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  background: var(--input);
-  color: var(--muted);
-
-  &:focus-within {
-    border-color: var(--ink);
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    height: 34px;
-    border: 0;
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    font-size: 14px;
-    outline: none;
-
-    &::placeholder {
-      color: var(--muted);
-      opacity: 1;
-    }
-  }
-}
-
 .count {
   margin-left: auto;
   color: var(--muted);

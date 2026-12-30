@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   inject,
   signal,
   viewChild,
@@ -16,6 +17,8 @@ import { UserRow } from '../core/users/users.model';
 import { UsersService } from '../core/users/users.service';
 import { Banner } from '../shared/banner/banner';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import { CreateUserDialog } from './create-user-dialog';
 import {
   DeleteUserDialog,
@@ -35,7 +38,7 @@ export type Notice = { kind: 'created' | 'deleted' | 'gone'; username: string };
 @Component({
   selector: 'app-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, Banner, StatusChip],
+  imports: [DatePipe, MatButton, Banner, StatusChip, TableSearch],
   templateUrl: './users-page.html',
   styleUrl: './users-page.scss',
 })
@@ -45,6 +48,13 @@ export class UsersPage implements AfterViewInit {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   readonly state = signal<UsersState>({ kind: 'loading' });
+  readonly query = signal('');
+  readonly rows = computed(() => {
+    const s = this.state();
+    return s.kind === 'content'
+      ? s.users.filter((u) => matchesQuery(this.query(), u.username))
+      : [];
+  });
   /** Kept apart from state, so it survives a failed reload. */
   readonly notice = signal<Notice | null>(null);
   /** The signed-in admin; their own row can't be deleted. */
@@ -86,6 +96,7 @@ export class UsersPage implements AfterViewInit {
       .subscribe((user) => {
         if (!user) return;
         this.notice.set({ kind: 'created', username: user.username });
+        this.query.set(''); // it could hide the new user
         this.load();
       });
   }

@@ -24,6 +24,8 @@ import { ScansService } from '../core/scans/scans.service';
 import { Banner } from '../shared/banner/banner';
 import { SeverityCounts } from '../shared/severity-counts/severity-counts';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import { STATUS_TONES } from './status-tone';
 import { triggeredByLabel } from './triggered-by';
 
@@ -47,7 +49,7 @@ export const TWO_SELECTED_TITLE = 'Two scans selected. Clear one to pick another
 @Component({
   selector: 'app-scan-history-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink, Banner, SeverityCounts, StatusChip],
+  imports: [MatButton, RouterLink, Banner, SeverityCounts, StatusChip, TableSearch],
   templateUrl: './scan-history-page.html',
   styleUrl: './scan-history-page.scss',
 })
@@ -66,6 +68,12 @@ export class ScanHistoryPage implements AfterViewInit {
     const s = this.state();
     return s.kind === 'ok' ? s.scans : [];
   });
+  readonly query = signal('');
+  readonly rows = computed(() =>
+    this.scans().filter((j) =>
+      matchesQuery(this.query(), this.tag(j), this.shortId(j), triggeredByLabel(j), j.status),
+    ),
+  );
   readonly anyActive = computed(() => this.scans().some((j) => isActive(j)));
   readonly succeededCount = computed(
     () => this.scans().filter((j) => j.status === 'succeeded').length,
@@ -97,6 +105,7 @@ export class ScanHistoryPage implements AfterViewInit {
       .queryParamMap.pipe(takeUntilDestroyed())
       .subscribe((p) => {
         this.repo.set(p.get('repo') ?? '');
+        this.query.set('');
         this.state.set({ kind: 'loading' });
         this.load();
       });

@@ -24,6 +24,8 @@ import { ScansService } from '../core/scans/scans.service';
 import { Banner } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import {
   DeleteScanDialog,
   DeleteScanDialogData,
@@ -52,7 +54,7 @@ export interface ScansNotice {
 @Component({
   selector: 'app-scans-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink, Banner, ScanError, StatusChip],
+  imports: [MatButton, RouterLink, Banner, ScanError, StatusChip, TableSearch],
   templateUrl: './scans-page.html',
   styleUrl: './scans-page.scss',
 })
@@ -76,6 +78,12 @@ export class ScansPage implements AfterViewInit {
     const s = this.state();
     return s.kind === 'ok' ? s.jobs : [];
   });
+  readonly query = signal('');
+  readonly rows = computed(() =>
+    this.jobs().filter((j) =>
+      matchesQuery(this.query(), this.imageLabel(j), j.status, triggeredByLabel(j)),
+    ),
+  );
   readonly anyActive = computed(() => this.jobs().some((j) => isActive(j)));
 
   protected readonly tone = (j: ScanJob) => STATUS_TONES[j.status];

@@ -7,6 +7,7 @@ import { Subject } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { UserRow } from '../core/users/users.model';
 import { USERS_URL } from '../core/users/users.service';
+import { typeSearch } from '../shared/table-search/testing';
 import { CreateUserDialog } from './create-user-dialog';
 import { DeleteUserDialog, DeleteUserDialogResult } from './delete-user-dialog';
 import { UsersPage } from './users-page';
@@ -234,5 +235,23 @@ describe('UsersPage', () => {
     const b = banners();
     expect(b[0]).toContain('User bob deleted.');
     expect(b[1]).toContain('Couldn’t load users.');
+  });
+
+  it('searches usernames, and drops the search when a user is created', async () => {
+    await flushList([admin, alice, bob]);
+    typeSearch(el, 'ALI');
+    await settle();
+    expect(rows().map((r) => r[0])).toEqual(['alice']);
+    expect(el.querySelector('.count')?.textContent).toBe('1 of 3 users');
+    typeSearch(el, 'zed');
+    await settle();
+    expect(el.querySelector('table')).toBeNull();
+    expect(el.querySelector('.no-match .title')?.textContent).toBe('No users match “zed”.');
+
+    el.querySelector<HTMLButtonElement>('button.create')!.click();
+    closed.next(bob);
+    await settle();
+    await flushList([admin, alice, bob]);
+    expect(rows()).toHaveLength(3);
   });
 });

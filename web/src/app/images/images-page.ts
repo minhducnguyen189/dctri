@@ -25,6 +25,7 @@ import { EnqueueResult, ScanJob, isActive } from '../core/scans/scans.model';
 import { Banner, BannerTone } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
 import { countsText } from '../shared/severity-counts/severity-counts';
+import { SearchBox } from '../shared/table-search/search-box';
 import { HostTotals } from './host-totals';
 import {
   ImageRow,
@@ -86,7 +87,7 @@ export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
 @Component({
   selector: 'app-images-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, Banner, HostTotals, ScanCell, ScanError],
+  imports: [DatePipe, MatButton, RouterLink, Banner, HostTotals, ScanCell, ScanError, SearchBox],
   templateUrl: './images-page.html',
   styleUrl: './images-page.scss',
 })
@@ -98,7 +99,7 @@ export class ImagesPage implements AfterViewInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
-  private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
+  private readonly search = viewChild(SearchBox);
   private request?: Subscription;
 
   readonly state = signal<ImagesState>({ kind: 'loading' });
@@ -434,14 +435,9 @@ export class ImagesPage implements AfterViewInit {
     };
   }
 
-  onSearch(value: string): void {
-    this.query.set(value);
-  }
-
   /** Clear search and put focus back in the box. */
   clearSearch(): void {
-    this.query.set('');
-    this.search()?.nativeElement.focus();
+    this.search()?.clear();
   }
 }
 

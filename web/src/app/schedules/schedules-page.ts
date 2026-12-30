@@ -21,6 +21,8 @@ import { pollWhile } from '../core/scans/poll';
 import { Schedule } from '../core/schedules/schedules.model';
 import { SchedulesService } from '../core/schedules/schedules.service';
 import { Banner } from '../shared/banner/banner';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import {
   DeleteScheduleDialog,
   DeleteScheduleDialogData,
@@ -53,7 +55,7 @@ export const MAX_DUE_RELOAD_MS = 3_600_000;
 @Component({
   selector: 'app-schedules-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, MatButton, Banner],
+  imports: [NgTemplateOutlet, MatButton, Banner, TableSearch],
   templateUrl: './schedules-page.html',
   styleUrl: './schedules-page.scss',
 })
@@ -64,6 +66,15 @@ export class SchedulesPage implements AfterViewInit {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   readonly state = signal<SchedulesState>({ kind: 'loading' });
+  readonly query = signal('');
+  /** The scope matches on every repository, also those behind "and 3 more". */
+  readonly rows = computed(() => {
+    const s = this.state();
+    if (s.kind !== 'content') return [];
+    return s.schedules.filter((x) =>
+      matchesQuery(this.query(), x.name, whenLabel(x), scopeLabel(x), ...x.repositories),
+    );
+  });
   readonly notice = signal<Notice | null>(null);
   /** Ids of the rows whose toggle is being saved. */
   readonly toggling = signal<ReadonlySet<string>>(new Set());
@@ -162,6 +173,7 @@ export class SchedulesPage implements AfterViewInit {
         } else if (result) {
           const { name, nextRun } = result;
           this.notice.set({ kind: s ? 'saved' : 'created', name, nextRun });
+          if (!s) this.query.set(''); // it could hide the new schedule
           this.put(result);
         }
         this.focusAfterRender(trigger);

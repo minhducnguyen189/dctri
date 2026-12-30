@@ -7,6 +7,7 @@ import { Subject } from 'rxjs';
 import { hexId, job } from '../core/scans/scans.fixtures';
 import { SCAN_POLL_MS, ScanHistoryResult, ScanJob } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
+import { typeSearch } from '../shared/table-search/testing';
 import {
   NEED_TWO_SCANS,
   SELECT_TWO,
@@ -299,5 +300,27 @@ describe('ScanHistoryPage', () => {
     answer(ok([succeeded(2), succeeded(1)]));
     vi.advanceTimersByTime(SCAN_POLL_MS * 3);
     expect(history).toHaveBeenCalledTimes(3);
+  });
+
+  it('searches the scans, keeping ticked ones ticked while hidden', async () => {
+    await open();
+    answer(ok([succeeded(3, { imageRef: 'nginx:1.27.3' }), succeeded(2), succeeded(1)]));
+    const boxes = () => [...el.querySelectorAll<HTMLInputElement>('td.pick input')];
+    boxes()[0].click();
+    boxes()[1].click();
+    harness.detectChanges();
+    typeSearch(el, '1.27');
+    harness.detectChanges();
+    expect(rows()).toHaveLength(1);
+    expect(text('.count')).toBe('1 of 3 scans');
+    expect(text('.hint')).toBe('2 of 2 selected');
+    typeSearch(el, '');
+    harness.detectChanges();
+    expect(boxes().map((b) => b.checked)).toEqual([true, true, false]);
+
+    typeSearch(el, 'x');
+    await harness.navigateByUrl('/scans/history?repo=redis');
+    answer(ok([succeeded(1)]));
+    expect(rows()).toHaveLength(1); // another repository starts without the search
   });
 });

@@ -15,6 +15,7 @@ import {
 } from '../core/scans/scans.fixtures';
 import { ScanCompareResult, ScanComparison } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
+import { typeSearch } from '../shared/table-search/testing';
 import { ScanComparePage, parseGroup } from './scan-compare-page';
 
 @Component({ template: 'stub' })
@@ -279,5 +280,22 @@ describe('ScanComparePage', () => {
     answer(ok());
     expect(el.querySelector('app-banner')).toBeNull();
     expect(tabs()).toHaveLength(3);
+  });
+
+  it('searches CVE, package and title in the chosen group', async () => {
+    await open(url(OLDER_ID, NEWER_ID, '&group=still'));
+    answer(ok());
+    for (const q of ['0727', 'LIBSSL', 'pkcs12']) {
+      typeSearch(el, q);
+      harness.detectChanges();
+      expect(rows()).toHaveLength(1);
+    }
+    typeSearch(el, 'libxml2');
+    harness.detectChanges();
+    expect(el.querySelector('.tablewrap')).toBeNull();
+    expect(text('.no-match .title')).toBe('No CVEs match “libxml2”.');
+    tabs()[1].click();
+    harness.detectChanges();
+    expect(rows()[0][0]).toContain('CVE-2026-1102'); // the search applies to each group
   });
 });

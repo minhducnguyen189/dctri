@@ -29,6 +29,7 @@ import {
 import { GetUpgradeResult, ListUpgradesResult, Upgrade } from '../core/upgrades/upgrades.model';
 import { UpgradesService } from '../core/upgrades/upgrades.service';
 import { SCAN_POLL_MS } from '../core/scans/scans.model';
+import { typeSearch } from '../shared/table-search/testing';
 import { ContainersPage } from './containers-page';
 import { UpgradeDialog, UpgradeDialogResult } from './upgrade-dialog';
 
@@ -697,5 +698,25 @@ describe('ContainersPage', () => {
       await click(el.querySelector<HTMLButtonElement>('app-recent-upgrades .retry')!);
       expect(text('app-recent-upgrades tbody')).toContain('upgraded');
     });
+  });
+
+  it('searches name, image, state, port and project among the listed containers', async () => {
+    await open('/containers?stopped=0');
+    await ok(web, db, backup, ha);
+    const search = async (q: string) => {
+      typeSearch(el, q, 'Search containers');
+      await harness.fixture.whenStable();
+      return names();
+    };
+    expect(await search('WEB')).toEqual(['web']);
+    expect(await search('postgres')).toEqual(['db']);
+    expect(await search('paused')).toEqual(['backup']);
+    expect(await search(':443')).toEqual(['web']);
+    expect(await search('blog')).toEqual(['db', 'web']);
+    expect(text('.count')).toBe('2 of 3 containers');
+    // Only "Show stopped" counts as hiding stopped ones, not the search.
+    expect(text('.summary')).toBe('4 containers, 2 running. Hiding 1 stopped.');
+    expect(await search('homeassistant')).toEqual([]);
+    expect(text('.no-match .title')).toBe('No containers match “homeassistant”.');
   });
 });
