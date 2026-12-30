@@ -16,6 +16,8 @@ IMAGE=${DCTRI_IMAGE:-localhost/dctri:dev}
 PORT=${SMOKE_PORT:-18090}
 NAME=dctri-smoke-self
 REF=localhost/$NAME:latest
+BUILD_REF=localhost/$NAME:build
+GOOD=
 BASE=http://127.0.0.1:$PORT
 ALPINE=docker.io/library/alpine:3
 case "$ENGINE" in
@@ -39,7 +41,10 @@ cleanup() {
   rm -f "$JAR"
   "$ENGINE" rm -f "$NAME-dctri-update" "$NAME" "$NAME-dctri-old" >/dev/null 2>&1 || true
   "$ENGINE" volume rm "$NAME-data" >/dev/null 2>&1 || true
-  "$ENGINE" rmi -f "$REF" >/dev/null 2>&1 || true
+  local image
+  for image in "$REF" "$BUILD_REF" ${GOOD:+"$GOOD"}; do
+    "$ENGINE" rmi -f "$image" >/dev/null 2>&1 || true
+  done
 }
 trap cleanup EXIT
 cleanup
@@ -49,7 +54,12 @@ field() { "$ENGINE" inspect --format "$1" "$NAME"; }
 image_id() { "$ENGINE" image inspect --format '{{.Id}}' "$1" | sed 's/^sha256://'; }
 running_image() { field '{{.Image}}' | sed 's/^sha256://'; }
 in_data() { "$ENGINE" run --rm -i -v "$NAME-data:/data" "$ALPINE" "$@"; }
-build() { "$ENGINE" build -q -t "$REF" - >/dev/null; }
+# Like a pull, tagging keeps the image that loses its tag. Building straight to
+# $REF doesn't: Docker's containerd image store then forgets the old image.
+build() {
+  "$ENGINE" build -q -t "$BUILD_REF" - >/dev/null
+  "$ENGINE" tag "$BUILD_REF" "$REF"
+}
 session() { curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" "$BASE/api/session"; }
 wait_up() {
   for _ in $(seq 1 60); do curl -fsS "$BASE/api/health" >/dev/null 2>&1 && return; sleep 1; done
