@@ -8,6 +8,7 @@ import { ListScansResult, SCAN_POLL_MS } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
 import { typeSearch } from '../shared/table-search/testing';
 import { DeleteScanDialogResult } from './delete-scan-dialog';
+import { DeleteScansDialog } from './delete-scans-dialog';
 import { ScansPage } from './scans-page';
 
 describe('ScansPage', () => {
@@ -58,7 +59,9 @@ describe('ScansPage', () => {
   const text = (sel: string) => el.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim();
   const rows = () =>
     [...el.querySelectorAll('tbody tr:not(.errrow)')].map((tr) =>
-      [...tr.querySelectorAll('td')].map((td) => td.textContent?.replace(/\s+/g, ' ').trim()),
+      [...tr.querySelectorAll('td:not(.sel)')].map((td) =>
+        td.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
     );
 
   describe('loading and errors', () => {
@@ -277,6 +280,80 @@ describe('ScansPage', () => {
       expect(el.querySelector('app-banner')).toBeNull();
       expect(list).toHaveBeenCalledTimes(1);
       expect(document.activeElement).toBe(b);
+    });
+  });
+
+  describe('delete selected', () => {
+    const queued = job({ id: '2', imageRef: 'postgres:16.1' });
+    const done = job({ id: '3', imageRef: 'redis:7.2', status: 'succeeded' });
+    const failed = job({ id: '4', imageRef: 'redis:7.0', status: 'failed' });
+    const running = job({ id: '1', status: 'running' });
+
+    beforeEach(async () => {
+      await create();
+      answer({ kind: 'ok', active: [running, queued], recent: [done, failed] });
+    });
+
+    const boxes = () => [...el.querySelectorAll<HTMLInputElement>('tbody input.cb')];
+    const header = () => el.querySelector<HTMLInputElement>('thead input.cb')!;
+    const bar = () => text('app-selection-bar .text');
+    const press = (e: HTMLElement) => {
+      e.click();
+      fixture.detectChanges();
+    };
+    const del = () => el.querySelector<HTMLButtonElement>('button.delete-selected')!;
+
+    it('shows the bar only once something is ticked, and never ticks a running scan', () => {
+      expect(boxes()).toHaveLength(3);
+      expect(del()).toBeNull();
+      press(header());
+      expect(bar()).toBe('3 scans selected');
+      expect(header().checked).toBe(true);
+      press(boxes()[0]);
+      expect(bar()).toBe('2 scans selected');
+      expect(header().indeterminate).toBe(true);
+      press(el.querySelector<HTMLElement>('button.clear-selection')!);
+      expect(del()).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
+
+    it('select all takes only the rows the search shows', () => {
+      typeSearch(el, 'redis');
+      fixture.detectChanges();
+      press(header());
+      expect(fixture.componentInstance.selected()).toEqual([done, failed]);
+    });
+
+    it('drops a ticked scan once it starts running', () => {
+      press(boxes()[0]);
+      press(boxes()[1]);
+      fixture.componentInstance.load();
+      answer({ kind: 'ok', active: [{ ...queued, status: 'running' }], recent: [done] });
+      expect(fixture.componentInstance.selected()).toEqual([done]);
+    });
+
+    it('opens the dialog with the ticked scans, then reloads and focuses the heading', () => {
+      press(boxes()[0]);
+      press(boxes()[1]);
+      press(del());
+      expect(open.mock.calls[0][0]).toBe(DeleteScansDialog);
+      const data = open.mock.calls[0][1].data.scans as { scan: unknown; label: string }[];
+      expect(data.map((d) => [d.scan, d.label])).toEqual([
+        [queued, 'postgres:16.1'],
+        [done, 'redis:7.2'],
+      ]);
+      (closed as Subject<unknown>).next('changed');
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
+
+    it('Cancel keeps the ticks and returns focus to Delete', () => {
+      press(boxes()[0]);
+      press(del());
+      closed.next(undefined);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(bar()).toBe('1 scan selected');
+      expect(document.activeElement).toBe(del());
     });
   });
 

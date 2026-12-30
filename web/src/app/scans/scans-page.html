@@ -107,6 +107,22 @@
         [shown]="rows().length"
         [total]="jobs().length"
       />
+      <app-selection-bar
+        noun="scan"
+        hint="Tick scans to delete several at once."
+        [count]="selected().length"
+        (cleared)="clearSelection()"
+      >
+        <button
+          matButton
+          type="button"
+          class="stitched danger sm delete-selected"
+          aria-label="Delete selected scans"
+          (click)="openDeleteSelected($any($event.currentTarget))"
+        >
+          Delete…
+        </button>
+      </app-selection-bar>
       @if (rows().length) {
         <div class="card tablewrap">
           <table>
@@ -115,6 +131,17 @@
             </caption>
             <thead>
               <tr>
+                <th scope="col" class="sel">
+                  <input
+                    type="checkbox"
+                    class="cb"
+                    aria-label="Select all visible scans"
+                    [checked]="header() === 'all'"
+                    [indeterminate]="header() === 'some'"
+                    [disabled]="deletableRows().length === 0"
+                    (change)="toggleAll()"
+                  />
+                </th>
                 <th scope="col">Image</th>
                 <th scope="col">Status</th>
                 <th scope="col">Triggered by</th>
@@ -127,7 +154,25 @@
               @for (j of rows(); track j.id) {
                 @let open = expanded().has(j.id);
                 @let who = triggeredBy(j);
-                <tr [class.click]="j.status === 'running'" (click)="openRow(j, $event)">
+                @let picked = isDeletable(j) && selection().has(j.id);
+                <tr
+                  [class.click]="j.status === 'running'"
+                  [class.picked]="picked"
+                  (click)="openRow(j, $event)"
+                >
+                  <td class="sel">
+                    @if (isDeletable(j)) {
+                      <input
+                        type="checkbox"
+                        class="cb"
+                        [attr.aria-label]="
+                          'Select ' + j.status + ' scan of ' + imageLabel(j) + ', ' + queued(j)
+                        "
+                        [checked]="picked"
+                        (change)="toggleRow(j)"
+                      />
+                    }
+                  </td>
                   <td class="repo">
                     <a [routerLink]="['/images', imageRouteId(j.imageId)]">{{ imageLabel(j) }}</a>
                     @if (repositoryOf(j.imageRef); as repo) {
@@ -224,7 +269,7 @@
                 @if (open) {
                   <tr class="errrow">
                     <td></td>
-                    <td colspan="5">
+                    <td colspan="6">
                       <app-scan-error [id]="'job-error-' + j.id" [text]="j.error" />
                     </td>
                   </tr>

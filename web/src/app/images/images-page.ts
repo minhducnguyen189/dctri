@@ -24,6 +24,9 @@ import { ScanStatusService } from '../core/scans/scan-status.service';
 import { EnqueueResult, ScanJob, isActive } from '../core/scans/scans.model';
 import { Banner, BannerTone } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
+import type { BulkDeleteResult } from '../shared/bulk-delete/bulk-delete-frame';
+import { Selection, headerState, toggle, toggleAllVisible } from '../shared/selection/selection';
+import { SelectionBar } from '../shared/selection/selection-bar';
 import { countsText } from '../shared/severity-counts/severity-counts';
 import { SearchBox } from '../shared/table-search/search-box';
 import { HostTotals } from './host-totals';
@@ -37,19 +40,13 @@ import {
   sortRows,
   toRows,
 } from './image-rows';
-import {
-  Selection,
-  headerState,
-  selectedIds,
-  taggedIds,
-  toggle,
-  toggleAllVisible,
-} from './image-selection';
-import type { DeleteUnusedDialogData, DeleteUnusedDialogResult } from './delete-unused-dialog';
+import { selectedIds, taggedIds } from './image-selection';
+import type { DeleteSelectedDialogData } from './delete-selected-dialog';
+import type { DeleteUnusedDialogData } from './delete-unused-dialog';
 import type { PruneImagesDialogData, PruneImagesDialogResult } from './prune-images-dialog';
 import type { ScanAllDialogData, ScanAllDialogResult } from './scan-all-dialog';
 import { ScanCell } from './scan-cell';
-import { prunableImages, unusedImages } from './unused-images';
+import { prunableImages, unusedImages, usedImages } from './unused-images';
 
 export type ImagesState =
   | { kind: 'loading' }
@@ -77,8 +74,8 @@ export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
  * Everything after the one GET /api/images happens in the browser.
  *
  * Story 011 adds scanning: row checkboxes (selection is per image id), a Scan
- * button per row, Scan selected, Scan all, and the Latest scan column, kept
- * current by ScanStatusService.
+ * button per row, a bar to scan or delete the ticked images, Scan all, and the
+ * Latest scan column, kept current by ScanStatusService.
  *
  * Story 013 keeps each image's last succeeded counts in that column with
  * "scanned 2 h ago", sorts by severity from its header (?sort=severity), and
@@ -87,7 +84,17 @@ export type ImagesView = 'empty' | 'only-untagged' | 'no-match' | 'table';
 @Component({
   selector: 'app-images-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, Banner, HostTotals, ScanCell, ScanError, SearchBox],
+  imports: [
+    DatePipe,
+    MatButton,
+    RouterLink,
+    Banner,
+    HostTotals,
+    ScanCell,
+    ScanError,
+    SearchBox,
+    SelectionBar,
+  ],
   templateUrl: './images-page.html',
   styleUrl: './images-page.scss',
 })
@@ -304,6 +311,41 @@ export class ImagesPage implements AfterViewInit {
       });
   }
 
+  /** Clears the ticks. The bar's buttons go with them, so focus moves to the heading. */
+  clearSelection(): void {
+    this.selection.set(new Set());
+    this.heading().nativeElement.focus();
+  }
+
+  /** Delete the ticked images, including any the search hides; those in use are listed and kept. */
+  async openDeleteSelected(trigger: HTMLElement): Promise<void> {
+    const [{ MatDialog }, { DeleteSelectedDialog }] = await Promise.all([
+      import('@angular/material/dialog'),
+      import('./delete-selected-dialog'),
+    ]);
+    const rows = this.rows().filter((r) => this.selection().has(r.id));
+    if (rows.length === 0) return;
+    this.injector
+      .get(MatDialog)
+      .open<InstanceType<typeof DeleteSelectedDialog>, DeleteSelectedDialogData, BulkDeleteResult>(
+        DeleteSelectedDialog,
+        {
+          data: { images: unusedImages(rows), inUse: usedImages(rows) },
+          role: 'alertdialog',
+          autoFocus: 'first-tabbable',
+          restoreFocus: false, // the bar may be gone by then
+          ariaLabelledBy: 'delete-selected-title',
+          width: '560px',
+          maxWidth: 'calc(100vw - 32px)',
+        },
+      )
+      .afterClosed()
+      .subscribe((r) => {
+        if (r) this.load();
+        (r ? this.heading().nativeElement : trigger).focus();
+      });
+  }
+
   /** Delete unused: pick what to delete, then one image at a time. */
   async openDeleteUnused(): Promise<void> {
     const images = this.unused();
@@ -314,18 +356,17 @@ export class ImagesPage implements AfterViewInit {
     ]);
     this.injector
       .get(MatDialog)
-      .open<
-        InstanceType<typeof DeleteUnusedDialog>,
-        DeleteUnusedDialogData,
-        DeleteUnusedDialogResult
-      >(DeleteUnusedDialog, {
-        data: { images },
-        autoFocus: 'first-tabbable',
-        restoreFocus: true,
-        ariaLabelledBy: 'delete-unused-title',
-        width: '560px',
-        maxWidth: 'calc(100vw - 32px)',
-      })
+      .open<InstanceType<typeof DeleteUnusedDialog>, DeleteUnusedDialogData, BulkDeleteResult>(
+        DeleteUnusedDialog,
+        {
+          data: { images },
+          autoFocus: 'first-tabbable',
+          restoreFocus: true,
+          ariaLabelledBy: 'delete-unused-title',
+          width: '560px',
+          maxWidth: 'calc(100vw - 32px)',
+        },
+      )
       .afterClosed()
       .subscribe((r) => {
         if (r) this.load();
@@ -374,7 +415,7 @@ export class ImagesPage implements AfterViewInit {
   private handleResult(r: EnqueueResult, clearSelection: boolean): void {
     switch (r.kind) {
       case 'ok':
-        if (clearSelection) this.selection.set(new Set());
+        if (clearSelection) this.clearSelection();
         // Rows that just went back to Queued drop their old error row.
         this.expanded.set(new Set());
         this.setFeedback(

@@ -107,11 +107,12 @@ The page calls `GET /api/images` (signed in). It returns one entry per image wit
 
 Any signed-in user can scan images for CVEs with Trivy, from **Images**:
 
-- **Scan** on a row queues that image. **Scan selected (N)** queues every ticked image, and **Scan all** (after a confirmation) queues every tagged image. Ticking one tag of an image ticks its other tags too, because a scan is per image, not per tag.
+- **Scan** on a row queues that image. Tick images and select **Scan** in the bar above the table to queue them all, and **Scan all** (after a confirmation) queues every tagged image. Ticking one tag of an image ticks its other tags too, because a scan is per image, not per tag.
 - The **Latest scan** column follows each job without a reload: *Queued*, *Scanning…*, then either the severity counts (**C**ritical, **H**igh, **M**edium, **L**ow, **U**nknown) or *Scan failed*. Click *Scan failed* to read the error, and **Retry** to queue it again.
+- **Delete…** in the same bar deletes the ticked images with all their tags, after a confirmation that lists them. Images a container uses, running or stopped, are kept, and so are past scan results.
 - Scans run one at a time, oldest first. Asking again for an image that is already queued or running keeps the existing job.
 
-**Scans** in the sidebar is the scan queue: every queued and running scan, then the last 50 finished, with who triggered each one. A scan by a user who was later deleted shows "(deleted user)", and a scheduled scan shows `schedule: <name>`. Click a running scan to follow its log. Every scan's log is kept: open it with **Log** in Scan history, or **Show log** on the scan's page. **Delete** takes a queued scan out of the queue, or deletes a finished scan and its results for good, also from Scan history; a running scan can be deleted once it finishes. Both pages check every 2 seconds while a scan is queued or running.
+**Scans** in the sidebar is the scan queue: every queued and running scan, then the last 50 finished, with who triggered each one. A scan by a user who was later deleted shows "(deleted user)", and a scheduled scan shows `schedule: <name>`. Click a running scan to follow its log. Every scan's log is kept: open it with **Log** in Scan history, or **Show log** on the scan's page. **Delete** takes a queued scan out of the queue, or deletes a finished scan and its results for good, also from Scan history; a running scan can be deleted once it finishes. To delete several, tick them in the queue and select **Delete…** above the table. Both pages check every 2 seconds while a scan is queued or running.
 
 The API (signed in):
 

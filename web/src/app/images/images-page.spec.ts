@@ -11,6 +11,7 @@ import { RuntimeState } from '../core/runtime/runtime.model';
 import { ScanStatusService } from '../core/scans/scan-status.service';
 import { EnqueueResult, ScanJob } from '../core/scans/scans.model';
 import { job } from '../core/scans/scans.fixtures';
+import { DeleteSelectedDialog } from './delete-selected-dialog';
 import { DeleteUnusedDialog } from './delete-unused-dialog';
 import { FEEDBACK_MS, ImagesPage, NOW_TICK_MS, feedbackFor, prunedText } from './images-page';
 import { PruneImagesDialog } from './prune-images-dialog';
@@ -451,14 +452,14 @@ describe('ImagesPage', () => {
 
     it('selects by image id and Scan selected queues each image once (AC 2)', async () => {
       await ok(postgres, nginx);
-      expect(button('scan-selected').textContent?.trim()).toBe('Scan selected (0)');
-      expect(button('scan-selected').disabled).toBe(true);
+      expect(button('scan-selected')).toBeNull();
+      expect(text('app-selection-bar')).toBe('Tick images to scan or delete several at once.');
       boxes()[0].click(); // nginx:1.25.3
       await fixture.whenStable();
       expect(boxes().map((b) => b.checked)).toEqual([true, true, false]);
       boxes()[2].click(); // postgres
       await fixture.whenStable();
-      expect(button('scan-selected').textContent?.trim()).toBe('Scan selected (2)');
+      expect(text('app-selection-bar .text')).toBe('2 images selected');
       button('scan-selected').click();
       await fixture.whenStable();
       expect(scan).toHaveBeenCalledWith([NGINX_ID, postgres.id]);
@@ -470,6 +471,33 @@ describe('ImagesPage', () => {
       });
       expect(boxes().every((b) => !b.checked)).toBe(true);
       expect(text('.scan-status app-banner')).toBe('Queued 2 scans.');
+      expect(button('scan-selected')).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+    });
+
+    it('Delete selected offers unused images with all their tags and keeps those in use', async () => {
+      const spare = { ...nginx, containers: 0 };
+      await ok(postgres, spare, dangling);
+      boxes()[0].click(); // nginx:1.25.3 also ticks nginx:latest
+      boxes()[2].click(); // postgres
+      await fixture.whenStable();
+      await type('postgres'); // a tick the search hides still counts
+      const del = button('delete-selected');
+      await fixture.componentInstance.openDeleteSelected(del);
+      const [component, config] = openDialog.mock.calls[0];
+      expect(component).toBe(DeleteSelectedDialog);
+      expect(config.data.images.map((i: { names: string[] }) => i.names)).toEqual([
+        ['nginx:1.25.3', 'nginx:latest'],
+      ]);
+      expect(config.data.inUse.map((i: { id: string }) => i.id)).toEqual([postgres.id]);
+      (dialogClosed as Subject<unknown>).next(undefined);
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(del);
+      (dialogClosed as Subject<unknown>).next('changed');
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+      await ok(postgres, dangling);
+      expect(text('app-selection-bar .text')).toBe('1 image selected');
     });
 
     it('the header checkbox selects every visible row and shows a mixed state', async () => {

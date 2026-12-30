@@ -233,3 +233,27 @@ code {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+// Ticking scans to delete several at once, as on the Images page.
+th.sel,
+td.sel {
+  width: 28px;
+  padding-right: 0;
+}
+
+.cb {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--green-t);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+tr.picked td {
+  background: rgba(226, 179, 72, 0.16);
+}
