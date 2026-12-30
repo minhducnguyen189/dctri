@@ -95,9 +95,21 @@ type Info struct {
 	Progress        engine.PullProgress
 }
 
+// latest is the newest release after the running version, or "". Right after a
+// rollback the checker hasn't looked yet, but the version just tried is one.
+func (s *Service) latest() string {
+	if v := s.Checker.Latest(); v != "" {
+		return v
+	}
+	if st, ok := s.load(); ok && newer(st.To, s.Current) {
+		return st.To
+	}
+	return ""
+}
+
 // Status describes the available and the last update.
 func (s *Service) Status(ctx context.Context) Info {
-	info := Info{Current: s.Current, Latest: s.Checker.Latest()}
+	info := Info{Current: s.Current, Latest: s.latest()}
 	if info.Latest != "" {
 		_, info.Reason = s.source(ctx)
 	}
@@ -157,7 +169,7 @@ func (s *Service) Start(ctx context.Context, userID, username string) error {
 	if st, ok := s.load(); ok && st.Status == StatusRunning {
 		return ErrRunning
 	}
-	latest := s.Checker.Latest()
+	latest := s.latest()
 	if latest == "" {
 		return ErrNoUpdate
 	}

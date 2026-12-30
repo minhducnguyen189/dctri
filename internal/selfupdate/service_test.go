@@ -282,6 +282,21 @@ func TestStatus_FailureIsOverOnceTheVersionRuns(t *testing.T) {
 	}
 }
 
+// dctri has just restarted, so it hasn't looked for releases again.
+func TestRetryBeforeTheNextCheck(t *testing.T) {
+	e := newServiceTest(t)
+	e.Checker.latest = ""
+	if err := e.Store.Save(State{ID: "u1", To: "1.2.0", Status: StatusRolledBack, Recorded: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Status(context.Background()); got.Latest != "1.2.0" || got.Reason != "" {
+		t.Errorf("status = %+v, want 1.2.0 to be offered again", got)
+	}
+	if st := e.ended(t); st.ID == "u1" || st.To != "1.2.0" {
+		t.Errorf("state = %+v, want a new update to 1.2.0", st)
+	}
+}
+
 func TestStatus_UnreadableStateIsNoUpdate(t *testing.T) {
 	e := newServiceTest(t)
 	e.Store.Dir = filepath.Join(e.Store.Dir, "\x00")
