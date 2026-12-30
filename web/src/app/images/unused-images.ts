@@ -1,6 +1,6 @@
 import { ImageRow } from './image-rows';
 
-/** An image no container uses, running or stopped. */
+/** An image to delete, or one a container keeps in use. */
 export interface UnusedImage {
   id: string; // full "sha256:…"
   shortId: string;
@@ -12,9 +12,17 @@ export interface UnusedImage {
 
 /** Every unused image once, newest first, so an image goes before the one it was built on. */
 export function unusedImages(rows: readonly ImageRow[]): UnusedImage[] {
+  return distinctImages(rows.filter((r) => r.containers === 0));
+}
+
+/** Every image a container, running or stopped, uses. */
+export function usedImages(rows: readonly ImageRow[]): UnusedImage[] {
+  return distinctImages(rows.filter((r) => r.containers > 0));
+}
+
+function distinctImages(rows: readonly ImageRow[]): UnusedImage[] {
   const byId = new Map<string, UnusedImage & { time: number }>();
   for (const r of rows) {
-    if (r.containers > 0) continue;
     const name = r.untagged ? r.digest : `${r.repository}:${r.tag}`;
     const known = byId.get(r.id);
     if (known) {

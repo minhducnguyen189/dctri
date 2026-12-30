@@ -22,7 +22,10 @@ import { repositoryOf } from '../core/scans/repository';
 import { ScanJob, isActive } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
 import { Banner } from '../shared/banner/banner';
+import { BulkDeleteResult } from '../shared/bulk-delete/bulk-delete-frame';
 import { ScanError } from '../shared/scan-error/scan-error';
+import { Selection, headerState, toggle, toggleAllVisible } from '../shared/selection/selection';
+import { SelectionBar } from '../shared/selection/selection-bar';
 import { StatusChip } from '../shared/status-chip/status-chip';
 import { matchesQuery } from '../shared/table-search/matches-query';
 import { TableSearch } from '../shared/table-search/table-search';
@@ -31,6 +34,7 @@ import {
   DeleteScanDialogData,
   DeleteScanDialogResult,
 } from './delete-scan-dialog';
+import { DeleteScansDialog, DeleteScansDialogData } from './delete-scans-dialog';
 import { durationLabel, queuedLabel } from './scan-time';
 import { STATUS_TONES } from './status-tone';
 import { triggeredByLabel } from './triggered-by';
@@ -54,7 +58,7 @@ export interface ScansNotice {
 @Component({
   selector: 'app-scans-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink, Banner, ScanError, StatusChip, TableSearch],
+  imports: [MatButton, RouterLink, Banner, ScanError, SelectionBar, StatusChip, TableSearch],
   templateUrl: './scans-page.html',
   styleUrl: './scans-page.scss',
 })
@@ -84,8 +88,16 @@ export class ScansPage implements AfterViewInit {
       matchesQuery(this.query(), this.imageLabel(j), j.status, triggeredByLabel(j)),
     ),
   );
+  readonly selection = signal<Selection>(new Set());
+  /** The ticked scans still listed. One that starts running drops out: it can't be deleted. */
+  readonly selected = computed(() =>
+    this.jobs().filter((j) => isDeletable(j) && this.selection().has(j.id)),
+  );
+  protected readonly deletableRows = computed(() => this.rows().filter(isDeletable));
+  readonly header = computed(() => headerState(this.selection(), this.deletableRows()));
   readonly anyActive = computed(() => this.jobs().some((j) => isActive(j)));
 
+  protected readonly isDeletable = isDeletable;
   protected readonly tone = (j: ScanJob) => STATUS_TONES[j.status];
   protected readonly triggeredBy = triggeredByLabel;
   protected readonly queued = (j: ScanJob) => queuedLabel(j.queuedAt, this.now());
@@ -153,6 +165,50 @@ export class ScansPage implements AfterViewInit {
       });
   }
 
+  toggleRow(j: ScanJob): void {
+    this.selection.update((s) => toggle(s, j.id));
+  }
+
+  toggleAll(): void {
+    this.selection.update((s) => toggleAllVisible(s, this.deletableRows()));
+  }
+
+  /** Clears the ticks. The bar's buttons go with them, so focus moves to the heading. */
+  clearSelection(): void {
+    this.selection.set(new Set());
+    this.heading().nativeElement.focus();
+  }
+
+  /** Confirms, then deletes every ticked scan, including any the search hides. */
+  openDeleteSelected(trigger: HTMLElement): void {
+    const scans = this.selected().map((scan) => ({
+      scan,
+      label: this.imageLabel(scan),
+      queued: this.queued(scan),
+    }));
+    if (scans.length === 0) return;
+    this.notice.set(null);
+    this.dialog
+      .open<DeleteScansDialog, DeleteScansDialogData, BulkDeleteResult>(DeleteScansDialog, {
+        data: { scans },
+        role: 'alertdialog',
+        autoFocus: 'first-tabbable',
+        restoreFocus: false, // the bar may be gone by then
+        ariaLabelledBy: 'delete-scans-title',
+        width: '560px',
+        maxWidth: 'calc(100vw - 32px)',
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (result) {
+          this.request?.unsubscribe(); // its answer may predate the deletes
+          this.load();
+        }
+        // A poll may have taken the bar away while the dialog was open.
+        (result || !trigger.isConnected ? this.heading().nativeElement : trigger).focus();
+      });
+  }
+
   private drop(id: string): void {
     this.state.update((s) =>
       s.kind === 'ok' ? { kind: 'ok', jobs: s.jobs.filter((x) => x.id !== id) } : s,
@@ -162,7 +218,7 @@ export class ScansPage implements AfterViewInit {
   /** A click on a running row opens its page, which shows the live log. */
   openRow(j: ScanJob, ev: MouseEvent): void {
     if (j.status !== 'running') return;
-    if ((ev.target as Element | null)?.closest('a, button')) return;
+    if ((ev.target as Element | null)?.closest('a, button, input')) return;
     if (globalThis.getSelection?.()?.toString()) return;
     void this.router.navigate(['/scans', j.id]);
   }
@@ -178,4 +234,9 @@ export class ScansPage implements AfterViewInit {
   imageLabel(j: ScanJob): string {
     return j.imageRef || imageRouteId(j.imageId).slice(0, 12);
   }
+}
+
+/** Queued and finished scans can be deleted; a running one can't. */
+function isDeletable(j: ScanJob): boolean {
+  return j.status !== 'running';
 }

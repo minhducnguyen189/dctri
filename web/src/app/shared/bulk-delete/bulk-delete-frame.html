@@ -1,0 +1,93 @@
+@let r = run();
+@let s = r.state();
+<h2 [id]="titleId()">{{ s.kind === 'done' ? doneHeading() : heading() }}</h2>
+@switch (s.kind) {
+  @case ('confirm') {
+    <ng-content />
+  }
+  @case ('deleting') {
+    <p role="status">
+      @if (r.stopping()) {
+        Stopping after this {{ noun() }}…
+      } @else {
+        Deleting {{ s.done + 1 }} of {{ s.total }}…
+      }
+    </p>
+    <progress
+      [value]="s.done"
+      [max]="s.total"
+      [attr.aria-label]="noun() + 's processed'"
+    ></progress>
+  }
+  @case ('done') {
+    @if (s.lost) {
+      <app-banner tone="err" role="alert">
+        <strong>Stopped early.</strong>
+        @switch (s.lost) {
+          @case ('runtime-down') {
+            The container runtime isn’t reachable.
+          }
+          @case ('server') {
+            Something went wrong on the server. Check the logs with
+            <code>docker compose logs dctri</code>.
+          }
+          @default {
+            The server didn’t respond.
+          }
+        }
+      </app-banner>
+    }
+    <p role="status">
+      Deleted {{ count(r.deleted()) }}.
+      @if (r.skipped().length > 0) {
+        Skipped {{ r.skipped().length }}.
+      }
+      @if (s.left > 0) {
+        {{ s.left }} not deleted.
+      }
+    </p>
+    @if (r.skipped().length > 0) {
+      <ul class="list" tabindex="0" [attr.aria-label]="'Skipped ' + noun() + 's'">
+        @for (k of r.skipped(); track $index) {
+          <li>
+            <span class="name"
+              ><strong>{{ label()(k.item) }}</strong
+              >: {{ k.why }}</span
+            >
+          </li>
+        }
+      </ul>
+    }
+  }
+}
+
+<div class="actions">
+  @switch (s.kind) {
+    @case ('confirm') {
+      <button matButton type="button" class="stitched cancel" (click)="close()">Cancel</button>
+      <button
+        matButton
+        type="button"
+        class="stitched danger confirm"
+        [disabled]="items().length === 0"
+        (click)="confirm()"
+      >
+        Delete {{ count(items().length) }}
+      </button>
+    }
+    @case ('deleting') {
+      <button
+        matButton
+        type="button"
+        class="stitched stop"
+        [disabled]="r.stopping()"
+        (click)="r.stop()"
+      >
+        Stop
+      </button>
+    }
+    @case ('done') {
+      <button matButton="filled" type="button" class="done" (click)="close()">Close</button>
+    }
+  }
+</div>

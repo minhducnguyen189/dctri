@@ -1,5 +1,6 @@
 import { ImageRow } from './image-rows';
-import { headerState, selectedIds, taggedIds, toggle, toggleAllVisible } from './image-selection';
+import { headerState, toggle, toggleAllVisible } from '../shared/selection/selection';
+import { selectedIds, taggedIds } from './image-selection';
 
 function row(id: string, key: string, untagged = false): ImageRow {
   return {

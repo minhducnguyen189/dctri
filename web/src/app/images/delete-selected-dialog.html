@@ -1,0 +1,37 @@
+<app-bulk-delete-frame
+  [run]="run"
+  [items]="data.images"
+  [label]="label"
+  noun="image"
+  titleId="delete-selected-title"
+  heading="Delete selected images?"
+  doneHeading="Selected images"
+>
+  @if (data.images.length > 0) {
+    <p>
+      Each image is deleted with all its tags. This can’t be undone. Past scan results are kept.
+    </p>
+    <ul class="list" tabindex="0" aria-label="Images to delete">
+      @for (i of data.images; track i.id) {
+        <li>
+          <span class="name">{{ label(i) }}</span>
+          <span class="size">{{ formatSize(i.size) }}</span>
+        </li>
+      }
+    </ul>
+    <p class="muted">Up to {{ size }}. Images share layers, so less may be freed.</p>
+  }
+  @if (data.inUse.length > 0) {
+    <p id="in-use-title"><strong>Won’t be deleted: used by a container</strong></p>
+    <ul class="list in-use" tabindex="0" aria-labelledby="in-use-title">
+      @for (i of data.inUse; track i.id) {
+        <li>
+          <span class="name">{{ label(i) }}</span>
+        </li>
+      }
+    </ul>
+    <p class="muted">
+      Stopped containers count too. Remove an image’s containers first to delete it.
+    </p>
+  }
+</app-bulk-delete-frame>

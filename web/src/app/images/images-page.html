@@ -3,20 +3,6 @@
   @if (state().kind !== 'runtime-down') {
     <div class="acts">
       <button
-        matButton="filled"
-        type="button"
-        class="scan-selected"
-        [disabled]="selected().length === 0 || queuing() || loading()"
-        (click)="scanSelected()"
-      >
-        @if (queuing() && selected().length > 0) {
-          <span class="spin on-dark" aria-hidden="true"></span>
-          Queuing…
-        } @else {
-          Scan selected ({{ selected().length }})
-        }
-      </button>
-      <button
         matButton
         type="button"
         class="stitched scan-all"
@@ -118,6 +104,38 @@
       loading() ? '' : countText()
     }}</span>
   </div>
+  <app-selection-bar
+    noun="image"
+    hint="Tick images to scan or delete several at once."
+    [count]="selected().length"
+    (cleared)="clearSelection()"
+  >
+    <button
+      matButton
+      type="button"
+      class="stitched sm scan-selected"
+      aria-label="Scan selected images"
+      [disabled]="queuing()"
+      (click)="scanSelected()"
+    >
+      @if (queuing()) {
+        <span class="spin" aria-hidden="true"></span>
+        Queuing…
+      } @else {
+        Scan
+      }
+    </button>
+    <button
+      matButton
+      type="button"
+      class="stitched danger sm delete-selected"
+      aria-label="Delete selected images"
+      [disabled]="queuing()"
+      (click)="openDeleteSelected($any($event.currentTarget))"
+    >
+      Delete…
+    </button>
+  </app-selection-bar>
 }
 
 @switch (s.kind) {

@@ -29,7 +29,7 @@ export type PruneState =
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Banner, MatButton],
   templateUrl: './prune-images-dialog.html',
-  styleUrls: ['./scan-all-dialog.scss', './delete-unused-dialog.scss'],
+  styleUrls: ['./scan-all-dialog.scss', '../shared/bulk-delete/bulk-delete.scss'],
 })
 export class PruneImagesDialog {
   private readonly service = inject(ImagesService);

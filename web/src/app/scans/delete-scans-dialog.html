@@ -1,0 +1,37 @@
+<app-bulk-delete-frame
+  [run]="run"
+  [items]="scans"
+  [label]="label"
+  noun="scan"
+  titleId="delete-scans-title"
+  [heading]="heading"
+  doneHeading="Selected scans"
+>
+  @if (queued > 0) {
+    <p>
+      {{ queued }} queued {{ queued === 1 ? 'scan leaves' : 'scans leave' }} the queue and won’t
+      run.
+    </p>
+  }
+  @if (finished > 0) {
+    <p>
+      {{ finished }} finished {{ finished === 1 ? 'scan is' : 'scans are' }} deleted with all
+      results. This can’t be undone.
+    </p>
+  }
+  <ul class="list" tabindex="0" aria-label="Scans to delete">
+    @for (s of scans; track s.scan.id) {
+      <li>
+        <span class="name">{{ s.label }}</span>
+        <span class="size">{{ s.scan.status }} · {{ s.queued }}</span>
+      </li>
+    }
+  </ul>
+  @if (finished > 0) {
+    <p class="muted">
+      They no longer appear in Scan history and comparisons, and upgrade evaluations that used them
+      lose their results. An image’s severity falls back to its previous successful scan, if it has
+      one.
+    </p>
+  }
+</app-bulk-delete-frame>
