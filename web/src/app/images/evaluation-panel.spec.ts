@@ -1,17 +1,20 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { Observable, firstValueFrom, of } from 'rxjs';
+import { Observable, Subject, firstValueFrom, of } from 'rxjs';
 
 import {
   CANDIDATE_SCAN,
   CURRENT_SCAN,
   evaluation,
+  group,
+  row,
   succeeded,
 } from '../core/evaluations/evaluations.fixtures';
 import { EvaluationService } from '../core/evaluations/evaluation.service';
 import { Evaluation, GetEvaluationResult } from '../core/evaluations/evaluations.model';
 import { ExportMenu } from '../export/export-menu';
+import { typeSearch } from '../shared/table-search/testing';
 import { EvaluationPanel } from './evaluation-panel';
 
 describe('EvaluationPanel', () => {
@@ -223,6 +226,68 @@ describe('EvaluationPanel', () => {
       ).toBeUndefined();
       TestBed.resetTestingModule();
       expect(menu(render(evaluation({ status: 'running', step: 'pull' })))).toBeUndefined();
+    });
+  });
+
+  describe('Search', () => {
+    const cve = (n: number) =>
+      row({ vulnerabilityId: `CVE-1-${n}`, pkgName: `lib${n}`, title: '' });
+    const every = Array.from({ length: 110 }, (_, n) => cve(n));
+    const all = succeeded({ wouldFix: group(110, {}, every) });
+
+    function search(f: ReturnType<typeof render>, q: string) {
+      typeSearch(f.nativeElement as HTMLElement, q);
+      f.detectChanges(); // the effect that loads the rows
+      f.detectChanges();
+    }
+    const cves = (el: HTMLElement) => el.querySelectorAll('.rows tbody tr').length;
+
+    it('loads every row on the first search, once, and lists at most 50 matches', () => {
+      const f = render(succeeded());
+      const el = f.nativeElement as HTMLElement;
+      const rowsAnswer = new Subject<GetEvaluationResult>();
+      getAll.mockReturnValue(rowsAnswer);
+      expect(getAll).not.toHaveBeenCalled();
+      search(f, 'lib');
+      expect(text(el.querySelector('.count'))).toBe('Loading every CVE…');
+      expect(el.querySelector('.no-match')).toBeNull();
+      rowsAnswer.next({ kind: 'ok', evaluation: all });
+      f.detectChanges();
+      expect(text(el.querySelector('.count'))).toBe('110 of 110 CVEs');
+      expect(cves(el)).toBe(50);
+      expect(text(el.querySelector('.foot .muted'))).toBe(
+        'Showing the 50 most severe of 110 matches',
+      );
+      expect(text(el.querySelector('.foot a'))).toBe('View all 110');
+      search(f, 'lib109'); // not among the rows the panel was sent
+      expect(cves(el)).toBe(1);
+      search(f, 'zed');
+      expect(text(el.querySelector('.no-match .title'))).toBe('No CVEs match “zed”.');
+      expect(getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('says when the rows can’t be loaded, and tries again', () => {
+      const f = render(succeeded());
+      const el = f.nativeElement as HTMLElement;
+      getAll.mockReturnValueOnce(of({ kind: 'failed', reason: 'server' }));
+      getAll.mockReturnValue(of({ kind: 'ok', evaluation: all }));
+      search(f, 'lib1');
+      expect(text(el.querySelector('.search-failed'))).toContain('Couldn’t load every CVE');
+      expect(el.querySelector('.no-match')).toBeNull();
+      el.querySelector<HTMLButtonElement>('.search-failed button')!.click();
+      f.detectChanges();
+      expect(el.querySelector('.search-failed')).toBeNull();
+      expect(cves(el)).toBeGreaterThan(0);
+    });
+
+    it('drops the search when another evaluation opens', () => {
+      const f = render(succeeded());
+      search(f, 'lib');
+      f.componentRef.setInput('evaluation', succeeded({ id: 'other' }));
+      f.detectChanges();
+      const el = f.nativeElement as HTMLElement;
+      expect(el.querySelector<HTMLInputElement>('input[type=search]')!.value).toBe('');
+      expect(cves(el)).toBe(2);
     });
   });
 });

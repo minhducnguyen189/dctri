@@ -80,65 +80,74 @@
     </app-banner>
   }
   @case ('content') {
-    <div class="tablewrap">
-      <table>
-        <caption class="sr-only">
-          Users
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Username</th>
-            <th scope="col">Created</th>
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (u of s.users; track u.id) {
+    <app-table-search
+      label="Search username"
+      noun="user"
+      [(query)]="query"
+      [shown]="rows().length"
+      [total]="s.users.length"
+    />
+    @if (rows().length) {
+      <div class="tablewrap">
+        <table>
+          <caption class="sr-only">
+            Users
+          </caption>
+          <thead>
             <tr>
-              <td>
-                <strong>{{ u.username }}</strong>
-                @if (u.isAdmin) {
-                  <app-status-chip label="admin" />
-                }
-                @if (u.mustChangePassword) {
-                  <app-status-chip tone="warn" label="Must change password" />
-                }
-              </td>
-              <td class="date">
-                <time [attr.datetime]="u.createdAt" [title]="u.createdAt | date: 'medium'">{{
-                  u.createdAt | date: 'yyyy-MM-dd'
-                }}</time>
-              </td>
-              <td class="act">
-                @if (u.id === me()?.id) {
-                  <span class="selfhint" [id]="'self-hint-' + u.id"
-                    >You can’t delete your own account</span
-                  >
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched danger sm"
-                    disabled
-                    [attr.aria-describedby]="'self-hint-' + u.id"
-                  >
-                    Delete
-                  </button>
-                } @else {
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched danger sm delete"
-                    [attr.aria-label]="'Delete user ' + u.username"
-                    (click)="openDelete(u, $any($event.currentTarget))"
-                  >
-                    Delete
-                  </button>
-                }
-              </td>
+              <th scope="col">Username</th>
+              <th scope="col">Created</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (u of rows(); track u.id) {
+              <tr>
+                <td>
+                  <strong>{{ u.username }}</strong>
+                  @if (u.isAdmin) {
+                    <app-status-chip label="admin" />
+                  }
+                  @if (u.mustChangePassword) {
+                    <app-status-chip tone="warn" label="Must change password" />
+                  }
+                </td>
+                <td class="date">
+                  <time [attr.datetime]="u.createdAt" [title]="u.createdAt | date: 'medium'">{{
+                    u.createdAt | date: 'yyyy-MM-dd'
+                  }}</time>
+                </td>
+                <td class="act">
+                  @if (u.id === me()?.id) {
+                    <span class="selfhint" [id]="'self-hint-' + u.id"
+                      >You can’t delete your own account</span
+                    >
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched danger sm"
+                      disabled
+                      [attr.aria-describedby]="'self-hint-' + u.id"
+                    >
+                      Delete
+                    </button>
+                  } @else {
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched danger sm delete"
+                      [attr.aria-label]="'Delete user ' + u.username"
+                      (click)="openDelete(u, $any($event.currentTarget))"
+                    >
+                      Delete
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   }
 }

@@ -2,21 +2,25 @@ import { DatePipe, TitleCasePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   output,
+  signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
-import { Observable, map, of, tap } from 'rxjs';
+import { Observable, Subscription, map, of, tap } from 'rxjs';
 
 import { EvaluationService } from '../core/evaluations/evaluation.service';
-import { Evaluation } from '../core/evaluations/evaluations.model';
-import { CompareGroupKey, bumped } from '../core/scans/scans.model';
+import { Evaluation, EvaluationGroup } from '../core/evaluations/evaluations.model';
+import { CompareGroupKey, SeverityCountsData, bumped } from '../core/scans/scans.model';
 import { evaluationReport } from '../export/evaluation-report';
 import { ExportMenu } from '../export/export-menu';
 import { Report } from '../export/report';
@@ -30,6 +34,8 @@ import {
 import { safeUrl } from '../scans/safe-url';
 import { relativeTime } from '../scans/scan-time';
 import { Banner } from '../shared/banner/banner';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import {
   dbLine,
   failureText,
@@ -40,6 +46,12 @@ import {
   stepLine,
   stepViews,
 } from './evaluate-messages';
+
+/** The most matches a search lists here; View all opens the full comparison. */
+export const MAX_MATCHES = 50;
+
+const NO_COUNTS: SeverityCountsData = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+const NO_ROWS: EvaluationGroup = { total: 0, rows: [], counts: NO_COUNTS };
 
 /**
  * The open evaluation on the Upgrade tab (story 017): the stepper and pull
@@ -59,6 +71,7 @@ import {
     CompareSummary,
     CompareGroupTabs,
     ExportMenu,
+    TableSearch,
   ],
   templateUrl: './evaluation-panel.html',
   styleUrl: './evaluation-panel.scss',
@@ -96,13 +109,41 @@ export class EvaluationPanel {
     const f = this.evaluation().finishedAt;
     return f ? relativeTime(f, this.now()) : '';
   });
-  /** The pressed group, its rows and its size. */
+  readonly query = linkedSignal<string, string>({
+    source: () => this.evaluation().id,
+    computation: () => '',
+  });
+  readonly searching = computed(() => this.query().trim() !== '');
+  /** The evaluation with every row, for search and export; a finished one never changes. */
+  private readonly full = signal<Evaluation | null>(null);
+  private fullRequest?: Subscription;
+  /** The id of the evaluation whose rows couldn't be loaded. */
+  private readonly fullFailed = signal<string | null>(null);
+  private readonly pressedGroup = computed(() => this.groupOf(this.evaluation()));
+  readonly groupTotal = computed(() => this.pressedGroup().total);
+  /** Every row of the pressed group; null until loaded, as the panel is only sent the first few. */
+  private readonly allRows = computed(() => {
+    const g = this.pressedGroup();
+    if (g.rows.length >= g.total) return g.rows;
+    const full = this.full();
+    return full?.id === this.evaluation().id ? this.groupOf(full).rows : null;
+  });
+  readonly searchFailed = computed(
+    () => this.searching() && !this.allRows() && this.fullFailed() === this.evaluation().id,
+  );
+  /** In place of the match count while there is none. */
+  readonly searchPending = computed(() => {
+    if (this.allRows()) return '';
+    return this.searchFailed() ? 'Search unavailable' : 'Loading every CVE…';
+  });
+  /** The pressed group's rows to list, and how many there are; while searching, the matches. */
   readonly shown = computed(() => {
-    const e = this.evaluation();
-    const g = { fixed: e.wouldFix, new: e.wouldIntroduce, still: e.stillPresent }[this.pressed()];
-    return (
-      g ?? { total: 0, rows: [], counts: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 } }
+    const g = this.pressedGroup();
+    if (!this.searching()) return { total: g.total, rows: g.rows };
+    const matches = (this.allRows() ?? []).filter((r) =>
+      matchesQuery(this.query(), r.vulnerabilityId, r.pkgName, r.title),
     );
+    return { total: matches.length, rows: matches.slice(0, MAX_MATCHES) };
   });
   /** The three groups' counts; null when a compared scan was deleted. */
   readonly counts = computed<CompareCounts | null>(() => {
@@ -130,19 +171,9 @@ export class EvaluationPanel {
     const all = fixed + added + still;
     return `${all === 1 ? '1 CVE' : `All ${all} CVEs`}: ${fixed} fixed, ${added} added, ${still} in both`;
   });
-  /** The report of the last exported evaluation; a finished one never changes. */
-  private exported?: { id: string; report: Report };
   /** Exports have every row; the panel itself is only sent the first few. */
-  protected readonly exportReport = (): Observable<Report | null> => {
-    const id = this.evaluation().id;
-    if (this.exported?.id === id) return of(this.exported.report);
-    return this.evaluations.getAll(id).pipe(
-      map((r) => (r.kind === 'ok' ? evaluationReport(r.evaluation) : null)),
-      tap((report) => {
-        if (report) this.exported = { id, report };
-      }),
-    );
-  };
+  protected readonly exportReport = (): Observable<Report | null> =>
+    this.fetchFull().pipe(map((e) => e && evaluationReport(e)));
   readonly labels = computed(() => {
     const to = this.evaluation().candidateTag;
     return { fixed: `Fixed in ${to}`, new: `Added by ${to}`, still: 'In both' };
@@ -174,6 +205,43 @@ export class EvaluationPanel {
 
   protected readonly safeUrl = safeUrl;
   protected readonly bumped = bumped;
+
+  constructor() {
+    // The first search of a group with more rows than it was sent loads them all.
+    effect(() => {
+      if (this.searching() && !this.allRows() && this.evaluation().id) {
+        untracked(() => this.loadFull());
+      }
+    });
+    inject(DestroyRef).onDestroy(() => this.fullRequest?.unsubscribe());
+  }
+
+  loadFull(): void {
+    const id = this.evaluation().id;
+    this.fullFailed.set(null);
+    this.fullRequest?.unsubscribe();
+    this.fullRequest = this.fetchFull().subscribe((e) => {
+      if (!e) this.fullFailed.set(id);
+    });
+  }
+
+  private fetchFull(): Observable<Evaluation | null> {
+    const { id } = this.evaluation();
+    const full = this.full();
+    if (full?.id === id) return of(full);
+    return this.evaluations.getAll(id).pipe(
+      map((r) => (r.kind === 'ok' ? r.evaluation : null)),
+      tap((e) => {
+        if (e) this.full.set(e);
+      }),
+    );
+  }
+
+  private groupOf(e: Evaluation): EvaluationGroup {
+    return (
+      { fixed: e.wouldFix, new: e.wouldIntroduce, still: e.stillPresent }[this.pressed()] ?? NO_ROWS
+    );
+  }
 
   /** Moves focus to the heading after Evaluate or View. */
   focus(): void {

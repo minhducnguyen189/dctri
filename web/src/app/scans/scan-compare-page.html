@@ -187,94 +187,103 @@
       (select)="selectGroup($event)"
     />
 
-    @if (rows().length === 0) {
+    @if (groupRows().length === 0) {
       <div class="card tbl-none">
         <span class="muted">{{ emptyText() }}</span>
       </div>
     } @else {
-      <div class="card tablewrap">
-        <table>
-          <caption class="sr-only">
-            {{
-              labels[group()]
-            }}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">CVE</th>
-              <th scope="col">Severity</th>
-              <th scope="col">Package</th>
-              <th scope="col">Older version</th>
-              <th scope="col">Newer version</th>
-              <th scope="col">Fixed in</th>
-              <th scope="col">Title</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of rows(); track rowKey(r)) {
+      <app-table-search
+        label="Search CVE, package or title"
+        noun="CVE"
+        [(query)]="query"
+        [shown]="rows().length"
+        [total]="groupRows().length"
+      />
+      @if (rows().length) {
+        <div class="card tablewrap">
+          <table>
+            <caption class="sr-only">
+              {{
+                labels[group()]
+              }}
+            </caption>
+            <thead>
               <tr>
-                <td class="cve">
-                  @if (safeUrl(r.primaryUrl)) {
-                    <a [href]="r.primaryUrl" target="_blank" rel="noopener noreferrer"
-                      >{{ r.vulnerabilityId
-                      }}<svg
-                        class="ext"
-                        width="11"
-                        height="11"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.5"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
-                        /></svg
-                      ><span class="sr-only"> (opens in a new tab)</span></a
-                    >
-                  } @else {
-                    <strong>{{ r.vulnerabilityId }}</strong>
-                  }
-                </td>
-                <td>
-                  <span class="sev" [class]="'sev ' + r.severity.toLowerCase()">{{
-                    r.severity
-                  }}</span>
-                </td>
-                <td class="pkg">{{ r.pkgName }}</td>
-                <td class="ver">
-                  @if (r.olderVersions.length) {
-                    {{ versions(r.olderVersions) }}
-                  } @else {
-                    <span class="dash" aria-label="Not in the older scan">—</span>
-                  }
-                </td>
-                <td class="ver">
-                  @if (r.newerVersions.length === 0) {
-                    <span class="dash" aria-label="Not in the newer scan">—</span>
-                  } @else if (bumped(r)) {
-                    <span class="bump" title="Package changed; CVE still present">{{
-                      versions(r.newerVersions)
-                    }}</span>
-                  } @else {
-                    {{ versions(r.newerVersions) }}
-                  }
-                </td>
-                <td class="ver">
-                  @if (r.fixedVersion) {
-                    <span class="fix">{{ r.fixedVersion }}</span>
-                  } @else {
-                    <span class="nofix">No fix</span>
-                  }
-                </td>
-                <td class="title">
-                  <span [title]="r.title">{{ r.title }}</span>
-                </td>
+                <th scope="col">CVE</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Package</th>
+                <th scope="col">Older version</th>
+                <th scope="col">Newer version</th>
+                <th scope="col">Fixed in</th>
+                <th scope="col">Title</th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              @for (r of rows(); track rowKey(r)) {
+                <tr>
+                  <td class="cve">
+                    @if (safeUrl(r.primaryUrl)) {
+                      <a [href]="r.primaryUrl" target="_blank" rel="noopener noreferrer"
+                        >{{ r.vulnerabilityId
+                        }}<svg
+                          class="ext"
+                          width="11"
+                          height="11"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.5"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                          /></svg
+                        ><span class="sr-only"> (opens in a new tab)</span></a
+                      >
+                    } @else {
+                      <strong>{{ r.vulnerabilityId }}</strong>
+                    }
+                  </td>
+                  <td>
+                    <span class="sev" [class]="'sev ' + r.severity.toLowerCase()">{{
+                      r.severity
+                    }}</span>
+                  </td>
+                  <td class="pkg">{{ r.pkgName }}</td>
+                  <td class="ver">
+                    @if (r.olderVersions.length) {
+                      {{ versions(r.olderVersions) }}
+                    } @else {
+                      <span class="dash" aria-label="Not in the older scan">—</span>
+                    }
+                  </td>
+                  <td class="ver">
+                    @if (r.newerVersions.length === 0) {
+                      <span class="dash" aria-label="Not in the newer scan">—</span>
+                    } @else if (bumped(r)) {
+                      <span class="bump" title="Package changed; CVE still present">{{
+                        versions(r.newerVersions)
+                      }}</span>
+                    } @else {
+                      {{ versions(r.newerVersions) }}
+                    }
+                  </td>
+                  <td class="ver">
+                    @if (r.fixedVersion) {
+                      <span class="fix">{{ r.fixedVersion }}</span>
+                    } @else {
+                      <span class="nofix">No fix</span>
+                    }
+                  </td>
+                  <td class="title">
+                    <span [title]="r.title">{{ r.title }}</span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
     }
   }
 }

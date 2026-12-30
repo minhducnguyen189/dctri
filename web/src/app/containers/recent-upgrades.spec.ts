@@ -12,6 +12,7 @@ import {
 } from '../core/upgrades/upgrades.fixtures';
 import { GetUpgradeResult, Upgrade } from '../core/upgrades/upgrades.model';
 import { UpgradesService } from '../core/upgrades/upgrades.service';
+import { typeSearch } from '../shared/table-search/testing';
 import { RecentUpgrades } from './recent-upgrades';
 
 describe('RecentUpgrades', () => {
@@ -112,5 +113,24 @@ describe('RecentUpgrades', () => {
     expect(text('.error')).toBe('Couldn’t load recent upgrades. Try again');
     el.querySelector<HTMLButtonElement>('button.retry')!.click();
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('searches container, images, result and user', async () => {
+    await show([
+      upgrade(),
+      upgraded({
+        id: 'u2',
+        containerName: 'db',
+        oldImage: 'postgres:16.0',
+        newImage: 'postgres:16.1',
+        triggeredBy: 'bob',
+      }),
+    ]);
+    for (const q of ['DB', '16.0', 'postgres:16.1', 'upgraded', 'bob']) {
+      typeSearch(el, q);
+      await fixture.whenStable();
+      expect([...el.querySelectorAll('td.name')].map((td) => td.textContent)).toEqual(['db']);
+    }
+    expect(text('.count')).toBe('1 of 2 upgrades');
   });
 });

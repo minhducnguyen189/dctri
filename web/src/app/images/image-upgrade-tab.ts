@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -27,6 +28,8 @@ import { pollWhile } from '../core/scans/poll';
 import { relativeTime } from '../scans/scan-time';
 import { Banner } from '../shared/banner/banner';
 import { FieldControl, FormField } from '../shared/form-field/form-field';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import { evaluatedSummary } from './evaluate-messages';
 import { EvaluatedTags } from './evaluated-tags';
 import { EvaluationPanel } from './evaluation-panel';
@@ -95,6 +98,7 @@ const MINUTE = 60_000;
     EvaluationPanel,
     EvaluatedTags,
     SuggestionCard,
+    TableSearch,
   ],
   templateUrl: './image-upgrade-tab.html',
   styleUrl: './image-upgrade-tab.scss',
@@ -275,6 +279,22 @@ export class ImageUpgradeTab {
     });
     return out;
   });
+
+  /** One search over every tag group; emptied when another of the image's tags is picked. */
+  readonly tagQuery = linkedSignal<string, string>({ source: this.ref, computation: () => '' });
+  readonly tagSearching = computed(() => this.tagQuery().trim() !== '');
+  /** The groups to draw: while searching, only those with a match. */
+  readonly shownGroups = computed((): GroupView[] => {
+    if (!this.tagSearching()) return this.groups();
+    return this.groups()
+      .map((g) => ({ ...g, tags: g.tags.filter((t) => matchesQuery(this.tagQuery(), t)) }))
+      .filter((g) => g.tags.length > 0);
+  });
+  readonly otherTags = computed(() =>
+    (this.list()?.other ?? []).filter((t) => matchesQuery(this.tagQuery(), t)),
+  );
+  readonly tagTotal = computed(() => countTags(this.groups()) + (this.list()?.other.length ?? 0));
+  readonly tagMatches = computed(() => countTags(this.shownGroups()) + this.otherTags().length);
 
   protected readonly fetchErrorReason = fetchErrorReason;
   protected readonly canRetry = canRetry;
@@ -590,4 +610,8 @@ export class ImageUpgradeTab {
       );
     });
   }
+}
+
+function countTags(groups: readonly GroupView[]): number {
+  return groups.reduce((n, g) => n + g.tags.length, 0);
 }

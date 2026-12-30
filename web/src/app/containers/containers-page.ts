@@ -34,6 +34,8 @@ import { Upgrade, isUpgradeActive } from '../core/upgrades/upgrades.model';
 import { UpgradesService } from '../core/upgrades/upgrades.service';
 import { Banner } from '../shared/banner/banner';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import {
   ActionNotice,
   RowAction,
@@ -82,7 +84,7 @@ export const STOPPED_PARAM = 'stopped';
 @Component({
   selector: 'app-containers-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, RouterLink, Banner, RecentUpgrades, StatusChip],
+  imports: [DatePipe, MatButton, RouterLink, Banner, RecentUpgrades, StatusChip, TableSearch],
   templateUrl: './containers-page.html',
   styleUrl: './containers-page.scss',
 })
@@ -125,13 +127,20 @@ export class ContainersPage implements AfterViewInit {
     const s = this.state();
     return s.kind === 'ok' ? s.containers : [];
   });
-  readonly visible = computed(() => visibleContainers(this.all(), this.showStopped()));
+  /** The containers "Show stopped" lets through, and those that also match the search. */
+  readonly listed = computed(() => visibleContainers(this.all(), this.showStopped()));
+  readonly query = signal('');
+  readonly visible = computed(() =>
+    this.listed().filter((c) =>
+      matchesQuery(this.query(), c.name, c.image, c.state, ...c.ports, c.composeProject ?? ''),
+    ),
+  );
   readonly running = computed(() => this.all().filter((c) => c.state === 'running').length);
-  readonly hidden = computed(() => this.all().length - this.visible().length);
+  readonly hidden = computed(() => this.all().length - this.listed().length);
 
   readonly view = computed<ContainersView>(() => {
     if (this.all().length === 0) return 'empty';
-    return this.visible().length === 0 ? 'filtered-empty' : 'table';
+    return this.listed().length === 0 ? 'filtered-empty' : 'table';
   });
 
   /** "5 containers, 2 running." plus " Hiding 2 stopped." while filtered. */

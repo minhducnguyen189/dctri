@@ -5,6 +5,7 @@ import {
   computed,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
@@ -13,6 +14,8 @@ import { Evaluation, isEvaluationActive } from '../core/evaluations/evaluations.
 import { Banner } from '../shared/banner/banner';
 import { SeverityCounts } from '../shared/severity-counts/severity-counts';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import { failureText, stepLine } from './evaluate-messages';
 import { LINE_LABELS, Suggestion, SuggestionRow } from './suggest';
 
@@ -50,7 +53,7 @@ function rowView(r: SuggestionRow): RowView {
 @Component({
   selector: 'app-suggestion-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, Banner, SeverityCounts, StatusChip],
+  imports: [MatButton, Banner, SeverityCounts, StatusChip, TableSearch],
   host: { role: 'region', '[attr.aria-labelledby]': '"suggest-heading"' },
   template: `
     @let s = suggestion();
@@ -107,88 +110,98 @@ function rowView(r: SuggestionRow): RowView {
       <p class="stale">Results from {{ s.stale }}. Suggest again to re-evaluate.</p>
     }
 
-    <div class="scroll">
-      <table>
-        <caption class="sr-only">
-          Suggestion candidates
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Candidate</th>
-            <th scope="col">Line</th>
-            <th scope="col">Would fix</th>
-            <th scope="col">Would introduce</th>
-            <th scope="col"><span class="sr-only">Action</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of rows(); track r.candidate.tag) {
-            @let v = rowOf(r);
-            @let win = s.kind === 'recommended' && s.tag === r.candidate.tag;
-            <tr [class.win]="win">
-              <td class="tag">
-                {{ r.candidate.tag }}
-                @if (win) {
-                  <app-status-chip tone="ok" label="Recommended" />
-                }
-              </td>
-              <td class="line">{{ lineLabels[r.candidate.line] }}</td>
-              @if (v.kind === 'counts') {
-                <td><app-severity-counts [counts]="v.e.wouldFix!.counts" /></td>
-                <td><app-severity-counts [counts]="v.e.wouldIntroduce!.counts" /></td>
-              } @else if (v.kind === 'active') {
-                <td colspan="2" class="state">
-                  <app-status-chip tone="run" [label]="v.label" />
-                  <span class="muted">{{ v.line }}</span>
-                </td>
-              } @else if (v.kind === 'failed') {
-                <td colspan="2" class="state">
-                  <app-status-chip tone="bad" label="Failed" />
-                  <span class="muted">{{ v.reason }}</span>
-                </td>
-              } @else if (v.kind === 'lost') {
-                <td colspan="2" class="state muted">Results no longer available</td>
-              } @else {
-                <td colspan="2" class="state muted">Not evaluated</td>
-              }
-              <td class="act">
-                @if (v.kind === 'failed') {
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched sm"
-                    [attr.aria-label]="'Evaluate ' + r.candidate.tag + ' again'"
-                    (click)="evaluate.emit(r.candidate.tag)"
-                  >
-                    Try again
-                  </button>
-                } @else if (v.kind === 'lost' || v.kind === 'none') {
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched sm"
-                    [attr.aria-label]="'Evaluate ' + r.candidate.tag"
-                    (click)="evaluate.emit(r.candidate.tag)"
-                  >
-                    Evaluate
-                  </button>
-                } @else {
-                  <button
-                    matButton
-                    type="button"
-                    class="stitched sm"
-                    [attr.aria-label]="'View evaluation of ' + r.candidate.tag"
-                    (click)="view.emit(v.e.id)"
-                  >
-                    View
-                  </button>
-                }
-              </td>
+    <app-table-search
+      label="Search candidate or line"
+      noun="candidate"
+      [(query)]="query"
+      [shown]="matches().length"
+      [total]="rows().length"
+      [plain]="true"
+    />
+    @if (matches().length) {
+      <div class="scroll">
+        <table>
+          <caption class="sr-only">
+            Suggestion candidates
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Candidate</th>
+              <th scope="col">Line</th>
+              <th scope="col">Would fix</th>
+              <th scope="col">Would introduce</th>
+              <th scope="col"><span class="sr-only">Action</span></th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (r of matches(); track r.candidate.tag) {
+              @let v = rowOf(r);
+              @let win = s.kind === 'recommended' && s.tag === r.candidate.tag;
+              <tr [class.win]="win">
+                <td class="tag">
+                  {{ r.candidate.tag }}
+                  @if (win) {
+                    <app-status-chip tone="ok" label="Recommended" />
+                  }
+                </td>
+                <td class="line">{{ lineLabels[r.candidate.line] }}</td>
+                @if (v.kind === 'counts') {
+                  <td><app-severity-counts [counts]="v.e.wouldFix!.counts" /></td>
+                  <td><app-severity-counts [counts]="v.e.wouldIntroduce!.counts" /></td>
+                } @else if (v.kind === 'active') {
+                  <td colspan="2" class="state">
+                    <app-status-chip tone="run" [label]="v.label" />
+                    <span class="muted">{{ v.line }}</span>
+                  </td>
+                } @else if (v.kind === 'failed') {
+                  <td colspan="2" class="state">
+                    <app-status-chip tone="bad" label="Failed" />
+                    <span class="muted">{{ v.reason }}</span>
+                  </td>
+                } @else if (v.kind === 'lost') {
+                  <td colspan="2" class="state muted">Results no longer available</td>
+                } @else {
+                  <td colspan="2" class="state muted">Not evaluated</td>
+                }
+                <td class="act">
+                  @if (v.kind === 'failed') {
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched sm"
+                      [attr.aria-label]="'Evaluate ' + r.candidate.tag + ' again'"
+                      (click)="evaluate.emit(r.candidate.tag)"
+                    >
+                      Try again
+                    </button>
+                  } @else if (v.kind === 'lost' || v.kind === 'none') {
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched sm"
+                      [attr.aria-label]="'Evaluate ' + r.candidate.tag"
+                      (click)="evaluate.emit(r.candidate.tag)"
+                    >
+                      Evaluate
+                    </button>
+                  } @else {
+                    <button
+                      matButton
+                      type="button"
+                      class="stitched sm"
+                      [attr.aria-label]="'View evaluation of ' + r.candidate.tag"
+                      (click)="view.emit(v.e.id)"
+                    >
+                      View
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   `,
   styleUrl: './suggestion-card.scss',
 })
@@ -199,6 +212,13 @@ export class SuggestionCard {
   readonly view = output<string>();
   readonly evaluate = output<string>();
   readonly closed = output<void>();
+
+  readonly query = signal('');
+  readonly matches = computed(() =>
+    this.rows().filter((r) =>
+      matchesQuery(this.query(), r.candidate.tag, LINE_LABELS[r.candidate.line]),
+    ),
+  );
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   protected readonly lineLabels = LINE_LABELS;

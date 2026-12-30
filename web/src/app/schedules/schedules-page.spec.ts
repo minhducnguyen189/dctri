@@ -8,6 +8,7 @@ import { SCAN_POLL_MS } from '../core/scans/scans.model';
 import { schedule, weekly } from '../core/schedules/schedules.fixtures';
 import { Schedule } from '../core/schedules/schedules.model';
 import { SCHEDULES_URL } from '../core/schedules/schedules.service';
+import { typeSearch } from '../shared/table-search/testing';
 import { DeleteScheduleDialog, DeleteScheduleDialogResult } from './delete-schedule-dialog';
 import { ScheduleDialog, ScheduleDialogResult } from './schedule-dialog';
 import { DUE_RELOAD_MS, MIN_DUE_RELOAD_MS, SchedulesPage } from './schedules-page';
@@ -357,5 +358,23 @@ describe('SchedulesPage', () => {
       expect(second.cancelled).toBe(true);
       expect(names()).toEqual(['renamed']);
     });
+  });
+
+  it('searches name, time and every repository, and drops the search on create', async () => {
+    const many = weekly({ repositories: ['postgres', 'redis', 'mariadb'] });
+    await flushList(nightly, office, many);
+    const search = async (q: string) => {
+      typeSearch(el, q);
+      await settle();
+      return names();
+    };
+    expect(await search('NIGHT')).toEqual(['nightly']);
+    expect(await search('sunday')).toEqual(['weekly-db']);
+    expect(await search('mariadb')).toEqual(['weekly-db']); // behind "and 1 more"
+    expect(await search('zed')).toEqual([]);
+    expect(clean(el.querySelector('.no-match .title'))).toBe('No schedules match “zed”.');
+    el.querySelector<HTMLButtonElement>('button.new')!.click();
+    await close(schedule({ id: '0190a000-0000-7000-8000-000000000029', name: 'new' }));
+    expect(names()).toHaveLength(4);
   });
 });

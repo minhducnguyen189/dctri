@@ -18,6 +18,7 @@ import { ListPullsResult, PullJob } from '../core/pulls/pulls.model';
 import { NGINX_TAGS } from '../core/registry/registry.fixtures';
 import { RegistryError, TagList, TagListResult } from '../core/registry/registry.model';
 import { RegistryService } from '../core/registry/registry.service';
+import { typeSearch } from '../shared/table-search/testing';
 import { ImageContext } from './image-context';
 import { ImageUpgradeTab } from './image-upgrade-tab';
 
@@ -581,5 +582,24 @@ describe('ImageUpgradeTab', () => {
       expect(text('.sr-only[aria-live="polite"]')).toBe('Pulled nginx:1.27.3');
       expect(text('app-tag-group td.pst app-status-chip')).toBe('Pulled');
     });
+  });
+
+  it('searches every tag group at once, hiding those without a match', async () => {
+    await open(nginx);
+    await answer({ kind: 'ok', list: NGINX_TAGS });
+    const search = async (q: string) => {
+      typeSearch(el, q);
+      await harness.fixture.whenStable();
+    };
+    await search('1.2');
+    expect(headings()).toEqual(['Same minor', 'Same major']);
+    expect(text('app-table-search .count')).toBe('4 of 6 tags');
+    await search('MAIN');
+    expect(headings()).toEqual(['Other tags']);
+    await search('zed');
+    expect(headings()).toEqual([]);
+    expect(text('.no-match .title')).toBe('No tags match “zed”.');
+    await search('');
+    expect(headings()).toEqual(['Same minor', 'Same major', 'Newer major', 'Other tags']);
   });
 });

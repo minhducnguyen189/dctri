@@ -70,85 +70,104 @@
   }
 
   @let s = shown();
-  @if (s.total > 0) {
-    <div class="scroll">
-      <table class="rows">
-        <caption class="sr-only">
-          {{
-            labels()[pressed()]
-          }}: first
-          {{
-            s.rows.length
-          }}
-          of
-          {{
-            s.total
-          }}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" class="c-cve">CVE</th>
-            <th scope="col" class="c-sev">Severity</th>
-            <th scope="col">{{ packageHeading() }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of s.rows; track r.vulnerabilityId + r.pkgName) {
+  @if (groupTotal() > 0) {
+    <app-table-search
+      label="Search CVE, package or title"
+      noun="CVE"
+      [(query)]="query"
+      [shown]="s.total"
+      [total]="groupTotal()"
+      [pending]="searchPending()"
+      [plain]="true"
+    />
+    @if (searchFailed()) {
+      <p class="muted search-failed" role="alert">
+        Couldn’t load every CVE to search.
+        <button matButton type="button" class="stitched sm" (click)="loadFull()">Try again</button>
+      </p>
+    }
+    @if (s.rows.length) {
+      <div class="scroll">
+        <table class="rows">
+          <caption class="sr-only">
+            {{
+              labels()[pressed()]
+            }}: first
+            {{
+              s.rows.length
+            }}
+            of
+            {{
+              s.total
+            }}
+          </caption>
+          <thead>
             <tr>
-              <td>
-                <span class="cve">
-                  @if (safeUrl(r.primaryUrl)) {
-                    <a [href]="r.primaryUrl" target="_blank" rel="noopener noreferrer"
-                      >{{ r.vulnerabilityId }}<span class="sr-only"> (opens in a new tab)</span></a
-                    >
-                  } @else {
-                    {{ r.vulnerabilityId }}
-                  }
-                </span>
-                @if (r.title) {
-                  <span class="ttl" [title]="r.title">{{ r.title }}</span>
-                }
-              </td>
-              <td>
-                <span [class]="'sev ' + r.severity.toLowerCase()">{{
-                  r.severity | titlecase
-                }}</span>
-              </td>
-              <td>
-                <span class="pkg">{{ r.pkgName }}</span>
-                @if (bumped(r)) {
-                  <span class="ver">
-                    <code>{{ versions(r.olderVersions) }}</code>
-                    <span aria-hidden="true">→</span><span class="sr-only"> now </span>
-                    <code>{{ versions(r.newerVersions) }}</code>
-                  </span>
-                } @else {
-                  <span class="ver">
-                    <code>{{
-                      versions(r.newerVersions.length ? r.newerVersions : r.olderVersions)
-                    }}</code>
-                  </span>
-                }
-              </td>
+              <th scope="col" class="c-cve">CVE</th>
+              <th scope="col" class="c-sev">Severity</th>
+              <th scope="col">{{ packageHeading() }}</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (r of s.rows; track r.vulnerabilityId + r.pkgName) {
+              <tr>
+                <td>
+                  <span class="cve">
+                    @if (safeUrl(r.primaryUrl)) {
+                      <a [href]="r.primaryUrl" target="_blank" rel="noopener noreferrer"
+                        >{{ r.vulnerabilityId
+                        }}<span class="sr-only"> (opens in a new tab)</span></a
+                      >
+                    } @else {
+                      {{ r.vulnerabilityId }}
+                    }
+                  </span>
+                  @if (r.title) {
+                    <span class="ttl" [title]="r.title">{{ r.title }}</span>
+                  }
+                </td>
+                <td>
+                  <span [class]="'sev ' + r.severity.toLowerCase()">{{
+                    r.severity | titlecase
+                  }}</span>
+                </td>
+                <td>
+                  <span class="pkg">{{ r.pkgName }}</span>
+                  @if (bumped(r)) {
+                    <span class="ver">
+                      <code>{{ versions(r.olderVersions) }}</code>
+                      <span aria-hidden="true">→</span><span class="sr-only"> now </span>
+                      <code>{{ versions(r.newerVersions) }}</code>
+                    </span>
+                  } @else {
+                    <span class="ver">
+                      <code>{{
+                        versions(r.newerVersions.length ? r.newerVersions : r.olderVersions)
+                      }}</code>
+                    </span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   } @else if (counts()) {
     <p class="none">{{ emptyText() }}</p>
   }
   <div class="foot">
     <span class="muted">
       @if (s.total > s.rows.length) {
-        Showing the {{ s.rows.length }} most severe of {{ s.total }}
-      } @else if (s.total > 0) {
+        Showing the {{ s.rows.length }} most severe of {{ s.total
+        }}{{ searching() ? ' matches' : '' }}
+      } @else if (s.total > 0 && !searching()) {
         Showing all {{ s.total }}
       }
     </span>
     @if (compareLink(); as q) {
       <a class="lnk" routerLink="/scans/compare" [queryParams]="q">{{
-        s.total > s.rows.length ? 'View all ' + s.total : 'View full comparison'
+        groupTotal() > s.rows.length ? 'View all ' + groupTotal() : 'View full comparison'
       }}</a>
     }
   </div>

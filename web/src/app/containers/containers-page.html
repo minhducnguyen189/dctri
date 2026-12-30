@@ -148,141 +148,155 @@
         </div>
       }
       @case ('table') {
-        <div class="card tablewrap">
-          <table>
-            <caption class="sr-only">
-              Containers on this host
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Image</th>
-                <th scope="col">State</th>
-                <th scope="col">Ports</th>
-                <th scope="col">Compose project</th>
-                <th scope="col">Created</th>
-                <th scope="col" class="acts">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of visible(); track c.id) {
-                @let rowBusy = busy()[c.id];
-                @let up = upgradeOf(c);
-                <tr [attr.data-id]="c.id" [attr.aria-busy]="rowBusy || up ? 'true' : null">
-                  <td class="name">{{ c.name }}</td>
-                  <td class="img">
-                    @let ref = splitImageRef(c.image);
-                    @if (c.imageExists) {
-                      <a
-                        class="ref"
-                        [routerLink]="['/images', imageRouteId(c.imageId)]"
-                        [attr.aria-label]="'Open image ' + c.image"
-                        ><span class="ref-name">{{ ref.name }}</span>
-                        @if (ref.prefix) {
-                          <span class="ref-prefix">{{ ref.prefix }}</span>
-                        }
-                      </a>
-                    } @else {
-                      <span class="ref gone"
-                        ><span class="ref-name">{{ ref.name }}</span>
-                        @if (ref.prefix) {
-                          <span class="ref-prefix">{{ ref.prefix }}</span>
-                        }
-                        <span class="hint">not on host</span>
-                      </span>
-                    }
-                  </td>
-                  <td class="state">
-                    <app-status-chip [tone]="stateTone(c.state)" [label]="c.state" />
-                    <span class="status">{{ c.status }}</span>
-                  </td>
-                  <td class="ports">
-                    @for (p of c.ports; track p) {
-                      <code>{{ p }}</code>
-                    } @empty {
-                      <span class="none" aria-label="None">—</span>
-                    }
-                  </td>
-                  <td class="proj">
-                    @if (c.composeProject) {
-                      {{ c.composeProject }}
-                    } @else {
-                      <span class="none" aria-label="None">—</span>
-                    }
-                  </td>
-                  <td class="date">
-                    @if (c.created) {
-                      <time [attr.datetime]="c.created" [title]="c.created | date: 'medium'">{{
-                        c.created | date: 'yyyy-MM-dd'
-                      }}</time>
-                    } @else {
-                      <span class="none" aria-label="Unknown">—</span>
-                    }
-                  </td>
-                  <td class="acts">
-                    @if (c.self) {
-                      <span class="selfnote">
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          aria-hidden="true"
-                        >
-                          <rect x="5" y="11" width="14" height="10" rx="2" />
-                          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                        </svg>
-                        This is the dctri container
-                      </span>
-                    } @else if (up?.progress) {
-                      @let p = progressText(up!.upgrade);
-                      <span class="steps" tabindex="-1" [attr.data-upgrade]="up!.upgrade.id">
-                        <span class="l"
-                          ><span class="spin" aria-hidden="true"></span>{{ p.title }}</span
-                        >{{ ' ' }}<span class="small">{{ p.detail }}</span>
-                      </span>
-                    } @else if (up) {
-                      <span class="small">{{ oldRowText(up.upgrade) }}</span>
-                    } @else {
-                      @for (a of actionsFor(c); track a.action) {
-                        <button
-                          matButton
-                          type="button"
-                          class="stitched sm"
-                          [class.danger]="a.action === 'remove'"
-                          [class.busy]="rowBusy === a.action && a.action !== 'upgrade'"
-                          [attr.data-action]="a.action"
-                          [disabled]="!a.enabled || !!rowBusy"
-                          disabledInteractive
-                          [attr.aria-describedby]="a.reason ? 'why-' + a.action + '-' + c.id : null"
-                          [attr.title]="a.reason ?? null"
-                          [attr.aria-label]="ariaLabel(a.action, c.name, rowBusy === a.action)"
-                          (click)="run(c, a, $any($event.currentTarget))"
-                        >
-                          @if (
-                            rowBusy === a.action && a.action !== 'remove' && a.action !== 'upgrade'
-                          ) {
-                            <span class="spin" aria-hidden="true"></span>
-                            {{ busyLabel(a.action) }}
-                          } @else {
-                            {{ a.label }}
+        <app-table-search
+          label="Search containers by name, image, state, port or compose project"
+          placeholder="Search name, image, port or project"
+          noun="container"
+          [(query)]="query"
+          [shown]="visible().length"
+          [total]="listed().length"
+        />
+        @if (visible().length) {
+          <div class="card tablewrap">
+            <table>
+              <caption class="sr-only">
+                Containers on this host
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Image</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Ports</th>
+                  <th scope="col">Compose project</th>
+                  <th scope="col">Created</th>
+                  <th scope="col" class="acts">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of visible(); track c.id) {
+                  @let rowBusy = busy()[c.id];
+                  @let up = upgradeOf(c);
+                  <tr [attr.data-id]="c.id" [attr.aria-busy]="rowBusy || up ? 'true' : null">
+                    <td class="name">{{ c.name }}</td>
+                    <td class="img">
+                      @let ref = splitImageRef(c.image);
+                      @if (c.imageExists) {
+                        <a
+                          class="ref"
+                          [routerLink]="['/images', imageRouteId(c.imageId)]"
+                          [attr.aria-label]="'Open image ' + c.image"
+                          ><span class="ref-name">{{ ref.name }}</span>
+                          @if (ref.prefix) {
+                            <span class="ref-prefix">{{ ref.prefix }}</span>
                           }
-                        </button>
-                        @if (a.reason) {
-                          <span class="sr-only" [id]="'why-' + a.action + '-' + c.id">{{
-                            a.reason
-                          }}</span>
+                        </a>
+                      } @else {
+                        <span class="ref gone"
+                          ><span class="ref-name">{{ ref.name }}</span>
+                          @if (ref.prefix) {
+                            <span class="ref-prefix">{{ ref.prefix }}</span>
+                          }
+                          <span class="hint">not on host</span>
+                        </span>
+                      }
+                    </td>
+                    <td class="state">
+                      <app-status-chip [tone]="stateTone(c.state)" [label]="c.state" />
+                      <span class="status">{{ c.status }}</span>
+                    </td>
+                    <td class="ports">
+                      @for (p of c.ports; track p) {
+                        <code>{{ p }}</code>
+                      } @empty {
+                        <span class="none" aria-label="None">—</span>
+                      }
+                    </td>
+                    <td class="proj">
+                      @if (c.composeProject) {
+                        {{ c.composeProject }}
+                      } @else {
+                        <span class="none" aria-label="None">—</span>
+                      }
+                    </td>
+                    <td class="date">
+                      @if (c.created) {
+                        <time [attr.datetime]="c.created" [title]="c.created | date: 'medium'">{{
+                          c.created | date: 'yyyy-MM-dd'
+                        }}</time>
+                      } @else {
+                        <span class="none" aria-label="Unknown">—</span>
+                      }
+                    </td>
+                    <td class="acts">
+                      @if (c.self) {
+                        <span class="selfnote">
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            aria-hidden="true"
+                          >
+                            <rect x="5" y="11" width="14" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                          </svg>
+                          This is the dctri container
+                        </span>
+                      } @else if (up?.progress) {
+                        @let p = progressText(up!.upgrade);
+                        <span class="steps" tabindex="-1" [attr.data-upgrade]="up!.upgrade.id">
+                          <span class="l"
+                            ><span class="spin" aria-hidden="true"></span>{{ p.title }}</span
+                          >{{ ' ' }}<span class="small">{{ p.detail }}</span>
+                        </span>
+                      } @else if (up) {
+                        <span class="small">{{ oldRowText(up.upgrade) }}</span>
+                      } @else {
+                        @for (a of actionsFor(c); track a.action) {
+                          <button
+                            matButton
+                            type="button"
+                            class="stitched sm"
+                            [class.danger]="a.action === 'remove'"
+                            [class.busy]="rowBusy === a.action && a.action !== 'upgrade'"
+                            [attr.data-action]="a.action"
+                            [disabled]="!a.enabled || !!rowBusy"
+                            disabledInteractive
+                            [attr.aria-describedby]="
+                              a.reason ? 'why-' + a.action + '-' + c.id : null
+                            "
+                            [attr.title]="a.reason ?? null"
+                            [attr.aria-label]="ariaLabel(a.action, c.name, rowBusy === a.action)"
+                            (click)="run(c, a, $any($event.currentTarget))"
+                          >
+                            @if (
+                              rowBusy === a.action &&
+                              a.action !== 'remove' &&
+                              a.action !== 'upgrade'
+                            ) {
+                              <span class="spin" aria-hidden="true"></span>
+                              {{ busyLabel(a.action) }}
+                            } @else {
+                              {{ a.label }}
+                            }
+                          </button>
+                          @if (a.reason) {
+                            <span class="sr-only" [id]="'why-' + a.action + '-' + c.id">{{
+                              a.reason
+                            }}</span>
+                          }
                         }
                       }
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       }
     }
   }

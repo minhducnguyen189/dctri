@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { evaluation, group, succeeded } from '../core/evaluations/evaluations.fixtures';
+import { typeSearch } from '../shared/table-search/testing';
 import { Suggestion, SuggestionRow } from './suggest';
 import { SuggestionCard } from './suggestion-card';
 
@@ -126,5 +127,22 @@ describe('SuggestionCard', () => {
     expect(text('.stale')).toBe('Results from 3 d ago. Suggest again to re-evaluate.');
     el.querySelector<HTMLButtonElement>('[aria-label="Close suggestion"]')!.click();
     expect(closed).toBe(true);
+  });
+
+  it('searches candidates by tag and line, leaving the recommendation as it is', () => {
+    const { f, el, text } = render(rows(MINOR, MAJOR), {
+      kind: 'recommended',
+      tag: '1.27.3',
+      reason: 'Fixes more.',
+      stale: null,
+    });
+    for (const q of ['1.25', 'same minor']) {
+      typeSearch(el, q);
+      f.detectChanges();
+      expect(el.querySelectorAll('tbody tr')).toHaveLength(1);
+      expect(text('td.tag')).toBe('1.25.5');
+    }
+    expect(text('.rec-title')).toBe('Recommended: 1.27.3');
+    expect(text('.sub')).toContain('newest same-minor and same-major tags');
   });
 });

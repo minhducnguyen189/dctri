@@ -8,6 +8,7 @@ import { GetImageResult, ImageDetail } from '../core/images/images.model';
 import { ImagesService } from '../core/images/images.service';
 import { RuntimeStatusService } from '../core/runtime/runtime-status.service';
 import { RuntimeState } from '../core/runtime/runtime.model';
+import { typeSearch } from '../shared/table-search/testing';
 import { ImageDetailPage } from './image-detail-page';
 import { ImageOverview } from './image-overview';
 
@@ -208,5 +209,18 @@ describe('ImageDetailPage', () => {
     await answer({ kind: 'ok', image: nginx });
     await harness.navigateByUrl(`/images/${OTHER}`);
     expect(get).toHaveBeenLastCalledWith(OTHER);
+  });
+
+  it('searches the containers using the image by name and state', async () => {
+    await answer({ kind: 'ok', image: nginx });
+    for (const q of ['STAGING', 'exited']) {
+      typeSearch(el, q);
+      await harness.fixture.whenStable();
+      expect([...el.querySelectorAll('td.name')].map((td) => td.textContent)).toEqual([
+        'web-staging',
+      ]);
+    }
+    expect(text('.count')).toBe('1 of 2 containers');
+    expect(text('h2')).toBe('Used by 2 containers');
   });
 });

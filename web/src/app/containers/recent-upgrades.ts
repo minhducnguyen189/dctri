@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   inject,
   input,
   output,
@@ -15,6 +16,8 @@ import { Upgrade } from '../core/upgrades/upgrades.model';
 import { UpgradesService } from '../core/upgrades/upgrades.service';
 import { displayUsername } from '../shared/display-username';
 import { StatusChip } from '../shared/status-chip/status-chip';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import { failureText, upgradeChip } from './upgrade-messages';
 
 type LogState = { kind: 'loading' } | { kind: 'ok'; text: string } | { kind: 'failed' };
@@ -27,7 +30,7 @@ type LogState = { kind: 'loading' } | { kind: 'ok'; text: string } | { kind: 'fa
 @Component({
   selector: 'app-recent-upgrades',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButton, StatusChip],
+  imports: [DatePipe, MatButton, StatusChip, TableSearch],
   templateUrl: './recent-upgrades.html',
   styleUrl: './recent-upgrades.scss',
 })
@@ -39,6 +42,20 @@ export class RecentUpgrades {
   /** The list couldn't be loaded, and there are no earlier rows to show. */
   readonly failed = input(false);
   readonly retry = output<void>();
+
+  readonly query = signal('');
+  readonly rows = computed(() =>
+    this.upgrades().filter((u) =>
+      matchesQuery(
+        this.query(),
+        u.containerName,
+        u.oldImage,
+        u.newImage,
+        upgradeChip(u).label,
+        displayUsername(u.triggeredBy),
+      ),
+    ),
+  );
 
   /** Log lines by upgrade id, once asked for. */
   readonly logs = signal<Readonly<Record<string, LogState>>>({});

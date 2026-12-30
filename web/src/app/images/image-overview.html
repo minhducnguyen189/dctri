@@ -58,26 +58,35 @@
   @if (img.containers.length === 0) {
     <p class="muted">No container uses this image.</p>
   } @else {
-    <div class="card tablewrap">
-      <table>
-        <caption class="sr-only">
-          Containers using this image
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">State</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (c of img.containers; track c.id) {
+    <app-table-search
+      label="Search name or state"
+      noun="container"
+      [(query)]="query"
+      [shown]="containers().length"
+      [total]="img.containers.length"
+    />
+    @if (containers().length) {
+      <div class="card tablewrap">
+        <table>
+          <caption class="sr-only">
+            Containers using this image
+          </caption>
+          <thead>
             <tr>
-              <td class="name">{{ c.name }}</td>
-              <td><app-status-chip [tone]="stateTone(c.state)" [label]="c.state" /></td>
+              <th scope="col">Name</th>
+              <th scope="col">State</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            @for (c of containers(); track c.id) {
+              <tr>
+                <td class="name">{{ c.name }}</td>
+                <td><app-status-chip [tone]="stateTone(c.state)" [label]="c.state" /></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   }
 }

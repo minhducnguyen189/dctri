@@ -28,6 +28,8 @@ import {
 } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
 import { Banner } from '../shared/banner/banner';
+import { matchesQuery } from '../shared/table-search/matches-query';
+import { TableSearch } from '../shared/table-search/table-search';
 import { CompareGroupTabs } from './compare-group-tabs';
 import { CompareHeadline, CompareSummary, compareVerdict } from './compare-summary';
 import { safeUrl } from './safe-url';
@@ -69,7 +71,15 @@ export function parseGroup(v: string | null): CompareGroupKey {
 @Component({
   selector: 'app-scan-compare-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink, Banner, CompareHeadline, CompareSummary, CompareGroupTabs],
+  imports: [
+    MatButton,
+    RouterLink,
+    Banner,
+    CompareHeadline,
+    CompareSummary,
+    CompareGroupTabs,
+    TableSearch,
+  ],
   templateUrl: './scan-compare-page.html',
   styleUrl: './scan-compare-page.scss',
 })
@@ -89,7 +99,14 @@ export class ScanComparePage implements AfterViewInit {
     const s = this.state();
     return s.kind === 'ok' ? s.comparison : undefined;
   });
-  readonly rows = computed(() => this.comparison()?.[this.group()].rows ?? []);
+  /** Every row of the chosen group, and those that match the search. */
+  readonly groupRows = computed(() => this.comparison()?.[this.group()].rows ?? []);
+  readonly query = signal('');
+  readonly rows = computed(() =>
+    this.groupRows().filter((r) =>
+      matchesQuery(this.query(), r.vulnerabilityId, r.pkgName, r.title),
+    ),
+  );
   readonly emptyText = computed(() => EMPTY[this.group()]);
   readonly verdict = computed(() => {
     const c = this.comparison();
@@ -125,6 +142,7 @@ export class ScanComparePage implements AfterViewInit {
       // A change of group alone only switches the table.
       if (ids.a === cur.a && ids.b === cur.b && this.state().kind !== 'loading') return;
       this.ids.set(ids);
+      this.query.set('');
       this.load();
     });
     inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());

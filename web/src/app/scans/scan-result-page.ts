@@ -27,6 +27,7 @@ import { Banner } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
 import { SEVERITIES } from '../shared/severity-counts/severity-counts';
 import { ChipTone, StatusChip } from '../shared/status-chip/status-chip';
+import { SearchBox } from '../shared/table-search/search-box';
 import {
   FindingsFilter,
   NO_FILTER,
@@ -72,6 +73,7 @@ const CHIPS: Partial<Record<ScanJob['status'], { tone: ChipTone; label: string }
     ExportMenu,
     ScanError,
     ScanLog,
+    SearchBox,
     StatusChip,
     SeverityTile,
   ],

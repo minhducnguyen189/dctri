@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { evaluation, succeeded } from '../core/evaluations/evaluations.fixtures';
+import { typeSearch } from '../shared/table-search/testing';
 import { EvaluatedTags } from './evaluated-tags';
 
 describe('EvaluatedTags', () => {
@@ -54,5 +55,20 @@ describe('EvaluatedTags', () => {
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('tbody td.lost')?.textContent).toBe('Results no longer available');
+  });
+
+  it('searches by tag', () => {
+    const f = TestBed.createComponent(EvaluatedTags);
+    f.componentRef.setInput('evaluations', [
+      succeeded(),
+      evaluation({ id: 'e2', candidateTag: '1.29.0' }),
+    ]);
+    f.componentRef.setInput('currentTag', '1.25.3');
+    f.componentRef.setInput('now', new Date('2026-12-20T10:23:40.000Z'));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    typeSearch(el, '1.29');
+    f.detectChanges();
+    expect([...el.querySelectorAll('td.tag')].map((td) => td.textContent)).toEqual(['1.29.0']);
   });
 });
