@@ -29,7 +29,8 @@
   <li>When the pull fails, dctri keeps running and nothing else changes.</li>
   <li>When the new version doesn't become healthy, the old version runs again on the database as it was when dctri stopped, and the admin sees why.</li>
   <li>When dctri can't update itself safely, it shows the release and the manual steps, without <strong>Update now</strong>.</li>
-  <li><code>DCTRI_UPDATE_CHECK=false</code> stops the check, and no request for it leaves the host.</li>
+  <li><code>DCTRI_UPDATE_CHECK=false</code> stops the automatic check, and no request for it leaves the host unless the admin selects <strong>Check for updates</strong>.</li>
+  <li>Every signed-in user sees the running version at the bottom of the sidebar and in Settings → About. The admin can check for a newer release there at any time.</li>
 </ol>
 
 <h2>Decisions</h2>
@@ -78,6 +79,7 @@ web/src/app/core/update/, web/src/app/shell/update-dialog.*</pre>
 
 <h3>Check</h3>
 <p>The result is kept in memory. A failed check is logged as a warning, keeps the last known result, and is repeated after 24 hours. The UI says nothing about it.</p>
+<p>The admin can also check from Settings → About, even when the automatic check is off. That check reports its failure on the page. A build that isn't a release has no button, and the page says why.</p>
 
 <h3>When one-click update is possible</h3>
 <p>All of these must hold; otherwise the API gives the first reason that applies.</p>
@@ -145,7 +147,8 @@ web/src/app/core/update/, web/src/app/shell/update-dialog.*</pre>
 <h3>API</h3>
 <table>
   <tr><th>Request</th><th>Answer</th></tr>
-  <tr><td><code>GET /api/update</code>, signed in</td><td><code>200 {"current":"1.1.0","latest":"1.2.0","releaseUrl":"…","canUpdate":true,"reason":"","update":{"status":"running","step":"pulling","to":"1.2.0","progress":{…},"error":"","logTail":""}}</code>. <code>latest</code> and <code>update</code> can be <code>null</code>. Only the admin gets <code>error</code> and <code>logTail</code>. <code>canUpdate</code> is <code>false</code> for everyone else.</td></tr>
+  <tr><td><code>GET /api/update</code>, signed in</td><td><code>200 {"current":"1.1.0","currentReleaseUrl":"…","checkedAt":"…","latest":"1.2.0","releaseUrl":"…","canUpdate":true,"reason":"","update":{"status":"running","step":"pulling","to":"1.2.0","progress":{…},"error":"","logTail":""}}</code>. <code>checkedAt</code>, <code>latest</code> and <code>update</code> can be <code>null</code>. Only the admin gets <code>error</code> and <code>logTail</code>. <code>canUpdate</code> is <code>false</code> for everyone else.</td></tr>
+  <tr><td><code>POST /api/update/check</code>, admin</td><td>Checks now. <code>200</code> with the same body. <code>403</code> for other users, <code>409 not_a_release</code>, <code>502 check_failed</code>.</td></tr>
   <tr><td><code>POST /api/update</code>, admin</td><td><code>202</code> with the same body. <code>403</code> for other users. <code>409</code>: <code>no_update</code>, <code>cannot_update</code> with <code>reason</code>, <code>update_running</code>, <code>scan_running</code>, <code>evaluation_running</code>, <code>pull_running</code> or <code>upgrade_running</code>.</td></tr>
 </table>
 

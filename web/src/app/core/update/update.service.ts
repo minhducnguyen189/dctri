@@ -16,6 +16,8 @@ import {
 } from 'rxjs';
 
 import {
+  CheckProblem,
+  UPDATE_CHECK_URL,
   UPDATE_LOST_MS,
   UPDATE_POLL_MS,
   UPDATE_RECHECK_MS,
@@ -71,6 +73,23 @@ export class UpdateService {
         if (problem) return of(problem);
         this.startedHere = true; // already running, from another tab
         return this.load().pipe(map(() => null));
+      }),
+    );
+  }
+
+  /** POST /api/update/check: look for a new release now. null: it worked, see info. */
+  check(): Observable<CheckProblem | null> {
+    return this.http.post<unknown>(UPDATE_CHECK_URL, null).pipe(
+      map((b): CheckProblem | null => {
+        if (!isUpdateInfo(b)) return 'server';
+        this.show(b);
+        return null;
+      }),
+      catchError((err: unknown) => {
+        if (!(err instanceof HttpErrorResponse) || err.status === 0)
+          return of('unreachable' as const);
+        const body = err.error as { error?: unknown } | null;
+        return of(body?.error === 'check_failed' ? ('registry' as const) : ('server' as const));
       }),
     );
   }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/auth"
 	"github.com/minhducnguyen189/dctri/internal/selfupdate"
@@ -12,6 +13,9 @@ import (
 // SelfUpdates is selfupdate.Service in production.
 type SelfUpdates interface {
 	Status(ctx context.Context) selfupdate.Info
+	// Check looks for a newer release now. It returns ErrNotRelease, or why
+	// the registry couldn't be read.
+	Check(ctx context.Context) error
 	// Start returns ErrNoUpdate, ErrRunning, *CannotError or *BusyError.
 	Start(ctx context.Context, userID, username string) error
 }
@@ -20,12 +24,14 @@ type selfUpdateHandler struct{ deps Deps }
 
 // SelfUpdateJSON is dctri's version and what is known about a newer one.
 type SelfUpdateJSON struct {
-	Current    string             `json:"current"`
-	Latest     *string            `json:"latest"`
-	ReleaseURL string             `json:"releaseUrl"`
-	CanUpdate  bool               `json:"canUpdate"` // false for everyone but the admin
-	Reason     string             `json:"reason"`    // why not, for the admin
-	Update     *SelfUpdateRunJSON `json:"update"`
+	Current           string             `json:"current"`
+	CurrentReleaseURL string             `json:"currentReleaseUrl"` // "" when this build isn't a release
+	CheckedAt         *time.Time         `json:"checkedAt"`         // the last successful check, UTC
+	Latest            *string            `json:"latest"`
+	ReleaseURL        string             `json:"releaseUrl"`
+	CanUpdate         bool               `json:"canUpdate"` // false for everyone but the admin
+	Reason            string             `json:"reason"`    // why not, for the admin
+	Update            *SelfUpdateRunJSON `json:"update"`
 }
 
 // SelfUpdateRunJSON is the running or last update.
@@ -50,7 +56,11 @@ func (h *selfUpdateHandler) get(w http.ResponseWriter, r *http.Request) {
 func (h *selfUpdateHandler) write(w http.ResponseWriter, r *http.Request, status int) {
 	u, _ := auth.UserFrom(r.Context())
 	info := h.deps.SelfUpdates.Status(r.Context())
-	out := SelfUpdateJSON{Current: info.Current}
+	out := SelfUpdateJSON{Current: info.Current, CurrentReleaseURL: selfupdate.ReleaseURL(info.Current)}
+	if !info.CheckedAt.IsZero() {
+		at := info.CheckedAt.UTC()
+		out.CheckedAt = &at
+	}
 	if info.Latest != "" {
 		out.Latest, out.ReleaseURL = &info.Latest, selfupdate.ReleaseURL(info.Latest)
 		if u.IsAdmin {
@@ -66,6 +76,19 @@ func (h *selfUpdateHandler) write(w http.ResponseWriter, r *http.Request, status
 		out.Update = run
 	}
 	writeJSON(w, status, out)
+}
+
+// check handles POST /api/update/check.
+func (h *selfUpdateHandler) check(w http.ResponseWriter, r *http.Request) {
+	switch err := h.deps.SelfUpdates.Check(r.Context()); {
+	case err == nil:
+		h.write(w, r, http.StatusOK)
+	case errors.Is(err, selfupdate.ErrNotRelease):
+		writeJSON(w, http.StatusConflict, errorBody("not_a_release"))
+	default:
+		h.deps.Logger.Warn("could not check for a new dctri version", "err", err)
+		writeJSON(w, http.StatusBadGateway, errorBody("check_failed"))
+	}
 }
 
 func (h *selfUpdateHandler) start(w http.ResponseWriter, r *http.Request) {

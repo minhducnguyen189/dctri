@@ -314,3 +314,14 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 	t.Fatalf("timed out waiting for %s", what)
 }
+
+func TestService_StatusSaysWhenItWasChecked(t *testing.T) {
+	e := newServiceTest(t)
+	e.Checker.Registry = &fakeTags{tags: []string{"1.3.0"}}
+	if err := e.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if i := e.Status(context.Background()); i.Latest != "1.3.0" || i.CheckedAt.IsZero() {
+		t.Errorf("latest = %q, checked at %v", i.Latest, i.CheckedAt)
+	}
+}

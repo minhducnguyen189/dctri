@@ -20,11 +20,11 @@ describe('SettingsPage', () => {
     return [...el.querySelectorAll('.tab')].map((t) => t.textContent?.trim());
   }
 
-  it('shows Password and Backup to the admin', async () => {
-    expect(await tabs(true)).toEqual(['Password', 'Backup']);
+  it('shows every section to the admin', async () => {
+    expect(await tabs(true)).toEqual(['Password', 'Backup', 'About']);
   });
 
-  it('shows only Password to everyone else', async () => {
-    expect(await tabs(false)).toEqual(['Password']);
+  it('hides Backup from everyone else', async () => {
+    expect(await tabs(false)).toEqual(['Password', 'About']);
   });
 });

@@ -72,6 +72,7 @@ export class AppShell {
     if (hasFailed(info?.update)) return { label: 'Update failed', failed: true };
     return info?.latest ? { label: `Update available: ${info.latest}`, failed: false } : null;
   });
+  readonly version = computed(() => this.updates.info()?.current);
   /** Set right after this tab updated dctri. */
   readonly updatedTo = signal(this.updates.takeUpdated());
 
