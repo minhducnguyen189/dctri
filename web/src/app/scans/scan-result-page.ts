@@ -14,12 +14,15 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subscription, finalize } from 'rxjs';
+import { Observable, Subscription, finalize, of } from 'rxjs';
 
 import { imageRouteId } from '../core/images/images.model';
 import { pollWhile } from '../core/scans/poll';
 import { Finding, ScanDetail, ScanJob, Severity, isActive } from '../core/scans/scans.model';
 import { ScansService } from '../core/scans/scans.service';
+import { ExportMenu } from '../export/export-menu';
+import { Report } from '../export/report';
+import { scanReport } from '../export/scan-report';
 import { Banner } from '../shared/banner/banner';
 import { ScanError } from '../shared/scan-error/scan-error';
 import { SEVERITIES } from '../shared/severity-counts/severity-counts';
@@ -30,6 +33,7 @@ import {
   filterFindings,
   filterParams,
   findingKey,
+  isFiltered,
   parseFilter,
 } from './findings-filter';
 import { safeUrl } from './safe-url';
@@ -61,7 +65,16 @@ const CHIPS: Partial<Record<ScanJob['status'], { tone: ChipTone; label: string }
 @Component({
   selector: 'app-scan-result-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink, Banner, ScanError, ScanLog, StatusChip, SeverityTile],
+  imports: [
+    MatButton,
+    RouterLink,
+    Banner,
+    ExportMenu,
+    ScanError,
+    ScanLog,
+    StatusChip,
+    SeverityTile,
+  ],
   templateUrl: './scan-result-page.html',
   styleUrl: './scan-result-page.scss',
 })
@@ -94,6 +107,23 @@ export class ScanResultPage implements AfterViewInit {
     const sev = this.filter().severity;
     return SEVERITIES.map((s) => ({ ...s, n: counts?.[s.key] ?? 0, pressed: s.value === sev }));
   });
+  /** What an export contains, for its menu. */
+  readonly exportNote = computed(() => {
+    const total = this.findings().length;
+    const shown = this.rows().length;
+    if (total === 0) return 'No vulnerabilities found';
+    if (shown === 0) return 'No CVEs match the filters';
+    if (isFiltered(this.filter()))
+      return `${shown} of ${total} CVE${total === 1 ? '' : 's'}, as filtered`;
+    return total === 1 ? '1 CVE' : `All ${total} CVEs`;
+  });
+  /** The scan as the page shows it: only the CVEs that match the filters. */
+  protected readonly exportReport = (): Observable<Report | null> => {
+    const s = this.state();
+    return of(
+      s.kind === 'ok' ? scanReport(s.scan, this.rows(), s.findings.length, this.filter()) : null,
+    );
+  };
   /** The reader's choice; until then the log is open only while running. */
   private readonly logChoice = signal<boolean | null>(
     this.route.snapshot.queryParamMap.has('log') ? true : null,

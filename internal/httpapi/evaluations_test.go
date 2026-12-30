@@ -182,6 +182,23 @@ func TestEvaluationsGet_DetailHasRows(t *testing.T) {
 	}
 }
 
+func TestEvaluationsGet_RowsParameter(t *testing.T) {
+	e := newEvalEnv(t, &fakeEvaluations{view: succeededView()})
+	tok := e.adminToken(t)
+	for query, want := range map[string]int{"": 5, "?rows=all": 7, "?rows=6": 5} {
+		rec := e.do(http.MethodGet, "/api/evaluations/"+evalID+query, "", withCookie(tok))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%q: code = %d %s", query, rec.Code, rec.Body)
+		}
+		out := decodeInto[struct {
+			WouldFix struct{ Rows []compareRowJSON }
+		}](t, rec.Body.Bytes())
+		if len(out.WouldFix.Rows) != want {
+			t.Errorf("%q: %d rows, want %d", query, len(out.WouldFix.Rows), want)
+		}
+	}
+}
+
 func TestEvaluationsGet_NotFound(t *testing.T) {
 	e := newEvalEnv(t, &fakeEvaluations{view: succeededView()})
 	tok := e.adminToken(t)

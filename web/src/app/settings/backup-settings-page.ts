@@ -15,15 +15,13 @@ import { BackupService } from '../core/backup/backup.service';
 import { formatSize } from '../images/image-rows';
 import { Banner } from '../shared/banner/banner';
 import { RestoreLauncher } from '../shared/restore-dialog/restore-launcher';
+import { saveFile } from '../shared/save-file';
 
 type State =
   | { kind: 'ready' }
   | { kind: 'preparing' }
   | { kind: 'done'; filename: string; size: number }
   | { kind: 'failed'; reason: BackupFailure };
-
-/** Some browsers read the object URL only after the click that starts the download. */
-const REVOKE_AFTER_MS = 60_000;
 
 /** Settings → Backup: the admin downloads dctri's data as one file, or restores one. */
 @Component({
@@ -55,21 +53,12 @@ export class BackupSettingsPage {
           this.state.set(r);
           return;
         }
-        this.save(r.file, r.filename);
+        saveFile(this.document, r.file, r.filename);
         this.state.set({ kind: 'done', filename: r.filename, size: r.file.size });
       });
   }
 
   restore(): void {
     void this.launcher.open('settings');
-  }
-
-  private save(file: Blob, filename: string): void {
-    const url = URL.createObjectURL(file);
-    const link = this.document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
   }
 }

@@ -17,26 +17,35 @@
     }
   }
 </nav>
-<h1 #heading tabindex="-1">
-  @switch (s.kind) {
-    @case ('loading') {
-      <span class="skel big" style="width: 260px" aria-hidden="true"></span>
-      <span class="sr-only">Loading scan result…</span>
-    }
-    @case ('ok') {
-      Scan · {{ title() }}
-      @if (chip(); as c) {
-        <app-status-chip [tone]="c.tone" [label]="c.label" />
+<div class="headrow">
+  <h1 #heading tabindex="-1">
+    @switch (s.kind) {
+      @case ('loading') {
+        <span class="skel big" style="width: 260px" aria-hidden="true"></span>
+        <span class="sr-only">Loading scan result…</span>
+      }
+      @case ('ok') {
+        Scan · {{ title() }}
+        @if (chip(); as c) {
+          <app-status-chip [tone]="c.tone" [label]="c.label" />
+        }
+      }
+      @case ('not-found') {
+        Scan not found
+      }
+      @default {
+        Scan
       }
     }
-    @case ('not-found') {
-      Scan not found
-    }
-    @default {
-      Scan
-    }
+  </h1>
+  @if (scan()?.status === 'succeeded') {
+    <app-export-menu
+      [note]="exportNote()"
+      [load]="exportReport"
+      [disabled]="findings().length > 0 && rows().length === 0"
+    />
   }
-</h1>
+</div>
 
 @switch (s.kind) {
   @case ('loading') {

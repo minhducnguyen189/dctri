@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { Observable, firstValueFrom, of } from 'rxjs';
 
 import {
   CANDIDATE_SCAN,
@@ -7,14 +9,21 @@ import {
   evaluation,
   succeeded,
 } from '../core/evaluations/evaluations.fixtures';
-import { Evaluation } from '../core/evaluations/evaluations.model';
+import { EvaluationService } from '../core/evaluations/evaluation.service';
+import { Evaluation, GetEvaluationResult } from '../core/evaluations/evaluations.model';
+import { ExportMenu } from '../export/export-menu';
 import { EvaluationPanel } from './evaluation-panel';
 
 describe('EvaluationPanel', () => {
   const now = new Date('2026-12-20T10:23:40.000Z');
 
+  let getAll: ReturnType<typeof vi.fn<(id: string) => Observable<GetEvaluationResult>>>;
+
   function render(e: Evaluation, stale = false) {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    getAll = vi.fn(() => of({ kind: 'ok', evaluation: e }));
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: EvaluationService, useValue: { getAll } }],
+    });
     const f = TestBed.createComponent(EvaluationPanel);
     f.componentRef.setInput('evaluation', e);
     f.componentRef.setInput('now', now);
@@ -131,7 +140,7 @@ describe('EvaluationPanel', () => {
     f.componentInstance.reevaluate.subscribe((t) => got.push(`re:${t}`));
     f.componentInstance.closed.subscribe(() => got.push('close'));
     const buttons = [
-      ...(f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.acts button'),
+      ...(f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.acts > button'),
     ];
     buttons.forEach((b) => b.click());
     expect(got).toEqual(['re:1.27.3', 'close']);
@@ -181,5 +190,39 @@ describe('EvaluationPanel', () => {
   it('says so when a poll failed', () => {
     const el = render(evaluation(), true).nativeElement as HTMLElement;
     expect(text(el.querySelector('.stale'))).toBe('Couldn’t refresh — retrying');
+  });
+
+  describe('Export', () => {
+    const menu = (f: ReturnType<typeof render>) =>
+      f.debugElement.query(By.directive(ExportMenu))?.componentInstance as ExportMenu | undefined;
+
+    it('loads every row once per evaluation', async () => {
+      const f = render(succeeded());
+      expect(menu(f)!.note()).toBe('All 161 CVEs: 110 fixed, 2 added, 49 in both');
+      expect(getAll).not.toHaveBeenCalled();
+      const load = () => firstValueFrom(menu(f)!.load()());
+      expect((await load())?.fileName).toBe('dctri-upgrade-nginx-1.25.3-to-1.27.3');
+      await load();
+      expect(getAll).toHaveBeenCalledExactlyOnceWith(succeeded().id);
+      f.componentRef.setInput('evaluation', succeeded({ id: 'other' }));
+      f.detectChanges();
+      await load();
+      expect(getAll).toHaveBeenLastCalledWith('other');
+    });
+
+    it('answers null when loading fails, and tries again the next time', async () => {
+      const f = render(succeeded());
+      getAll.mockReturnValueOnce(of({ kind: 'failed', reason: 'server' }));
+      expect(await firstValueFrom(menu(f)!.load()())).toBeNull();
+      expect(await firstValueFrom(menu(f)!.load()())).not.toBeNull();
+    });
+
+    it('is there only with results', () => {
+      expect(
+        menu(render(succeeded({ wouldFix: null, wouldIntroduce: null, stillPresent: null }))),
+      ).toBeUndefined();
+      TestBed.resetTestingModule();
+      expect(menu(render(evaluation({ status: 'running', step: 'pull' })))).toBeUndefined();
+    });
   });
 });
