@@ -1,0 +1,85 @@
+:host {
+  display: block;
+  max-width: 640px;
+}
+
+.card {
+  padding: 18px 20px;
+  background-color: var(--card);
+  background-image: var(--felt);
+  background-size: 3px 3px;
+  border-radius: var(--radius-md);
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -7px;
+  box-shadow:
+    0 2px 0 rgba(43, 36, 32, 0.12),
+    0 8px 18px rgba(43, 36, 32, 0.16);
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.number {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.notes {
+  font-size: 13.5px;
+}
+
+.view {
+  margin-top: 14px;
+}
+
+.checked {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1.5px dashed var(--line);
+}
+
+.check.busy {
+  opacity: 0.75;
+  cursor: progress;
+}
+
+.spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

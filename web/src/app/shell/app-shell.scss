@@ -9,8 +9,15 @@
 }
 
 .side {
+  position: sticky; // the version at the bottom stays in view on long pages
+  top: 0;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
   width: 200px;
+  height: 100vh;
   flex: none;
+  overflow-y: auto;
   padding: var(--space-4) 12px;
   background-color: var(--nav);
   background-image: var(--nav-tex);
@@ -32,6 +39,7 @@
 }
 
 .nav {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -67,6 +75,7 @@
 }
 
 .update {
+  flex: none;
   width: 100%;
   min-height: 44px;
   margin-top: 14px;
@@ -89,6 +98,30 @@
     border: 0;
     background: var(--err-bg);
     color: var(--ink);
+  }
+}
+
+.version {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  margin-top: auto;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--nav-muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--nav-ink);
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--nav-ink);
+    outline-offset: -3px;
   }
 }
 

@@ -1,7 +1,9 @@
 /** GET and POST /api/update (internal/httpapi/selfupdate.go). */
 export const UPDATE_URL = '/api/update';
+/** POST, admin only: look for a new release now. */
+export const UPDATE_CHECK_URL = '/api/update/check';
 
-/** dctri itself checks once a day; an open page asks it this often. */
+/** dctri itself checks once a day, unless asked; an open page asks it this often. */
 export const UPDATE_REFRESH_MS = 60 * 60 * 1000;
 /** And once this soon: right after its start, dctri is still checking. */
 export const UPDATE_RECHECK_MS = 60 * 1000;
@@ -28,6 +30,10 @@ export interface UpdateRun {
 
 export interface UpdateInfo {
   current: string;
+  /** '' when this build isn't a release; then there is nothing to check. */
+  currentReleaseUrl: string;
+  /** The last successful check; null before the first. */
+  checkedAt: string | null;
   latest: string | null;
   releaseUrl: string;
   canUpdate: boolean;
@@ -42,6 +48,9 @@ export type UpdateProblem =
   | { kind: 'no-update' }
   | { kind: 'unreachable' }
   | { kind: 'server' };
+
+/** Why a check failed. registry: dctri got no usable answer from ghcr.io. */
+export type CheckProblem = 'registry' | 'unreachable' | 'server';
 
 export function isUpdateInfo(v: unknown): v is UpdateInfo {
   const i = v as Partial<UpdateInfo> | null;

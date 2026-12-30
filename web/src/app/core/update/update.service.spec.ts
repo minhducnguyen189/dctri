@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { updateInfo, updateRun } from './update.fixtures';
 import {
+  UPDATE_CHECK_URL,
   UPDATE_LOST_MS,
   UPDATE_POLL_MS,
   UPDATE_RECHECK_MS,
@@ -146,6 +147,35 @@ describe('UpdateService', () => {
     service.start().subscribe((r) => (got = r));
     answer(body, status);
     expect(got).toEqual(want);
+  });
+
+  it('check shows what dctri found', () => {
+    let got: unknown = 'pending';
+    service.check().subscribe((r) => (got = r));
+    const r = http.expectOne(UPDATE_CHECK_URL);
+    expect(r.request.method).toBe('POST');
+    r.flush(updateInfo({ latest: '1.3.0' }));
+    expect(got).toBeNull();
+    expect(service.info()?.latest).toBe('1.3.0');
+  });
+
+  it.each([
+    [502, { error: 'check_failed' }, 'registry'],
+    [500, { error: 'internal' }, 'server'],
+    [200, {}, 'server'],
+  ])('check: %i %o is %s', (status, body, want) => {
+    let got: unknown;
+    service.check().subscribe((r) => (got = r));
+    http.expectOne(UPDATE_CHECK_URL).flush(body, { status, statusText: 'x' });
+    expect(got).toBe(want);
+    expect(service.info()).toBeNull();
+  });
+
+  it('check: no answer is unreachable', () => {
+    let got: unknown;
+    service.check().subscribe((r) => (got = r));
+    http.expectOne(UPDATE_CHECK_URL).error(new ProgressEvent('error'));
+    expect(got).toBe('unreachable');
   });
 
   it('start joins an update that already runs', () => {

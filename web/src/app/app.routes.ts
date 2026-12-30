@@ -137,6 +137,12 @@ export const routes: Routes = [
                 canActivate: [adminGuard],
                 title: 'Backup · Settings · dctri',
               },
+              {
+                path: 'about',
+                loadComponent: () =>
+                  import('./settings/about-settings-page').then((m) => m.AboutSettingsPage),
+                title: 'About · Settings · dctri',
+              },
             ],
           },
         ],

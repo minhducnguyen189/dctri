@@ -135,6 +135,7 @@ func NewServer(d Deps) http.Handler {
 	su := &selfUpdateHandler{deps: d}
 	protected.HandleFunc("GET /api/update", su.get)
 	protected.Handle("POST /api/update", requireAdmin(http.HandlerFunc(su.start)))
+	protected.Handle("POST /api/update/check", requireAdmin(http.HandlerFunc(su.check)))
 	// Unknown API paths get JSON 404, never the SPA's index.html. Signed-out
 	// callers get 401 first, so the route list isn't revealed.
 	protected.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {

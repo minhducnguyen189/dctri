@@ -89,9 +89,10 @@ func New(root context.Context, cfg Config) *Service {
 
 // Info is what the UI shows.
 type Info struct {
-	Current, Latest string // Latest is "" without a newer release
-	Reason          string // why one-click update isn't possible; "" when it is
-	Update          *State // the running or last update; nil when it no longer matters
+	Current, Latest string    // Latest is "" without a newer release
+	CheckedAt       time.Time // of the last successful check; zero before the first
+	Reason          string    // why one-click update isn't possible; "" when it is
+	Update          *State    // the running or last update; nil when it no longer matters
 	Progress        engine.PullProgress
 }
 
@@ -107,9 +108,12 @@ func (s *Service) latest() string {
 	return ""
 }
 
+// Check looks for a newer release now; see Checker.Check.
+func (s *Service) Check(ctx context.Context) error { return s.Checker.Check(ctx) }
+
 // Status describes the available and the last update.
 func (s *Service) Status(ctx context.Context) Info {
-	info := Info{Current: s.Current, Latest: s.latest()}
+	info := Info{Current: s.Current, Latest: s.latest(), CheckedAt: s.Checker.CheckedAt()}
 	if info.Latest != "" {
 		_, info.Reason = s.source(ctx)
 	}

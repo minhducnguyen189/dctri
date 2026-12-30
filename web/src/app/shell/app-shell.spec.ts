@@ -113,6 +113,15 @@ describe('AppShell', () => {
     await vi.waitFor(() => expect(open).toHaveBeenCalledWith(UpdateDialog, expect.anything()));
   });
 
+  it('the sidebar shows the running version, linked to Settings → About', async () => {
+    expect(el().querySelector('.version')).toBeNull(); // not known yet
+    update.set(updateInfo({ latest: null }));
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    expect(text('.version')).toBe('dctri 1.1.0');
+    expect(el().querySelector('.version')?.getAttribute('href')).toBe('/settings/about');
+  });
+
   it('shows the signed-in username and marks Images as the current page', () => {
     expect(text('.who')).toBe('Signed in as admin');
     const link = el().querySelector('a.nav')!;

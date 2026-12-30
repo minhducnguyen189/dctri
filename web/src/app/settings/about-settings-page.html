@@ -1,0 +1,78 @@
+<section class="card" aria-labelledby="about-heading">
+  <h2 id="about-heading">About dctri</h2>
+  @if (info(); as i) {
+    <div class="row">
+      <div>
+        <p class="muted">Current version</p>
+        <p class="number">{{ i.current }}</p>
+        @if (i.currentReleaseUrl) {
+          <a class="notes" [href]="i.currentReleaseUrl" target="_blank" rel="noopener">
+            Release notes
+          </a>
+        }
+      </div>
+      @if (i.currentReleaseUrl && user()?.isAdmin) {
+        <button
+          matButton
+          type="button"
+          class="stitched check"
+          [class.busy]="checking()"
+          [attr.aria-disabled]="checking() ? 'true' : null"
+          (click)="check()"
+        >
+          @if (checking()) {
+            <span class="spin" aria-hidden="true"></span>
+            Checking…
+          } @else {
+            Check for updates
+          }
+        </button>
+      }
+    </div>
+    @if (i.currentReleaseUrl) {
+      <!-- Always present, so screen readers announce the result. -->
+      <div role="status">
+        @switch (outcome()) {
+          @case ('registry') {
+            <app-banner tone="err">
+              <strong>Couldn’t check for updates.</strong>
+              dctri got no usable answer from ghcr.io. Check the host’s internet connection, then
+              try again in a minute.
+            </app-banner>
+          }
+          @case ('unreachable') {
+            <app-banner tone="err">
+              <strong>Couldn’t check for updates.</strong>
+              The dctri server didn’t respond. Check that the container is running with
+              <code>docker compose ps</code>, then try again.
+            </app-banner>
+          }
+          @case ('server') {
+            <app-banner tone="err">
+              <strong>Couldn’t check for updates.</strong>
+              Something went wrong on the server. Check the logs with
+              <code>docker compose logs dctri</code>, then try again.
+            </app-banner>
+          }
+        }
+        @if (i.latest) {
+          <app-banner tone="info">
+            <strong>dctri {{ i.latest }} is available.</strong>
+          </app-banner>
+        } @else if (outcome() === null) {
+          <app-banner tone="ok">dctri is up to date.</app-banner>
+        }
+      </div>
+      @if (i.latest) {
+        <button matButton="filled" type="button" class="view" (click)="view()">View update</button>
+      }
+      <p class="muted checked">{{ checked() }}</p>
+    } @else {
+      <app-banner tone="info">
+        This build isn’t a release, so dctri can’t check it for updates.
+      </app-banner>
+    }
+  } @else {
+    <p class="muted loading">Loading version…</p>
+  }
+</section>

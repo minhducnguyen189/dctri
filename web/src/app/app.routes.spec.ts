@@ -76,6 +76,14 @@ describe('app routes: settings', () => {
     expect(TestBed.inject(Router).url).toBe('/images');
   });
 
+  it('/settings/about opens Settings → About for any signed-in user', async () => {
+    const h = await harness(alice);
+    await h.navigateByUrl('/settings/about');
+    expect(TestBed.inject(Router).url).toBe('/settings/about');
+    expect(h.routeNativeElement!.querySelector('app-about-settings-page')).toBeTruthy();
+    expect(document.title).toBe('About · Settings · dctri');
+  });
+
   it('a flagged user opening /settings goes to /change-password first', async () => {
     const h = await harness(bob);
     await h.navigateByUrl('/settings');

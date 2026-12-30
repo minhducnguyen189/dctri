@@ -115,6 +115,9 @@
         {{ entry.label }}
       </button>
     }
+    @if (version(); as version) {
+      <a class="version" routerLink="/settings/about">dctri {{ version }}</a>
+    }
   </nav>
 
   <div class="main">

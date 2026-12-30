@@ -70,7 +70,7 @@ Without a socket the app still starts: the UI loads, `/api/health` reports `"run
 | `DCTRI_COOKIE_SECURE` | `auto` | Secure flag on the session cookie. `auto` sets it when the request came over HTTPS, directly or via a reverse proxy sending `X-Forwarded-Proto: https`. `true` always sets it (sign-in then works only over HTTPS), `false` never does. |
 | `DCTRI_SCAN_TIMEOUT` | `15m` | Time limit for one scan, DB download included (a Go duration: `30m`, `1h`). A scan that runs over is stopped and marked failed. |
 | `DCTRI_CONTAINER_ID` | auto-detect | dctri's own container ID (12 to 64 hex characters), protected from Stop, Restart, Upgrade and Remove. Set it only if the log says `dctri container not detected` while dctri runs in a container. |
-| `DCTRI_UPDATE_CHECK` | `true` | Look for a new dctri release at startup and once a day (see [Updating dctri](#updating-dctri)). `false` turns it off. |
+| `DCTRI_UPDATE_CHECK` | `true` | Look for a new dctri release at startup and once a day (see [Updating dctri](#updating-dctri)). `false` turns these automatic checks off. |
 | `TZ` | `UTC` | Timezone scan schedules run in and are shown in, an IANA name such as `Europe/Berlin`. dctri does not start with a name it doesn't know. |
 
 Compose files also read `DCTRI_IMAGE` (image to run), `DCTRI_PORT` (host port, default 8080) and, for Podman, `PODMAN_SOCKET`.
@@ -220,7 +220,9 @@ The page uses `GET /api/containers/{id}/upgrade-options`, `POST /api/containers/
 
 ## Updating dctri
 
-dctri reads its own tags on `ghcr.io/minhducnguyen189/dctri` at startup and once a day. That tells ghcr.io the host's IP address and, in the user agent, the dctri version. Set `DCTRI_UPDATE_CHECK=false` to turn it off. When there is a newer release, **Update available** appears in the sidebar with a link to the release notes. Builds from `main` (`:edge`) aren't checked.
+dctri reads its own tags on `ghcr.io/minhducnguyen189/dctri` at startup and once a day. That tells ghcr.io the host's IP address and, in the user agent, the dctri version. Set `DCTRI_UPDATE_CHECK=false` to turn these automatic checks off. When there is a newer release, **Update available** appears in the sidebar with a link to the release notes. Builds from `main` (`:edge`) aren't checked.
+
+The running version is at the bottom of the sidebar and in **Settings → About**. There the admin can select **Check for updates** to look right away. This also works with `DCTRI_UPDATE_CHECK=false`, and then it is the only time dctri asks ghcr.io about its own releases.
 
 ### In one click
 
@@ -259,7 +261,7 @@ If the helper is still running, it is still working or waiting for the runtime. 
 2. If `/data/self-update/dctri.db` exists, put it back: `docker run --rm -v <data volume>:/data alpine sh -c 'cd /data && rm -f dctri.db-wal dctri.db-shm && mv self-update/dctri.db dctri.db'`.
 3. `docker rename <name>-dctri-old <name>`, then `docker start <name>`.
 
-The page uses `GET /api/update` (signed in) and `POST /api/update` (admin, `202`). While dctri is being replaced, the API answers `503 {"error":"updating"}`.
+The page uses `GET /api/update` (signed in), `POST /api/update` (admin, `202`) and `POST /api/update/check` (admin; `200` with the same body as `GET`, `409 not_a_release`, or `502 check_failed`). While dctri is being replaced, the API answers `503 {"error":"updating"}`.
 
 ## Users
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/minhducnguyen189/dctri/internal/engine"
 	"github.com/minhducnguyen189/dctri/internal/selfupdate"
@@ -15,6 +16,14 @@ type fakeSelfUpdates struct {
 	info selfupdate.Info
 	err  error
 	by   []string
+
+	checks   int
+	checkErr error
+}
+
+func (f *fakeSelfUpdates) Check(context.Context) error {
+	f.checks++
+	return f.checkErr
 }
 
 func (f *fakeSelfUpdates) Status(context.Context) selfupdate.Info { return f.info }
@@ -40,7 +49,7 @@ func TestSelfUpdate_Get(t *testing.T) {
 	e, admin, user := newSelfUpdateServer(t, f)
 
 	rec := e.do(http.MethodGet, "/api/update", "", withCookie(admin))
-	wantBody(t, rec.Body.String(), `"current":"1.1.0","latest":"1.2.0"`, `"releaseUrl":"https://github.com/minhducnguyen189/dctri/releases/tag/v1.2.0"`,
+	wantBody(t, rec.Body.String(), `"current":"1.1.0"`, `"latest":"1.2.0"`, `"releaseUrl":"https://github.com/minhducnguyen189/dctri/releases/tag/v1.2.0"`,
 		`"canUpdate":true,"reason":""`, `"status":"rolled_back","step":"waiting","progress":{"current":5,"total":10}`, `"error":"boom"`, `"logTail":"secret"`)
 
 	rec = e.do(http.MethodGet, "/api/update", "", withCookie(user))
@@ -48,9 +57,12 @@ func TestSelfUpdate_Get(t *testing.T) {
 
 	f.info = selfupdate.Info{Current: "1.2.0"}
 	rec = e.do(http.MethodGet, "/api/update", "", withCookie(admin))
-	if got := strings.TrimSpace(rec.Body.String()); got != `{"current":"1.2.0","latest":null,"releaseUrl":"","canUpdate":false,"reason":"","update":null}` {
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"current":"1.2.0","currentReleaseUrl":"https://github.com/minhducnguyen189/dctri/releases/tag/v1.2.0","checkedAt":null,"latest":null,"releaseUrl":"","canUpdate":false,"reason":"","update":null}` {
 		t.Errorf("body = %s", got)
 	}
+	f.info = selfupdate.Info{Current: "dev"}
+	rec = e.do(http.MethodGet, "/api/update", "", withCookie(admin))
+	wantBody(t, rec.Body.String(), `"current":"dev","currentReleaseUrl":""`)
 	if rec := e.do(http.MethodGet, "/api/update", ""); rec.Code != http.StatusUnauthorized {
 		t.Errorf("signed out: %d", rec.Code)
 	}
@@ -77,6 +89,35 @@ func TestSelfUpdate_Start(t *testing.T) {
 	} {
 		f.err = tc.err
 		rec := e.do(http.MethodPost, "/api/update", "", withCookie(admin))
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != tc.code || got != want {
+			t.Errorf("%v: %d %s, want %d %s", tc.err, rec.Code, got, tc.code, want)
+		}
+	}
+}
+
+func TestSelfUpdate_Check(t *testing.T) {
+	at := time.Date(2026, 12, 30, 10, 0, 0, 0, time.FixedZone("", 3600))
+	f := &fakeSelfUpdates{info: selfupdate.Info{Current: "1.1.0", Latest: "1.2.0", CheckedAt: at}}
+	e, admin, user := newSelfUpdateServer(t, f)
+	const path = "/api/update/check"
+	if rec := e.do(http.MethodPost, path, "", withCookie(user)); rec.Code != http.StatusForbidden || f.checks != 0 {
+		t.Fatalf("other user: %d, %d checks", rec.Code, f.checks)
+	}
+	rec := e.do(http.MethodPost, path, "", withCookie(admin))
+	if rec.Code != http.StatusOK || f.checks != 1 {
+		t.Fatalf("admin: %d, %d checks", rec.Code, f.checks)
+	}
+	wantBody(t, rec.Body.String(), `"latest":"1.2.0"`, `"checkedAt":"2026-12-30T09:00:00Z"`)
+
+	for want, tc := range map[string]struct {
+		err  error
+		code int
+	}{
+		`{"error":"not_a_release"}`: {selfupdate.ErrNotRelease, 409},
+		`{"error":"check_failed"}`:  {errors.New("offline"), 502},
+	} {
+		f.checkErr = tc.err
+		rec := e.do(http.MethodPost, path, "", withCookie(admin))
 		if got := strings.TrimSpace(rec.Body.String()); rec.Code != tc.code || got != want {
 			t.Errorf("%v: %d %s, want %d %s", tc.err, rec.Code, got, tc.code, want)
 		}
